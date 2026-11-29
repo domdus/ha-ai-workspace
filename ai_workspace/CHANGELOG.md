@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.3b2
+
+**Steering: send a message into a reply that is still running.**
+
+- New setting **Messages while a reply runs** (AI Workspace → Configure → Chat, YAML `busy_input`): **Queue** (default, as before) or **Steer**.
+- **Steer:** the message goes into the running reply after the agent's current step, before its next model call. A running tool call is never cut off; nothing of the reply is stopped, restarted or thrown away.
+- If the reply ends before the agent could take it, the message becomes the next queued message and is sent once after the reply.
+- The waiting message is kept in Home Assistant, so a reload or a locked phone does not lose it. A chip above the message box shows it (**Goes into this reply at the next step**); once delivered it shows in the chat as **Steered into the reply**. Remove the chip to take it back. Panel and floating chat.
+- Works with cloud agents (OpenAI, Claude API, Gemini, OpenRouter, Ollama, Azure, compatible APIs; at each tool step), Claude SDK (Claude Code streaming input), Codex (`turn/steer`) and Cursor (run steering). Text only: messages with attachments are queued. Assist agents and older Runtimes queue as before.
+- **Update the Runtime to 1.6.3b2** for steering on Claude, Codex and Cursor agents. An older Runtime keeps working; its messages are queued.
+
 ## 1.6.3b1
 
 **Read-aloud button goes back to the speaker when the reply is done.**

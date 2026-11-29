@@ -45,6 +45,7 @@ from app.providers.cursor import CursorRuntime, _take_worker_usage, apply_handof
 from app.redact import redact
 from app.settings import Settings
 from app.small_talk import wants_house_tools
+from app.steer import STEER_READY, steer_hub
 from app.store import Session
 
 logger = logging.getLogger(__name__)
@@ -482,6 +483,7 @@ class CodexProvider:
         allow_internet: bool = False,
         fresh: bool = False,
         no_tools: bool = False,
+        steer: bool = False,
         **_kwargs,
     ) -> AsyncIterator[dict]:
         if not sdk_installed():
@@ -560,8 +562,20 @@ class CodexProvider:
                 logger.warning("codex turn failed session=%s: %s", session.id, text)
                 yield self._error(text)
                 return
+            hub = steer_hub(self.runtime) if steer and callable(getattr(handle, "steer", None)) else None
+
+            async def steerer(text: str) -> bool:
+                """turn/steer: Codex adds the text to this turn at its next step, or refuses (raises)."""
+                if state.status:
+                    return False
+                await handle.steer(text)
+                return True
+
             stream = handle.stream()
             try:
+                if hub is not None:
+                    hub.open(session.id, steerer)
+                    yield dict(STEER_READY)
                 async for note in stream:
                     method = str(getattr(note, "method", ""))
                     payload = getattr(note, "payload", None)
@@ -587,6 +601,8 @@ class CodexProvider:
                     return
                 logger.debug("codex stream ended after the turn session=%s", session.id, exc_info=True)
             finally:
+                if hub is not None:
+                    hub.close(session.id, steerer)
                 try:
                     await stream.aclose()
                 except Exception:

@@ -48,6 +48,9 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
+const { busyModeOf, shouldSteer, createSteerState, applySteer, restoreSteers, steeredId } = await import(
+  `./steer_state.js${CACHE}`
+);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -1344,6 +1347,10 @@ export async function mountAiWorkspace(root, options = {}) {
   // Queued prompts belong to their chat; nextTurns is the open chat's own list.
   const chatQueues = createChatQueues();
   let nextTurns = chatQueues.of("");
+  // "queue" (default) or "steer": what a message sent while a reply runs does (/ui busy_input).
+  let busyMode = "queue";
+  // Steer messages of the open chat that wait for its running reply (steer_state.js).
+  let steerState = createSteerState();
   let sendQueued = null;
   // Chat ids whose queued prompts are being sent while another chat is open.
   const backgroundRuns = new Map();
@@ -2913,7 +2920,12 @@ export async function mountAiWorkspace(root, options = {}) {
     const files = addBubbleFiles(bubble, events);
     const chips = (events || []).filter(
       (event) =>
-        event && event.type !== "image" && event.type !== "file" && event.type !== "error" && event.type !== "interrupted",
+        event &&
+        event.type !== "image" &&
+        event.type !== "file" &&
+        event.type !== "error" &&
+        event.type !== "interrupted" &&
+        event.type !== "steer",
     );
     if (chips.length) {
       const tools = document.createElement("div");
@@ -2939,6 +2951,16 @@ export async function mountAiWorkspace(root, options = {}) {
       text.textContent = content;
       bubble.appendChild(text);
       bubble.classList.add("has-text");
+    }
+    const steered = role === "user" ? steeredId(events) : "";
+    if (steered) {
+      // Sent while the reply below ran; the agent read it in the middle of that reply.
+      bubble.classList.add("steered");
+      bubble.dataset.steerId = steered;
+      const note = document.createElement("div");
+      note.className = "steer-note";
+      note.textContent = t("steer_injected");
+      bubble.appendChild(note);
     }
     const parent = opts.parent || logEl;
     parent.appendChild(bubble);
@@ -3473,15 +3495,37 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function dropQueued(index) {
-    nextTurns.splice(index, 1);
+    const [turn] = nextTurns.splice(index, 1);
+    // A queued steer message waits in Home Assistant too: it must not come back on the next load.
+    if (turn?.steerId) forgetSteer(sessionId, turn.steerId);
     renderNext();
     resizeComposer();
     if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
   }
 
+  // Chips above the composer: steer messages waiting for the running reply, then the queue.
+  function nextEntries() {
+    const entries = steerState.pending.map((item) => ({
+      label: item.text,
+      hint: t(item.sending ? "steer_sending" : "steer_pending"),
+      steer: true,
+      remove: () => dropSteer(item),
+    }));
+    nextTurns.forEach((turn, index) => {
+      entries.push({
+        label: turnLabel(turn),
+        hint: index === 0 ? t("queued_hint") : t("queued_later"),
+        steer: false,
+        remove: () => dropQueued(index),
+      });
+    });
+    return entries;
+  }
+
   function renderNext() {
     if (!nextRow) return;
-    if (!nextTurns.length) {
+    const entries = nextEntries();
+    if (!entries.length) {
       nextRow.hidden = true;
       nextRow.replaceChildren();
       return;
@@ -3489,23 +3533,21 @@ export async function mountAiWorkspace(root, options = {}) {
     if (haUi) {
       const set = composerCreate("ha-chip-set", "div");
       set.className = "next-chips";
-      nextTurns.forEach((turn, index) => {
+      entries.forEach((entry) => {
         const chip = composerCreate("ha-input-chip", "div");
-        chip.className = "next-chip";
-        const label = turnLabel(turn);
-        const hint = index === 0 ? t("queued_hint") : t("queued_later");
-        chip.title = hint;
-        chip.setAttribute("title", hint);
+        chip.className = entry.steer ? "next-chip steer-chip" : "next-chip";
+        chip.title = entry.hint;
+        chip.setAttribute("title", entry.hint);
         if (chip.localName === "ha-input-chip") {
-          haChipLabel(chip, label);
+          haChipLabel(chip, entry.label);
           chip.removable = true;
           chip.addEventListener("remove", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            dropQueued(index);
+            entry.remove();
           });
         } else {
-          chip.append(queuedChipCopy(label, hint), queuedChipRemove(index));
+          chip.append(queuedChipCopy(entry.label, entry.hint), queuedChipRemove(entry.remove));
         }
         set.append(chip);
       });
@@ -3515,12 +3557,10 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     nextRow.replaceChildren(
-      ...nextTurns.map((turn, index) => {
+      ...entries.map((entry) => {
         const chip = document.createElement("div");
-        chip.className = "next-chip";
-        const label = turnLabel(turn);
-        const hint = index === 0 ? t("queued_hint") : t("queued_later");
-        chip.append(queuedChipCopy(label, hint), queuedChipRemove(index));
+        chip.className = entry.steer ? "next-chip steer-chip" : "next-chip";
+        chip.append(queuedChipCopy(entry.label, entry.hint), queuedChipRemove(entry.remove));
         return chip;
       }),
     );
@@ -3540,7 +3580,7 @@ export async function mountAiWorkspace(root, options = {}) {
     return copy;
   }
 
-  function queuedChipRemove(index) {
+  function queuedChipRemove(onRemove) {
     const remove = document.createElement("ha-icon-button");
     remove.className = "next-remove";
     remove.type = "button";
@@ -3552,9 +3592,134 @@ export async function mountAiWorkspace(root, options = {}) {
     remove.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      dropQueued(index);
+      onRemove();
     });
     return remove;
+  }
+
+  // --- Steering: a message sent while the reply runs goes into that reply (setting "Steer"). ---
+
+  let steerSeq = 0;
+
+  /** Takes a not yet delivered steer message back in Home Assistant (chip removed, Stop). */
+  function forgetSteer(chat, id) {
+    if (!chat || !id || String(id).startsWith("local-")) return;
+    apiFetch(`${API}/sessions/${chat}/steer/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  function dropSteer(item) {
+    const at = steerState.pending.indexOf(item);
+    if (at >= 0) steerState.pending.splice(at, 1);
+    // One still on its way gets its id with the answer; it is taken back then (see steerTurn).
+    if (item.sending) item.dropped = true;
+    else forgetSteer(sessionId, item.id);
+    renderNext();
+    resizeComposer();
+    if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
+  }
+
+  /** The steered message as a user bubble, just above the reply it went into. */
+  function paintSteered(id, text) {
+    const key = String(id || "").replace(/[^A-Za-z0-9_-]/g, "");
+    if (!key || logEl.querySelector(`.bubble.user[data-steer-id="${key}"]`)) return;
+    const bubble = addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+    const live = logEl.querySelector(".bubble.assistant.streaming");
+    if (live && live.parentElement === bubble.parentElement) live.before(bubble);
+    scrollChatToBottom();
+  }
+
+  /** A steer state from the server (the reply's stream, a live follow, or the POST answer). */
+  function onSteer(data, chat) {
+    if (!chat || chat !== sessionId) return;
+    const result = applySteer(steerState, nextTurns, data || {});
+    if (result.kind === "none") return;
+    if (result.kind === "injected") paintSteered(result.id, result.text);
+    renderNext();
+    resizeComposer();
+    // The reply already ended: the queued message goes out now, like any queued one.
+    if (result.kind === "queued" && !streaming && !liveStream) flushNext();
+  }
+
+  async function steerTurn(text) {
+    const chat = sessionId;
+    const local = { id: `local-${(steerSeq += 1)}`, text, sending: true };
+    steerState.pending.push(local);
+    setComposerText("");
+    dropDraft(chat);
+    // Microphone only — TTS of the current reply keeps going.
+    stopSpeech();
+    renderThumbs();
+    renderNext();
+    resizeComposer();
+    if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
+    let answer = null;
+    try {
+      const response = await apiFetch(`${API}/sessions/${chat}/steer`, {
+        method: "POST",
+        body: JSON.stringify({ message: text }),
+      });
+      if (response?.ok) answer = await response.json().catch(() => null);
+    } catch (_err) {
+      answer = null;
+    }
+    const open = chat === sessionId;
+    if (open) {
+      const at = steerState.pending.indexOf(local);
+      if (at >= 0) steerState.pending.splice(at, 1);
+    }
+    const id = String(answer?.id || "");
+    const state = String(answer?.state || "");
+    if (local.dropped) {
+      // Removed while it was on its way: take it back unless the agent already has it.
+      if (id && state !== "injected") forgetSteer(chat, id);
+      else if (open && id) onSteer({ id, text, state }, chat);
+      if (open) renderNext();
+      return;
+    }
+    if (id && state && state !== "queue") {
+      if (open) onSteer({ id, text, state }, chat);
+      else if (state === "queued") {
+        // The user moved to another chat: it goes out in its own chat, like a queued prompt.
+        chatQueues.of(chat).push({ text, attachments: [], steerId: id });
+        sendQueueInBackground(chat);
+      }
+      return;
+    }
+    // This reply cannot take messages (or Home Assistant was not reached): queued as before.
+    const queue = chatQueues.of(chat);
+    if (queue.length >= MAX_QUEUE) {
+      showNotice(t("queue_full"));
+      if (open && !messageEl.value.trim()) setComposerText(text);
+      if (open) renderNext();
+      return;
+    }
+    queue.push({ text, attachments: [] });
+    if (!open) {
+      sendQueueInBackground(chat);
+      return;
+    }
+    renderNext();
+    resizeComposer();
+    if (!streaming && !liveStream) flushNext();
+  }
+
+  /** After a load or a return to the page: steer messages Home Assistant still holds for this chat. */
+  async function syncSteers(id) {
+    if (!id) return 0;
+    let items = null;
+    try {
+      const response = await apiFetch(`${API}/sessions/${id}/steer`, {}, { timeout: LOAD_TIMEOUT_MS });
+      if (response?.ok) items = (await response.json().catch(() => null))?.items;
+    } catch (_err) {
+      items = null;
+    }
+    if (!Array.isArray(items) || id !== sessionId) return 0;
+    const sending = steerState.pending.filter((item) => item.sending);
+    const added = restoreSteers(steerState, nextTurns, items);
+    steerState.pending.unshift(...sending);
+    renderNext();
+    resizeComposer();
+    return added;
   }
 
   function queueTurn(text, attachments) {
@@ -3582,7 +3747,9 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function restoreQueued() {
+    const first = nextTurns[0];
     const pulled = pullQueuedDraft(nextTurns, { draftText: messageEl.value, pending });
+    if (pulled.pulled && first?.steerId) forgetSteer(sessionId, first.steerId);
     if (pulled.pulled) {
       setComposerText(pulled.text);
       pending = pulled.attachments;
@@ -3632,6 +3799,8 @@ export async function mountAiWorkspace(root, options = {}) {
     draftOwner = draftSlot(id);
     nextTurns = chatQueues.of(id);
     sendQueued = null;
+    // Steer chips belong to the chat they were sent in; Home Assistant keeps them (syncSteers).
+    steerState = createSteerState();
     if (!messageEl) return;
     const key = draftKey();
     setComposerText(key ? readDraft(localStorage, key, draftOwner) : draftMemory.get(draftOwner) || "");
@@ -3723,6 +3892,7 @@ export async function mountAiWorkspace(root, options = {}) {
             language: speechLanguage(),
             images: images.map((img) => ({ name: img.name, mime: img.mime, data: img.data })),
             files: files.map((file) => ({ name: file.name, mime: file.mime, text: file.text })),
+            steer_id: turn.steerId || undefined,
           }),
         },
         { raise: true },
@@ -3731,6 +3901,8 @@ export async function mountAiWorkspace(root, options = {}) {
       return "error";
     }
     if (response?.status === 409) return "busy";
+    // A queued steer message another page already sent: done here.
+    if (response?.status === 410) return "ok";
     if (response?.status === 404) return "gone";
     if (!response?.ok || !response.body) return "error";
     try {
@@ -3824,6 +3996,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streaming = false;
     liveStream = false;
     if (!keepQueue) {
+      for (const turn of nextTurns) if (turn?.steerId) forgetSteer(sessionId, turn.steerId);
       nextTurns.length = 0;
       sendQueued = null;
     }
@@ -3860,7 +4033,13 @@ export async function mountAiWorkspace(root, options = {}) {
     const chatId = sessionId;
     turnStopping = true;
     // Stop cancels the queue too. The first queued prompt goes back into an empty composer,
-    // so a typed prompt is not lost without a trace.
+    // so a typed prompt is not lost without a trace. Steer messages still waiting count as queued.
+    const steered = steerState.pending.splice(0);
+    for (const item of steered) {
+      if (item.sending) item.dropped = true;
+      else forgetSteer(chatId, item.id);
+    }
+    nextTurns.unshift(...steered.map((item) => ({ text: item.text, attachments: [] })));
     restoreQueued();
     haltStream({ keepQueue: keepQueueOnHalt("stop") });
     const done = (async () => {
@@ -5124,6 +5303,10 @@ export async function mountAiWorkspace(root, options = {}) {
     if (nextTurns.length) resumeQueue(id);
     else if (session.pending) watchPending(id);
     else markRead(id, session.messages);
+    // Steer messages Home Assistant still holds (sent before a reload or from another device).
+    syncSteers(id).then((added) => {
+      if (added && id === sessionId) resumeQueue(id);
+    });
     refreshChatUsage();
   }
 
@@ -5319,6 +5502,8 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "steer") {
+          onSteer(data, id);
         } else if (name === "title" && data.title) {
           applySessionTitle(id, data.title);
         } else if (name === "done" || name === "error") {
@@ -5389,6 +5574,12 @@ export async function mountAiWorkspace(root, options = {}) {
       bumpSession(id, session.title, session.pinned);
       writeChatCache(localStorage, chatCacheSlot(), session);
       markRead(id, session.messages);
+      if (sawPending) {
+        // A reply that ended while the page was away may have left a steer message queued.
+        syncSteers(id).then((added) => {
+          if (added && id === sessionId) resumeQueue(id);
+        });
+      }
       if (sawPending && voice.speak && voice.tts) {
         const leftover = speechTail(speakRaw, lastAssistantText());
         if (leftover) {
@@ -6546,6 +6737,7 @@ export async function mountAiWorkspace(root, options = {}) {
         headerUsageOn = body.show_chat_usage !== false;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
+        busyMode = busyModeOf(body.busy_input);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
           defaultAgentId = nextDefault;
           modelSwitcher = nextSwitcher;
@@ -6608,7 +6800,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if (streaming) {
         if (!text && !attachments.length) return;
         clipToBottom();
-        queueTurn(text, attachments);
+        if (shouldSteer({ mode: busyMode, streaming, chatId: sessionId, text, attachments })) steerTurn(text);
+        else queueTurn(text, attachments);
         stickToBottom();
         return;
       }
@@ -6715,6 +6908,8 @@ export async function mountAiWorkspace(root, options = {}) {
           files: files.map((file) => ({ name: file.name, mime: file.mime, text: file.text })),
           agent: selectedAgent(),
           model: modelSwitcher ? chatModel : undefined,
+          // A steer message the last reply could not take: Home Assistant sends it only once.
+          steer_id: queuedTurn?.steerId || undefined,
         });
       let response = await apiFetch(
         `${API}/sessions/${chatId}/chat`,
@@ -6731,6 +6926,12 @@ export async function mountAiWorkspace(root, options = {}) {
           renderNext();
         }
         busyRetry = true;
+        return;
+      }
+      if (response?.status === 410) {
+        // This queued steer message already went out (another page sent it): nothing to send.
+        for (const bubble of [userBubble, assistant]) bubble?.remove();
+        queuedTurn = null;
         return;
       }
       if (response?.status === 404) {
@@ -6776,6 +6977,8 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "steer") {
+          onSteer(data, chatId);
         } else if (name === "error" && data.connection && !streamFull) {
           // Nothing was sent: the header says why, the prompt gets the message back.
           drainSpeech(true);

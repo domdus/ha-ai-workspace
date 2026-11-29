@@ -307,6 +307,8 @@ CONF_HA_USAGE_SENSORS = "ha_usage_sensors"
 CONF_CROSS_CHAT = "cross_chat"
 CONF_DEFAULT_AGENT = "default_agent"
 CONF_MODEL_SWITCHER = "model_switcher"
+# Messages sent while a reply runs: "queue" (sent after it, default) or "steer" (into it, steer.py).
+CONF_BUSY_INPUT = "busy_input"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"

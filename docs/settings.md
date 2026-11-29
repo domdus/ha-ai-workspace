@@ -38,6 +38,7 @@ Tappable links to automations, entities, helpers, and devices are always added. 
 | --- | --- | --- |
 | **Default agent** | Agent a new chat starts with. **Last used** keeps the agent you picked most recently in this browser. | Every chat remembers its own agent (and model), so an old chat reopens with the agent it was using. |
 | **Show model switcher** | Off by default. A model picker sits next to the agent picker. The agent picker then shows only the agent name. | Try another model of the same agent in one chat without editing the agent. The agent's own model stays the default for new chats. |
+| **Messages while a reply runs** | **Queue** (default): a message you send while the agent is still answering waits and goes out when the reply is done. **Steer**: the message goes into the running reply. The agent reads it after its current step (a tool call is never cut off) and before it continues. See [Steering](#steering). | Correct or add something while the agent works, without waiting or stopping the reply. |
 | **Show AI Workspace in the sidebar** | Sidebar item. `/ai-workspace` still works when this is off. | Keep the sidebar tidy; admins can still open the full page. |
 | **Show floating AI button** | Bottom-right robot icon on other Home Assistant pages. It slides up when another corner button is already there. | Open the same chat without leaving the page you are on. |
 | **Show dictate button** | Microphone in the message box. On by default. | Hide it if you never dictate. |
@@ -45,6 +46,23 @@ Tappable links to automations, entities, helpers, and devices are always added. 
 | **Use HA Components** | Off by default. Only the message field and the agent and model pickers under it use Home Assistant’s own style. | Messages always use the standard look, which follows your theme. |
 | **Cross chat** | Off by default. A question can use a short excerpt from another chat whose title shares words with it. That other chat is not changed. | Helps when you already discussed a room or automation in a different chat. |
 | **Chats to keep** | Newest unpinned chats per person (default 30). Pinned chats are always kept. | Stops the history list growing forever. |
+
+### Steering
+
+With **Messages while a reply runs** set to **Steer**, a message sent during a reply shows as a chip above the message box (**Goes into this reply at the next step**). Once the agent has it, the chip becomes a normal message in the chat, marked **Steered into the reply**, just above the reply it went into.
+
+- The running reply is never stopped or started over. Tool results and text so far stay.
+- If the reply ends before the agent could take the message, it becomes the next queued message and goes out after the reply, once.
+- The message waits in Home Assistant, not in the browser, so a reload or a locked phone does not lose it. Remove the chip to take it back while it waits.
+- Text only. A message with attachments is always queued.
+
+| Agent | Steering |
+| --- | --- |
+| Cloud agents (OpenAI, Claude API, Gemini, OpenRouter, Ollama, Azure, other compatible APIs) | Yes, after each tool step. A reply without tool calls has no step in between, so the message is queued. |
+| Claude SDK (Runtime) | Yes. Claude Code reads the message at its next step. |
+| Codex (Runtime) | Yes, with Codex `turn/steer`. |
+| Cursor (Runtime) | Yes, with Cursor's run steering. If Cursor says the run cannot take it, the message is queued. |
+| Assist agents, older Runtime | No. The message is queued as before. |
 
 ### Voice
 

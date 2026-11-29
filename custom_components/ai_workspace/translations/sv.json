@@ -36,6 +36,7 @@
             "data": {
               "default_agent": "Standardagent",
               "model_switcher": "Visa modellväljare",
+              "busy_input": "Meddelanden medan ett svar pågår",
               "enable_sidebar": "Visa AI Workspace i sidofältet",
               "enable_overlay": "Visa flytande AI-knapp",
               "enable_dictate": "Visa dikteringsknapp",
@@ -47,6 +48,7 @@
             "data_description": {
               "default_agent": "Agent som en ny chatt startar med. Varje chatt kommer ihåg agenten (och modellen) den senast använde. Senast använd: agenten du valde senast i den här webbläsaren. När reserv är på bestämmer dess agentlista i stället.",
               "model_switcher": "Av som standard. Lägger till en modellväljare bredvid agentväljaren, så att en chatt kan använda en annan modell från samma agent. Agentens egen modell är fortfarande standard.",
+              "busy_input": "Kö (standard): ett meddelande du skickar medan agenten fortfarande svarar skickas när svaret är klart. Styr: det går in i det pågående svaret efter agentens aktuella steg (ett pågående verktygsanrop avbryts aldrig, inget av svaret går förlorat). Om svaret slutar först köas meddelandet och skickas en gång efter det.",
               "enable_sidebar": "Lägger till AI Workspace i Home Assistants sidofält. Av: administratörer kan fortfarande öppna /ai-workspace direkt.",
               "enable_overlay": "En rund AI-knapp i hörnet av varje Home Assistant-sida, så att du kan fråga utan att lämna sidan. På Inställningar-sidor sitter den högre så att den inte täcker andra knappar.",
               "enable_dictate": "Mikrofonknapp i meddelanderutan. Dölj den om du aldrig dikterar.",
@@ -151,6 +153,7 @@
             "data": {
               "default_agent": "Standardagent",
               "model_switcher": "Visa modellväljare",
+              "busy_input": "Meddelanden medan ett svar pågår",
               "enable_sidebar": "Visa AI Workspace i sidofältet",
               "enable_overlay": "Visa flytande AI-knapp",
               "enable_dictate": "Visa dikteringsknapp",
@@ -162,6 +165,7 @@
             "data_description": {
               "default_agent": "Agent som en ny chatt startar med. Varje chatt kommer ihåg agenten (och modellen) den senast använde. Senast använd: agenten du valde senast i den här webbläsaren. När reserv är på bestämmer dess agentlista i stället.",
               "model_switcher": "Av som standard. Lägger till en modellväljare bredvid agentväljaren, så att en chatt kan använda en annan modell från samma agent. Agentens egen modell är fortfarande standard.",
+              "busy_input": "Kö (standard): ett meddelande du skickar medan agenten fortfarande svarar skickas när svaret är klart. Styr: det går in i det pågående svaret efter agentens aktuella steg (ett pågående verktygsanrop avbryts aldrig, inget av svaret går förlorat). Om svaret slutar först köas meddelandet och skickas en gång efter det.",
               "enable_sidebar": "Lägger till AI Workspace i Home Assistants sidofält. Av: administratörer kan fortfarande öppna /ai-workspace direkt.",
               "enable_overlay": "En rund AI-knapp i hörnet av varje Home Assistant-sida, så att du kan fråga utan att lämna sidan. På Inställningar-sidor sitter den högre så att den inte täcker andra knappar.",
               "enable_dictate": "Mikrofonknapp i meddelanderutan. Dölj den om du aldrig dikterar.",
@@ -702,6 +706,12 @@
         "off": "Av",
         "new_message": "Vid nytt meddelande",
         "after_reset": "Efter återställning eller väntetid"
+      }
+    },
+    "busy_input": {
+      "options": {
+        "queue": "Kö",
+        "steer": "Styr"
       }
     },
     "task_chat": {

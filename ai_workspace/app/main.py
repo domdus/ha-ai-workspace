@@ -23,6 +23,9 @@ from app.redact import redact
 from app.settings import Settings
 from app.store import Session, Store
 from app.titles import accept_generated_title, needs_title_summary, title_from_prompt
+from app.steer import MAX_CHARS as STEER_MAX_CHARS
+from app.steer import QUEUE as STEER_QUEUE
+from app.steer import steer_hub
 from app.version import RUNTIME_VERSION
 
 logger = logging.getLogger(__name__)
@@ -146,6 +149,8 @@ class ChatRequest(BaseModel):
     approval_timeout: int | None = Field(default=None, ge=0, le=86400)
     # Agent task run (ai_workspace.run_task): the MCP proxy refuses tools by app/task_guard.py.
     tool_policy: dict[str, Any] | None = None
+    # Home Assistant forwards messages sent while this turn runs (POST /steer, app/steer.py).
+    steer: bool = False
 
     @field_validator("question", mode="before")
     @classmethod
@@ -355,6 +360,8 @@ def health(request: Request) -> dict:
         # Engines with a plan sign-in at /api/auth/{engine}/login (details need the runtime token).
         "login": _login_engines(request),
         "token_required": bool(settings.runtime_token) or not settings.open_without_token(),
+        # 1.6.3b2: a running chat turn takes messages at POST /api/sessions/{id}/steer.
+        "steer": True,
     }
 
 
@@ -522,6 +529,24 @@ def delete_session(request: Request, session_id: str) -> None:
         runtime.drop(session_id)
 
 
+class SteerRequest(BaseModel):
+    id: str = Field(default="", max_length=64)
+    text: str = Field(default="", max_length=STEER_MAX_CHARS)
+
+
+@router.post("/api/sessions/{session_id}/steer")
+async def steer(request: Request, session_id: str, body: SteerRequest) -> dict:
+    """A message for the chat turn still running: ``injected`` (the engine has it) or ``queue``."""
+    store: Store = request.app.state.store
+    session = _session_or_404(store, _user_id(request), session_id)
+    hub = steer_hub(getattr(request.app.state, "runtime", None))
+    if hub is None:
+        return {"state": STEER_QUEUE}
+    state = await hub.steer(session.id, body.id, body.text)
+    logger.info("steer session=%s state=%s", session.id, state)
+    return {"state": state}
+
+
 @router.post("/api/sessions/{session_id}/chat")
 async def chat(request: Request, session_id: str, body: ChatRequest) -> StreamingResponse:
     settings: Settings = request.app.state.settings
@@ -667,6 +692,8 @@ async def chat(request: Request, session_id: str, body: ChatRequest) -> Streamin
                     allow_internet=body.allow_internet,
                     fresh=body.fresh,
                     no_tools=body.no_tools,
+                    # Only when asked: providers in tests and older ones do not know the keyword.
+                    **({"steer": True} if body.steer else {}),
                 ):
                     if event.get("type") == "text":
                         parts.append(str(event.get("delta") or ""))

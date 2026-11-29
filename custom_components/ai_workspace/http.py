@@ -67,6 +67,24 @@ except ImportError:
     KEY_HASS = "hass"
 from .redact import redact
 from .small_talk import wants_house_tools
+from .steer import (
+    BUSY_STEER,
+    FORWARDING,
+    KIND_BOUNDARY,
+    MAX_CHARS as STEER_MAX_CHARS,
+    PENDING as STEER_PENDING,
+    QUEUED as STEER_QUEUED,
+    SteerTap,
+    busy_mode_of,
+    current_tap,
+    forget_steers,
+    reset_tap,
+    set_tap,
+    steer_box,
+    steer_event,
+    stored_events as steer_stored_events,
+    tidy_box,
+)
 from .store import Session, Store
 from .titles import accept_generated_title, needs_title_summary, title_from_prompt
 from .usage_cost import estimate_cost
@@ -486,6 +504,10 @@ async def _runtime_chat(
         payload["api_key"] = api_key
     if handoff:
         payload["handoff"] = handoff
+    steering = busy_mode_of(getattr(settings, "busy_input", "")) == BUSY_STEER and current_tap() is not None
+    if steering:
+        # Messages sent while this turn runs go to the engine (POST /steer); older Runtimes ignore this.
+        payload["steer"] = True
     # The Runtime's Change History callbacks for this turn must carry this key.
     payload["callback_key"] = issue_callback_key(hass, user_id, session.id, agent or "Cursor", access_token=token)
     # How long a question from an MCP tool (elicitation, worker approval) waits for the user's click.
@@ -528,13 +550,91 @@ async def _runtime_chat(
                 "connection": resp.status in _RUNTIME_DOWN,
             }
             return
+        tap = current_tap() if steering else None
+        steer_headers = {key: value for key, value in sent.items() if key.lower() != "accept"}
         async for name, payload in _iter_sse(resp):
             event = dict(payload)
             event.setdefault("type", name)
+            if event.get("type") == "steer_ready":
+                # The engine can take messages sent while it works: they are forwarded from now on.
+                if tap is not None:
+                    zone = house_zone(hass)
+
+                    async def forward(item_id: str, text: str) -> bool:
+                        return await _runtime_steer(
+                            http, base, session.id, item_id, stamped_now(text, zone), steer_headers
+                        )
+
+                    tap.forward_ready(forward)
+                continue
             await _ingest_runtime_plan_event(hass, event)
             yield _localized_runtime_error(hass, event, language)
     finally:
+        if steering and current_tap() is not None:
+            current_tap().off()
         resp.release()
+
+
+async def _runtime_steer(
+    http: ClientSession, base: str, session_id: str, item_id: str, text: str, headers: dict[str, str]
+) -> bool:
+    """Hand a steer message to the Runtime's running turn. True only when the engine took it.
+
+    The Runtime remembers each id's answer, so asking again after a dropped connection never
+    delivers it twice. When it cannot be asked at all, the message is queued instead.
+    """
+    for attempt in range(2):
+        try:
+            resp = await http.post(
+                f"{base}/api/sessions/{session_id}/steer",
+                json={"id": item_id, "text": text},
+                headers=headers,
+                timeout=ClientTimeout(total=45),
+            )
+            try:
+                if resp.status == 404 and attempt == 0:
+                    # Older Runtime without steering, or the chat is not known there: queue it.
+                    return False
+                if resp.status >= 400:
+                    raise RuntimeError(f"HTTP {resp.status}")
+                body = await resp.json(content_type=None)
+            finally:
+                resp.release()
+            return str((body or {}).get("state") or "") == "injected"
+        except Exception:
+            logger.debug("runtime steer attempt %s failed session=%s", attempt + 1, session_id, exc_info=True)
+            if attempt == 0:
+                await asyncio.sleep(1)
+    return False
+
+
+async def _store_steer(hass, store: Store, session_id: str, item) -> None:
+    """The steered message joins the chat history as a user message, marked as steered in."""
+    try:
+        await asyncio.shield(
+            hass.async_add_executor_job(
+                store.add_message,
+                session_id,
+                "user",
+                item.text,
+                json.dumps(steer_stored_events(item), ensure_ascii=False),
+            )
+        )
+    except Exception:
+        logger.warning("steered message not stored session=%s", session_id, exc_info=True)
+
+
+async def _tell_turn(turn, event: dict) -> None:
+    """A steer state change to the pages following the turn and to the page that sent it."""
+    if turn is None:
+        return
+    turn.publish(event)
+    direct = getattr(turn, "direct", None)
+    if callable(direct):
+        try:
+            await direct(event)
+        except Exception:
+            logger.debug("steer event not written", exc_info=True)
 
 
 def _format_plan_reset(hass, epoch: object) -> str:
@@ -867,6 +967,8 @@ class UiView(HomeAssistantView):
                 "ui_theme": ui_theme_of(getattr(settings, "ui_theme", "standard")),
                 "default_agent": _default_agent(_hass(request), runtime),
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
+                # Messages sent while a reply runs: "queue" (after the reply) or "steer" (into it).
+                "busy_input": busy_mode_of(getattr(settings, "busy_input", "")),
                 # The chat header shows the active agent as a badge while the fallback list is on.
                 "fallback": bool(_fallback_chain_of(runtime)),
             }
@@ -1096,6 +1198,7 @@ class SessionView(HomeAssistantView):
         book = data.get("fallback_book")
         if book is not None:
             book.drop_chat(session_id)
+        forget_steers(hass, session_id)
         base = str((data.get("runtime_url") or "")).rstrip("/")
         if base:
             try:
@@ -1459,9 +1562,21 @@ class ChatView(HomeAssistantView):
         if lock.locked():
             raise web.HTTPConflict(text="This chat is already waiting on the agent.")
         await lock.acquire()
+        steer_id = str(body.get("steer_id") or "").strip()
+        claimed = None
+        if steer_id:
+            # A steer message the last reply could not take: sent once, by whichever page is first.
+            box = steer_box(hass, session.id)
+            claimed = box.claim(steer_id) if box is not None else None
+            if claimed is None:
+                _release_lock(data, session.id, lock)
+                raise web.HTTPGone(text="This message was already sent.")
+            tidy_box(hass, session.id)
         try:
             task = await self._start(request, hass, data, settings, store, user_id, admin, session, body, images, files, message, lock)
         except BaseException:
+            if claimed is not None:
+                steer_box(hass, session.id, create=True).put_back(claimed)
             _release_lock(data, session.id, lock)
             raise
         try:
@@ -1738,6 +1853,19 @@ class ChatView(HomeAssistantView):
                     logger.debug("change history turn watch skipped", exc_info=True)
             after_tool = False
             after_pause = False
+            # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
+            tap = SteerTap(hass, session.id, live)
+            tap_token = set_tap(tap)
+
+            async def release_steers() -> None:
+                """What this turn did not take becomes the chat's next message (before "done")."""
+                tap.off()
+                box = steer_box(hass, session.id)
+                if box is None:
+                    return
+                for item in box.release():
+                    await _tell_turn(live, steer_event(item, STEER_QUEUED))
+
             try:
                 try:
                     await response.prepare(request)
@@ -1825,6 +1953,10 @@ class ChatView(HomeAssistantView):
                                 usage=billed,
                                 origin="chat",
                             )
+                        elif kind == "steer":
+                            # Taken by the agent at a tool boundary: now part of the chat.
+                            item = _SteerRow(str(event.get("id") or ""), str(event.get("text") or ""))
+                            await _store_steer(hass, store, session.id, item)
                         elif kind == "title":
                             label = accept_generated_title(message, str(event.get("title") or ""))
                             applied = None
@@ -1863,6 +1995,7 @@ class ChatView(HomeAssistantView):
                     await _record_unbilled(hass, store, user_id, session.id, active[0])
                     error = public_error(redact(str(exc), [settings.cursor_api_key, settings.api_key, settings.mcp_token]))
                     await send({"type": "error", "message": error})
+                await release_steers()
                 answer = merge_reply_text("".join(parts), final)
                 if error and not answer:
                     answer = error
@@ -1882,6 +2015,12 @@ class ChatView(HomeAssistantView):
                 if error is None:
                     await send({"type": "done", "answer": answer})
             finally:
+                try:
+                    # Stopped or failed: nothing pending is lost, it waits as the next message.
+                    await release_steers()
+                except Exception:
+                    logger.debug("steer release failed session=%s", session.id, exc_info=True)
+                reset_tap(tap_token)
                 end_turn(hass, session.id, live)
                 if bool(getattr(settings, "change_history", True)):
                     await flush_logical_commit(hass, store, user_id, session.id)
@@ -1957,6 +2096,106 @@ class ChatLiveView(HomeAssistantView):
         finally:
             turn.unfollow(queue)
         return response
+
+
+class _SteerRow:
+    """A delivered steer message as the agent reported it (id and text)."""
+
+    def __init__(self, item_id: str, text: str) -> None:
+        self.id = item_id
+        self.text = text
+
+
+class ChatSteerView(HomeAssistantView):
+    """A message sent while a reply runs, for that reply (setting "Messages while a reply runs").
+
+    POST answers with the message's state: ``queue`` (this reply cannot take messages: the page
+    queues it as before), ``pending`` (waits for the reply's next safe point), ``injected``
+    (the engine has it) or ``queued`` (the reply could not take it: the chat's next message,
+    kept here until a page sends it with ``steer_id``). GET lists what is not delivered yet.
+    """
+
+    url = "/api/ai_workspace/sessions/{session_id}/steer"
+    name = "api:ai_workspace:chat_steer"
+    requires_auth = True
+
+    async def get(self, request: web.Request, session_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        box = steer_box(hass, session.id)
+        turn = live_turn(hass, session.id)
+        return self.json(
+            {
+                "items": box.listing() if box is not None else [],
+                "steerable": bool(turn is not None and turn.steer_kind),
+            }
+        )
+
+    async def post(self, request: web.Request, session_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        body = await _json_body(request)
+        text = str(body.get("message") or "").strip()
+        if not text:
+            raise web.HTTPBadRequest(text="Message is empty.")
+        turn = live_turn(hass, session.id)
+        kind = str(getattr(turn, "steer_kind", "") or "") if turn is not None else ""
+        if not kind or len(text) > STEER_MAX_CHARS:
+            return self.json({"state": "queue"})
+        box = steer_box(hass, session.id, create=True)
+        if kind == KIND_BOUNDARY:
+            item = box.add(text, STEER_PENDING)
+            if item is None:
+                return self.json({"state": "queue"})
+            await _tell_turn(turn, steer_event(item, STEER_PENDING))
+            return self.json({"state": STEER_PENDING, "id": item.id})
+        forward = getattr(turn, "steer_forward", None)
+        if not callable(forward):
+            return self.json({"state": "queue"})
+        item = box.add(text, FORWARDING)
+        if item is None:
+            return self.json({"state": "queue"})
+        await _tell_turn(turn, steer_event(item, STEER_PENDING))
+        try:
+            injected = bool(await forward(item.id, text))
+        except Exception:
+            logger.debug("steer forward failed session=%s", session.id, exc_info=True)
+            injected = False
+        box.settle(item.id, injected)
+        if injected:
+            tidy_box(hass, session.id)
+            await _store_steer(hass, store, session.id, item)
+            await _tell_turn(live_turn(hass, session.id), steer_event(item, "injected"))
+            return self.json({"state": "injected", "id": item.id})
+        await _tell_turn(live_turn(hass, session.id), steer_event(item, STEER_QUEUED))
+        return self.json({"state": STEER_QUEUED, "id": item.id})
+
+
+class ChatSteerItemView(HomeAssistantView):
+    """Remove a steer message that was not delivered yet (its chip's cancel button)."""
+
+    url = "/api/ai_workspace/sessions/{session_id}/steer/{steer_id}"
+    name = "api:ai_workspace:chat_steer_item"
+    requires_auth = True
+
+    async def delete(self, request: web.Request, session_id: str, steer_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        box = steer_box(hass, session.id)
+        dropped = box.drop(steer_id) if box is not None else None
+        if dropped is not None:
+            tidy_box(hass, session.id)
+            await _tell_turn(live_turn(hass, session.id), steer_event(dropped, "dropped"))
+        return self.json({"ok": dropped is not None})
 
 
 class ChatStopView(HomeAssistantView):
@@ -2560,6 +2799,8 @@ def register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(SessionView)
     hass.http.register_view(ChatView)
     hass.http.register_view(ChatStopView)
+    hass.http.register_view(ChatSteerView)
+    hass.http.register_view(ChatSteerItemView)
     hass.http.register_view(ChatLiveView)
     hass.http.register_view(HouseMapMcpView)
     hass.http.register_view(CatalogMcpView)

@@ -23,6 +23,7 @@ from .const import (
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
+    CONF_BUSY_INPUT,
     CONF_FALLBACK_AGENTS,
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_RETURN,
@@ -233,6 +234,7 @@ async def _build_settings(hass: HomeAssistant, entry: ConfigEntry) -> Settings:
         cross_chat=bool(data.get(CONF_CROSS_CHAT, False)),
         default_agent=str(data.get(CONF_DEFAULT_AGENT) or "").strip(),
         model_switcher=bool(data.get(CONF_MODEL_SWITCHER, False)),
+        busy_input=_busy_input(data.get(CONF_BUSY_INPUT)),
         fallback_enabled=bool(data.get(CONF_FALLBACK_ENABLED, False)),
         fallback_agents=_fallback_agents(data.get(CONF_FALLBACK_AGENTS)),
         fallback_return=_fallback_return(data.get(CONF_FALLBACK_RETURN)),
@@ -257,6 +259,12 @@ def _fallback_agents(value) -> tuple[str, ...]:
         if key and key not in out:
             out.append(key)
     return tuple(out)
+
+
+def _busy_input(value) -> str:
+    from .steer import busy_mode_of
+
+    return busy_mode_of(value)
 
 
 def _fallback_return(value) -> str:
