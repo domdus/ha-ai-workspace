@@ -1,7 +1,7 @@
 const CACHE = new URL(import.meta.url).search;
 const { I18N, stringsFor } = await import(`./i18n.js${CACHE}`);
 const { taskStrings } = await import(`./tasks_i18n.js${CACHE}`);
-const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, MAX_CHARS, clipWatch, unlockOnSend, releaseAudio, speakUiState, speakControlView, speakTapAction } = await import(
+const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, MAX_CHARS, clipWatch, unlockOnSend, releaseAudio, speakUiState, speakControlView, speakTapAction, speakQueued, speakFinished } = await import(
   `./speech.js${CACHE}`
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
@@ -3058,7 +3058,9 @@ export async function mountAiWorkspace(root, options = {}) {
   function syncReplySpeakUi() {
     // The one read-aloud control: the speak button of the reply being read (by hand or
     // automatically) shows pause while it plays and resume while it is paused; no
-    // separate stop button.
+    // separate stop button. A read that is over (last clip ended, nothing queued, turn no
+    // longer streaming) goes back to idle here, whatever event got us here.
+    settleSpeech();
     const state = speechState();
     for (const btn of logEl.querySelectorAll(".reply-actions .reply-speak")) {
       const row = btn.closest(".reply-actions");
@@ -3171,7 +3173,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const audio = replyAudio;
     const hasClip = Boolean(replyObjectUrl && audio && audio.src === replyObjectUrl);
     return speakUiState({
-      queued: Boolean(speakStarted || speakBusy || speakPending.length > 0 || speakInflight.length > 0),
+      queued: speakQueued(speechWork()),
       hasClip,
       ended: Boolean(hasClip && audio.ended),
       paused: Boolean(hasClip && audio.paused),
@@ -3183,6 +3185,18 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function speechLive() {
     return speechState() !== "idle";
+  }
+
+  // What the read-aloud still has to do; the one source for "playing" vs. "finished".
+  function speechWork() {
+    return {
+      busy: speakBusy,
+      pending: speakPending.length,
+      inflight: speakInflight.length,
+      starting: speakStarting,
+      // Auto read-aloud of a turn that still streams: more text (and clips) will come.
+      awaitingText: Boolean(speakAuto && speakTarget && (streaming || liveStream)),
+    };
   }
 
   // Rollback/history button for the latest turn. It sits in the newest reply's own action
@@ -5832,6 +5846,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let speakPausedAt = 0;
   // The user paused the read-aloud: the current clip stays paused and the next one waits.
   let speakHold = false;
+  // speakReply() picked the reply but is still unlocking the output (nothing queued yet).
+  let speakStarting = false;
   let speakHideTimer = 0;
   const speakPending = [];
   const speakInflight = [];
@@ -6105,7 +6121,8 @@ export async function mountAiWorkspace(root, options = {}) {
     const clipWaits = ownClip() && replyAudio.paused && !replyAudio.ended && !replyAudio.error;
     if (!clipWaits) {
       // Paused between clips: the queue goes on with the next clip once it is ready.
-      const queued = Boolean(speakBusy || speakPending.length || speakInflight.length);
+      // (Or auto read-aloud waits for more text of the running turn.)
+      const queued = speakQueued(speechWork());
       speakHold = false;
       speakUserPaused = false;
       if (queued) setSpeakUi();
@@ -6126,6 +6143,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakTarget = null;
     speakAuto = false;
     speakUserPaused = false;
+    speakStarting = false;
     speakPausedAt = 0;
     speakHold = false;
     speakHeld = "";
@@ -6145,6 +6163,36 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     releaseAudio(replyAudio);
     setSpeakUi("idle");
+  }
+
+  // Drop the played clip so the OS gives audio focus back (other apps are no longer ducked).
+  function releaseClip() {
+    if (replyObjectUrl) {
+      URL.revokeObjectURL(replyObjectUrl);
+      replyObjectUrl = "";
+    }
+    releaseAudio(replyAudio);
+  }
+
+  // Read-aloud is over: the reply's button goes back to the speaker.
+  function finishSpeech() {
+    releaseClip();
+    speakTarget = null;
+    speakAuto = false;
+    speakUserPaused = false;
+    speakPausedAt = 0;
+    speakHold = false;
+    speakFromUser = false;
+    speakStarting = false;
+    releaseMediaSession();
+  }
+
+  // Finish when nothing is left to play; true if it did.
+  function settleSpeech() {
+    if (!speakTarget && !speakHold && !ownClip()) return false;
+    if (!speakFinished(speechWork())) return false;
+    finishSpeech();
+    return true;
   }
 
   function resetSpeechTurn() {
@@ -6359,8 +6407,10 @@ export async function mountAiWorkspace(root, options = {}) {
     speakBusy = true;
     const gen = speakGen;
     const fromUser = speakFromUser;
+    // Outside the async body: the finally below reads it (it used to be scoped inside, so
+    // the finally threw and the button stayed on pause after the last clip).
+    let played = false;
     (async () => {
-      let played = false;
       while (gen === speakGen && (speakInflight.length || speakPending.length)) {
         fillSpeakAhead();
         if (!speakInflight.length) break;
@@ -6372,28 +6422,20 @@ export async function mountAiWorkspace(root, options = {}) {
       }
       if (gen === speakGen && fromUser && !played) showSpeakHelp();
     })()
+      .catch(() => {
+        /* a failed clip must not keep the control on pause */
+      })
       .finally(() => {
         speakBusy = false;
-        if (speakPending.length || speakInflight.length) kickSpeak();
-        else if (gen === speakGen && played && replyAudio) {
-          // Read-aloud finished: give audio focus back so other apps are no longer ducked.
-          if (replyObjectUrl) {
-            URL.revokeObjectURL(replyObjectUrl);
-            replyObjectUrl = "";
-          }
-          releaseAudio(replyAudio);
-          speakTarget = null;
-          speakAuto = false;
-          speakUserPaused = false;
-          speakHold = false;
-          releaseMediaSession();
-          setSpeakUi();
-        } else if (gen === speakGen && speakTarget) {
-          // Nothing could be played for this reply: its button goes back to "read aloud".
-          speakTarget = null;
-          speakAuto = false;
-          setSpeakUi();
+        if (speakPending.length || speakInflight.length) {
+          kickSpeak();
+          return;
         }
+        if (gen !== speakGen) return;
+        // Queue drained. Done unless auto read-aloud waits for more streamed text; then only
+        // the played clip goes, so other apps get audio focus back meanwhile.
+        if (!settleSpeech() && played) releaseClip();
+        setSpeakUi();
       });
   }
 
@@ -6404,6 +6446,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakTarget = target || lastAssistantBubble();
     speakAuto = false;
     speakFromUser = fromUser;
+    speakStarting = true;
     const gen = speakGen;
     if (fromUser) await unlockOutput();
     // Another reply was started (or this one stopped) while the output unlocked.
@@ -6411,6 +6454,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakFlush = true;
     const taken = takeSpeech(String(text), false, true, { heavy: voice.ttsHeavy });
     for (const piece of taken.pieces) queueSpeech(piece);
+    speakStarting = false;
     // Show pause at once, not only when the first clip starts playing.
     if (target) syncCopyChat();
   }

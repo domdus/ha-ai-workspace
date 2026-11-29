@@ -10,7 +10,11 @@ import {
   speechTail,
   splitSpeechClip,
   MAX_CHARS,
+  speakQueued,
+  speakFinished,
 } from "../custom_components/ai_workspace/www/speech.js";
+import * as speechModule from "../custom_components/ai_workspace/www/speech.js";
+import { readFileSync } from "node:fs";
 
 function eq(actual, expected, label) {
   const left = JSON.stringify(actual);
@@ -274,4 +278,245 @@ console.log("ok");
   eq(clipWatch({ now: 60000, startedAt: 59000, lastProgress: 59000, started: false, paused: true, ended: false, currentTime: 0, duration: 3, userPaused: true }), "wait", "held clip waits");
 }
 
+{
+  // Finished = nothing fetched, playing or queued, and no streamed text still to come.
+  eq(speakFinished({}), true, "nothing left");
+  eq(speakFinished({ busy: true }), false, "clip playing");
+  eq(speakFinished({ pending: 1 }), false, "clip queued");
+  eq(speakFinished({ inflight: 1 }), false, "clip loading");
+  eq(speakFinished({ starting: true }), false, "read just started");
+  eq(speakFinished({ awaitingText: true }), false, "auto read-aloud, turn still streaming");
+  eq(speakQueued({ awaitingText: true }), true, "waiting for streamed text shows pause");
+}
+
 console.log("speak control ok");
+
+// The read-aloud engine of chat.js, run as is against a fake <audio>: the reply's one
+// button must go back to the speaker once the read is over (1.6.2b9 stayed on pause).
+async function engineTests() {
+  const chat = readFileSync(new URL("../custom_components/ai_workspace/www/chat.js", import.meta.url), "utf8");
+  const cut = (from, to) => {
+    const a = chat.indexOf(from);
+    const b = chat.indexOf(to, a);
+    if (a < 0 || b < 0) throw new Error(`chat.js section not found: ${from}`);
+    return chat.slice(a, b);
+  };
+  const source = [
+    cut("  function speechState()", "  // Rollback/history button"),
+    cut("  let replyAudio = null;", "  function lastAssistantText()"),
+  ].join("\n");
+
+  class FakeAudio extends EventTarget {
+    constructor() {
+      super();
+      this.paused = true;
+      this.ended = false;
+      this.error = null;
+      this.currentTime = 0;
+      this.duration = NaN;
+      this._src = "";
+      this._timer = 0;
+    }
+    get src() {
+      return this._src;
+    }
+    set src(value) {
+      clearTimeout(this._timer);
+      this._src = String(value || "");
+      this.ended = false;
+      this.currentTime = 0;
+      this.duration = 0.03;
+    }
+    setAttribute() {}
+    getAttribute(name) {
+      return name === "src" && this._src ? this._src : null;
+    }
+    hasAttribute(name) {
+      return name === "src" && Boolean(this._src);
+    }
+    removeAttribute(name) {
+      if (name === "src") this._src = "";
+    }
+    load() {
+      clearTimeout(this._timer);
+      this.paused = true;
+      queueMicrotask(() => this.dispatchEvent(new Event("emptied")));
+    }
+    fire(name) {
+      this.dispatchEvent(new Event(name));
+    }
+    play() {
+      if (!this._src) return Promise.reject(Object.assign(new Error("no src"), { name: "NotSupportedError" }));
+      if (FakeAudio.block) return Promise.reject(Object.assign(new Error("blocked"), { name: "NotAllowedError" }));
+      if (this.ended) this.currentTime = 0;
+      this.ended = false;
+      this.paused = false;
+      setTimeout(() => {
+        this.fire("play");
+        this.fire("playing");
+      }, 0);
+      const left = Math.max(1, (this.duration - this.currentTime) * 1000);
+      const started = Date.now();
+      this._timer = setTimeout(() => {
+        this.currentTime = this.duration;
+        this.ended = true;
+        this.paused = true;
+        // As in browsers: pause, then ended, on the same element.
+        this.fire("pause");
+        this.fire("ended");
+      }, left);
+      this._started = started;
+      return Promise.resolve();
+    }
+    pause() {
+      if (this.paused) return;
+      clearTimeout(this._timer);
+      this.currentTime = Math.min(this.duration, this.currentTime + (Date.now() - this._started) / 1000);
+      this.paused = true;
+      setTimeout(() => this.fire("pause"), 0);
+    }
+  }
+
+  const bubble = (id) => ({ id, isConnected: true, querySelector: () => null });
+  const bubbles = [bubble("b1"), bubble("b2")];
+  const env = {
+    voice: { speak: true, tts: true, ttsHeavy: false, ttsNatural: true },
+    streaming: false,
+    shown: [],
+  };
+  const sandbox = {
+    ...speechModule,
+    Audio: FakeAudio,
+    env,
+    logEl: { querySelectorAll: () => bubbles },
+    window: { setTimeout, clearTimeout, setInterval, clearInterval, isSecureContext: true },
+    document: { hidden: false },
+    navigator: {},
+    URL: { createObjectURL: () => `blob:${Math.random()}`, revokeObjectURL() {} },
+    apiFetch: async () => {
+      await new Promise((r) => setTimeout(r, 2));
+      return { ok: true, blob: async () => ({ size: 64 }) };
+    },
+  };
+  const body = `
+    const voice = env.voice;
+    const API = "/api";
+    let sessionId = "s", bannerEl = null, micNoticeTimer = 0, capture = null, captureStarting = false, captureTicket = 0, listening = false;
+    function clearMicHelp() {}
+    function setMicListening() {}
+    function showMicHelp() {}
+    function speechLanguage() { return "en"; }
+    function syncCopyChat() {
+      // Mirrors syncReplySpeakUi: settle first, then what the button of each reply shows.
+      if (typeof settleSpeech === "function") settleSpeech();
+      const state = speechState();
+      const shown = speakTarget && state !== "idle" ? speakTarget.id + ":" + state : "idle";
+      if (env.shown.at(-1) !== shown) env.shown.push(shown);
+    }
+    ${source}
+    return {
+      speakReply: (id, text) => speakReply(text, false, logEl.querySelectorAll().find((b) => b.id === id)),
+      pause: () => pauseSpeech(),
+      resume: () => resumeSpeech(),
+      feed: (delta) => feedSpeech(delta),
+      drain: (flush) => drainSpeech(flush),
+      newTurn: () => resetSpeechTurn(),
+      halt: () => haltSpeech(),
+      state: () => speechState(),
+      target: () => (speakTarget ? speakTarget.id : null),
+      sync: () => syncCopyChat(),
+    };
+  `;
+  const names = Object.keys(sandbox);
+  // streaming is the chat's turn flag (a closure variable there); route it to env.
+  const wrapped = new Function(
+    ...names,
+    body.replace("const voice = env.voice;", "const voice = env.voice; let liveStream = false;").replace(
+      /\bstreaming\b(?![:=])/g,
+      "env.streaming",
+    ),
+  );
+  const api = wrapped(...names.map((n) => sandbox[n]));
+  const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms = 3000) => {
+    const end = Date.now() + ms;
+    while (!fn()) {
+      if (Date.now() > end) return false;
+      await settle(5);
+    }
+    return true;
+  };
+  const LONG = "The kitchen lights are already on. The hallway motion light is also on. The garage door is closed.";
+
+  // Finished multi-chunk read by hand: pause while reading, speaker afterwards.
+  env.shown.length = 0;
+  await api.speakReply("b1", LONG);
+  if (!(await until(() => env.shown.includes("b1:playing")))) throw new Error("multi-chunk never showed pause");
+  if (!(await until(() => api.state() === "idle" && api.target() === null))) {
+    throw new Error(`multi-chunk stayed ${api.state()} on ${api.target()}`);
+  }
+  eq(env.shown.at(-1), "idle", "multi-chunk read ends on the speaker");
+
+  // Finished single clip.
+  env.shown.length = 0;
+  await api.speakReply("b1", "The kitchen lights are already on.");
+  if (!(await until(() => env.shown.at(-1) === "idle" && env.shown.includes("b1:playing")))) {
+    throw new Error(`single clip ended as ${JSON.stringify(env.shown)}`);
+  }
+
+  // Auto read-aloud: pause while the turn streams (also between clips), speaker after it ended.
+  env.shown.length = 0;
+  env.streaming = true;
+  api.newTurn();
+  api.feed("The kitchen lights are already on. ");
+  api.feed("The hallway light is on. ");
+  await settle(300);
+  eq(api.state(), "playing", "auto read-aloud waits for more text while the turn streams");
+  eq(api.target(), "b2", "auto read-aloud uses the live reply's button");
+  api.feed("Done for today.");
+  api.drain(true);
+  env.streaming = false;
+  api.sync();
+  if (!(await until(() => api.state() === "idle" && api.target() === null && env.shown.at(-1) === "idle"))) {
+    throw new Error(`auto read-aloud stayed ${api.state()}: ${JSON.stringify(env.shown)}`);
+  }
+
+  // Auto read-aloud, turn already over when the last clip ends.
+  env.shown.length = 0;
+  env.streaming = true;
+  api.newTurn();
+  api.feed(LONG);
+  api.drain(true);
+  env.streaming = false;
+  if (!(await until(() => env.shown.at(-1) === "idle" && env.shown.includes("b2:playing")))) {
+    throw new Error(`auto read after turn end: ${JSON.stringify(env.shown)}`);
+  }
+
+  // Pause and resume still work, and the read ends on the speaker.
+  env.shown.length = 0;
+  await api.speakReply("b2", LONG);
+  await until(() => api.state() === "playing");
+  await settle(10);
+  api.pause();
+  await settle(150);
+  eq(api.state(), "paused", "paused read stays paused");
+  eq(api.target(), "b2", "paused read keeps its reply");
+  await api.resume();
+  if (!(await until(() => env.shown.at(-1) === "idle"))) throw new Error(`resume never finished: ${JSON.stringify(env.shown)}`);
+  if (!env.shown.includes("b2:paused")) throw new Error(`no pause shown: ${JSON.stringify(env.shown)}`);
+
+  // Another reply takes over; blocked autoplay resets to the speaker.
+  env.shown.length = 0;
+  await api.speakReply("b1", LONG);
+  await until(() => api.state() === "playing");
+  await api.speakReply("b2", "Another reply here.");
+  eq(api.target(), "b2", "switch to another reply");
+  await until(() => env.shown.at(-1) === "idle");
+  FakeAudio.block = true;
+  await api.speakReply("b1", "The kitchen lights are already on.");
+  if (!(await until(() => api.state() === "idle" && api.target() === null))) throw new Error("NotAllowedError kept the control");
+  FakeAudio.block = false;
+}
+
+await engineTests();
+console.log("read-aloud engine ok");

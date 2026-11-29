@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3b1
+
+**Read-aloud button goes back to the speaker when the reply is done.**
+
+- Fixed (since 1.6.2b6): after the last part of a reply was read, its button stayed on pause. It now returns to the speaker once nothing is left to play, by hand and with automatic read-aloud (there it shows pause until the turn has finished streaming).
+- Audio focus is given back after reading again, so other apps on Android are no longer ducked afterwards.
+- One button as before: speaker starts, pause pauses, play resumes. Panel and floating chat.
+- No Runtime update needed.
+
 ## 1.6.2
 
 Everything from 1.6.2b1 to 1.6.2b9, plus a Stop fix in the Runtime's MCP proxy. Nothing needs to be changed in your setup.

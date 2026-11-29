@@ -337,6 +337,23 @@ export function speakUiState({ queued = false, hasClip = false, ended = false, p
 }
 
 /**
+ * Read-aloud still has something to do: a clip is fetched or playing (`busy`), clips wait
+ * (`pending`, `inflight`), a reply's read was just started (`starting`), or auto read-aloud
+ * waits for more text of a turn that is still streaming (`awaitingText`).
+ */
+export function speakQueued({ busy = false, pending = 0, inflight = 0, starting = false, awaitingText = false } = {}) {
+  return Boolean(busy || pending > 0 || inflight > 0 || starting || awaitingText);
+}
+
+/**
+ * The read-aloud of a reply is over (its button goes back to the speaker): the last clip
+ * ended, the queue is empty and the turn streams no more text.
+ */
+export function speakFinished(state = {}) {
+  return !speakQueued(state);
+}
+
+/**
  * How a reply's single read-aloud button looks in a read-aloud state: idle reads aloud,
  * playing pauses, paused resumes.
  */
