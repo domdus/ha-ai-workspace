@@ -213,3 +213,113 @@ export function steeredId(events) {
   const mark = (events || []).find((event) => event && event.type === "steer");
   return mark ? String(mark.id || "") || "steer" : "";
 }
+
+/**
+ * Where the running reply was when a stored steered message went into it (events of the user
+ * message, written by steer.py): { chars, tools, before } or null for older messages.
+ */
+export function steerAt(events) {
+  const mark = (events || []).find((event) => event && event.type === "steer");
+  const at = mark?.at;
+  if (!at || typeof at !== "object") return null;
+  const num = (value) => Math.max(0, Math.floor(Number(value) || 0));
+  return { chars: num(at.chars), tools: num(at.tools), before: String(at.before || "") };
+}
+
+/** Events shown as tool steps (the rest — images, files, errors, "cut" — belong to the end). */
+function isStep(event) {
+  return Boolean(event) && !["image", "file", "error", "interrupted", "steer"].includes(event.type);
+}
+
+function cutText(text, at, from) {
+  const before = at.before;
+  if (before) {
+    let best = -1;
+    let index = text.indexOf(before, from);
+    while (index >= 0) {
+      const end = index + before.length;
+      if (best < 0 || Math.abs(end - at.chars) < Math.abs(best - at.chars)) best = end;
+      index = text.indexOf(before, index + 1);
+    }
+    if (best >= 0) return best;
+  }
+  return Math.min(Math.max(at.chars, from), text.length);
+}
+
+/**
+ * One stored reply split at the points where steered messages went in (`positions`, in order).
+ * Returns positions.length + 1 parts { text, events }: text and tool steps before the first
+ * message, between the messages, and after the last one (with the reply's other events).
+ */
+export function turnSegments(content, events, positions) {
+  const text = String(content || "");
+  const all = events || [];
+  const steps = all.filter(isStep);
+  const parts = [];
+  let char = 0;
+  let step = 0;
+  for (const at of positions || []) {
+    const cut = cutText(text, at, char);
+    const toolCut = Math.min(Math.max(at.tools, step), steps.length);
+    parts.push({ text: text.slice(char, cut).trim(), events: steps.slice(step, toolCut) });
+    char = cut;
+    step = toolCut;
+  }
+  parts.push({
+    text: text.slice(char).trim(),
+    events: [...steps.slice(step), ...all.filter((event) => event && !isStep(event))],
+  });
+  return parts;
+}
+
+/**
+ * The stored messages as the chat paints them. Steered messages with a position split the
+ * reply that follows them: part (assistant, `part: true`, no action row), steered message,
+ * ..., the rest of the reply. Older steered messages (no position) stay above the reply.
+ * Items: { role, content, events, createdAt, part }.
+ */
+export function paintPlan(messages) {
+  const list = messages || [];
+  const plan = [];
+  const item = (message, part = false) => ({
+    role: message.role,
+    content: message.content,
+    events: message.events,
+    createdAt: part ? "" : message.created_at,
+    part,
+  });
+  for (let i = 0; i < list.length; i += 1) {
+    const message = list[i];
+    const at = message?.role === "user" ? steerAt(message.events) : null;
+    if (!at) {
+      plan.push(item(message));
+      continue;
+    }
+    let end = i;
+    while (end < list.length && list[end]?.role === "user" && steerAt(list[end].events)) end += 1;
+    const reply = list[end];
+    if (!reply || reply.role !== "assistant") {
+      for (let k = i; k < end; k += 1) plan.push(item(list[k]));
+      i = end - 1;
+      continue;
+    }
+    const steered = list.slice(i, end);
+    const parts = turnSegments(reply.content, reply.events, steered.map((m) => steerAt(m.events)));
+    steered.forEach((m, k) => {
+      const part = parts[k];
+      if (part.text || part.events.length) {
+        plan.push({ role: "assistant", content: part.text, events: part.events, createdAt: "", part: true });
+      }
+      plan.push(item(m));
+    });
+    const last = parts[parts.length - 1];
+    plan.push({ ...item(reply), content: last.text, events: last.events });
+    i = end;
+  }
+  return plan;
+}
+
+/** The whole reply text of a turn from its parts, in order (copy / read aloud). */
+export function joinTurnText(texts) {
+  return (texts || []).map((text) => String(text || "").trim()).filter(Boolean).join("\n\n");
+}

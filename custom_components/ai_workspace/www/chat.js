@@ -60,6 +60,8 @@ const {
   settleLocalSteer,
   cancelSteer,
   markDelivered,
+  paintPlan,
+  joinTurnText,
 } = await import(
   `./steer_state.js${CACHE}`
 );
@@ -3038,6 +3040,8 @@ export async function mountAiWorkspace(root, options = {}) {
     bubble.className = `bubble ${role}`;
     if (isError) bubble.classList.add("error");
     if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    // The part of a reply written before a steered message went in: no row of its own.
+    if (opts.part) bubble.classList.add("reply-part");
     if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
     const pics = addBubbleImages(bubble, events);
     const files = addBubbleFiles(bubble, events);
@@ -3097,14 +3101,41 @@ export async function mountAiWorkspace(root, options = {}) {
     return bubble;
   }
 
+  /** Parts of a reply split by steered messages, and those messages, just above `bubble`. */
+  function turnPartsOf(bubble) {
+    const parts = [];
+    let node = bubble?.previousElementSibling;
+    while (node) {
+      if (node.classList.contains("bubble")) {
+        if (node.classList.contains("reply-part")) parts.unshift(node);
+        else if (!(node.classList.contains("user") && node.classList.contains("steered"))) break;
+      }
+      node = node.previousElementSibling;
+    }
+    return parts;
+  }
+
+  function bubbleText(bubble) {
+    const md = bubble?.querySelector("ha-markdown.text");
+    return String(md?.content || md?.textContent || "");
+  }
+
+  /** The reply text of the whole turn (all parts, without the steered messages). */
+  function turnText(bubble) {
+    if (!bubble?.classList?.contains("assistant")) return bubbleText(bubble);
+    const parts = turnPartsOf(bubble);
+    if (!parts.length) return bubbleText(bubble);
+    return joinTurnText([...parts.map(bubbleText), bubbleText(bubble)]);
+  }
+
   function replyEntries() {
-    return [...logEl.querySelectorAll(".bubble")].map((bubble) => {
-      const md = bubble.querySelector("ha-markdown.text");
+    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
+    return bubbles.map((bubble) => {
       return {
         bubble,
         role: bubble.classList.contains("assistant") ? "assistant" : "user",
-        // The reply markdown only: tool chips, status and "reply cut" notes live outside it.
-        text: String(md?.content || md?.textContent || ""),
+        // The reply markdown only (the whole turn): chips, status and "cut" notes live outside it.
+        text: turnText(bubble),
         streaming: bubble.classList.contains("streaming"),
         error: bubble.classList.contains("error"),
         createdAt: bubble.dataset.createdAt || "",
@@ -3231,8 +3262,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function replyTextOf(bubble) {
-    const md = bubble?.querySelector("ha-markdown.text");
-    return String(md?.content || md?.textContent || "").trim();
+    return turnText(bubble).trim();
   }
 
   async function onReplyAction(event) {
@@ -3607,6 +3637,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let streamBuf = "";
   let streamFull = "";
   let streamPainted = "";
+  // Where the shown part of the running reply starts in streamFull (after a steered message).
+  let streamBase = 0;
   let streamDrainRaf = 0;
   let streamDrainLast = 0;
   let streamWaiters = [];
@@ -3745,14 +3777,68 @@ export async function mountAiWorkspace(root, options = {}) {
     if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
   }
 
-  /** The steered message as a user bubble, just above the reply it went into. */
+  /**
+   * The steered message as a user bubble where it went in: the running reply splits there.
+   * What it wrote so far (text and tool steps) becomes a part above the message, the reply
+   * goes on below it. Once per message and reply (a replayed event changes nothing).
+   */
   function paintSteered(id, text) {
     const key = String(id || "").replace(/[^A-Za-z0-9_-]/g, "");
-    if (!key || logEl.querySelector(`.bubble.user[data-steer-id="${key}"]`)) return;
-    const bubble = addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+    if (!key) return;
     const live = logEl.querySelector(".bubble.assistant.streaming");
-    if (live && live.parentElement === bubble.parentElement) live.before(bubble);
+    let bubble = logEl.querySelector(`.bubble.user[data-steer-id="${key}"]`);
+    if (live && live.parentElement === logEl) {
+      if (!live._steerSplits) live._steerSplits = new Set();
+      if (live._steerSplits.has(key)) return;
+      live._steerSplits.add(key);
+      if (!bubble) bubble = addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+      splitLiveReply(live);
+      live.before(bubble);
+    } else if (!bubble) {
+      addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+    } else {
+      return;
+    }
+    syncCopyChat();
     scrollChatToBottom();
+  }
+
+  function splitLiveReply(live) {
+    const ownText = streamNode && streamNode.closest(".bubble") === live;
+    if (ownText) revealAllNow();
+    const text = ownText ? streamFull.slice(streamBase).trim() : "";
+    const tools = live.querySelector(":scope > .tools");
+    const steps = Boolean(tools && tools.childElementCount);
+    if (text || steps) {
+      const part = addBubble("assistant", text, [], {
+        animate: false,
+        follow: false,
+        part: true,
+        parent: document.createDocumentFragment(),
+      });
+      if (steps) {
+        const box = document.createElement("div");
+        box.className = "tools";
+        while (tools.firstChild) box.appendChild(tools.firstChild);
+        part.insertBefore(box, part.querySelector(".text"));
+        syncToolsSummary(box);
+      }
+      live.before(part);
+    }
+    // The reply's own steps box goes back in with its next step (the stream handlers do that).
+    if (tools) tools.remove();
+    if (ownText) {
+      streamBase = streamFull.length;
+      streamPainted = "";
+      setMarkdown(streamNode, "");
+      streamNode.hidden = true;
+      live.classList.remove("has-text");
+    }
+  }
+
+  /** The parts of a finished turn: no tool step of them can still be busy. */
+  function settleTurnParts(bubble) {
+    for (const part of turnPartsOf(bubble)) settleTools(part);
   }
 
   /** A steer state from the server (the reply's stream, a live follow, or the POST answer). */
@@ -3760,6 +3846,9 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!chat || chat !== sessionId) return;
     const result = applySteer(steerState, nextTurns, data || {});
     if (result.kind === "injected") paintSteered(result.id, result.text);
+    // Already shown (stored message after a reload, or the POST answer came first): the
+    // running reply still splits here, once.
+    else if (data?.state === "injected" && data.id) paintSteered(data.id, data.text);
     if (!result.changed) return;
     renderNext();
     resizeComposer();
@@ -4119,6 +4208,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streamBuf = "";
     streamFull = "";
     streamPainted = "";
+    streamBase = 0;
     streamNode = null;
     streamFinal = false;
     if (keepSpeech) resetSpeechTurn();
@@ -4221,7 +4311,8 @@ export async function mountAiWorkspace(root, options = {}) {
   function writeStreamVisible(force = false) {
     if (!streamNode) return false;
     const done = streamFinal && !streamBuf;
-    const visible = rewriteAssistantLinks(stableStreamMarkdown(streamFull, done), done);
+    const own = streamBase ? streamFull.slice(streamBase).replace(/^\s+/, "") : streamFull;
+    const visible = rewriteAssistantLinks(stableStreamMarkdown(own, done), done);
     if (visible === streamPainted) return false;
     streamPainted = visible;
     setMarkdown(streamNode, visible);
@@ -5447,12 +5538,12 @@ export async function mountAiWorkspace(root, options = {}) {
   function prependOlder(messages, count) {
     if (!count) return;
     const head = document.createDocumentFragment();
-    for (let i = 0; i < count; i += 1) {
-      const message = messages[i];
+    for (const message of paintPlan(messages.slice(0, count))) {
       addBubble(message.role, message.content, message.events, {
         animate: false,
         follow: false,
-        createdAt: message.created_at,
+        createdAt: message.createdAt,
+        part: message.part,
         parent: head,
       });
     }
@@ -5491,12 +5582,13 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     setWelcome(false, false);
     const paintRange = (from, to, parent) => {
-      for (let i = from; i < to; i += 1) {
-        const message = messages[i];
+      // Replies split by steered messages paint as parts around them (steer_state.js).
+      for (const message of paintPlan(messages.slice(from, to))) {
         addBubble(message.role, message.content, message.events, {
           animate: false,
           follow: false,
-          createdAt: message.created_at,
+          createdAt: message.createdAt,
+          part: message.part,
           parent,
         });
       }
@@ -5537,13 +5629,13 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function needsPaint(session) {
     const messages = session.messages || [];
-    const bubbles = [...logEl.querySelectorAll(".bubble")];
+    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
     if (bubbles.length !== messages.length) return true;
     if (!messages.length) return false;
     const lastBubble = bubbles[bubbles.length - 1];
     if (lastBubble.classList.contains("streaming") || lastBubble.classList.contains("error")) return true;
-    const node = lastBubble.querySelector(".text");
-    const shown = String(node?.content || node?.textContent || "").trim();
+    // A reply split by steered messages: all its parts together are the stored text.
+    const shown = turnText(lastBubble).trim();
     const stored = String(messages[messages.length - 1].content || "").trim();
     if (!stored) return Boolean(shown);
     return shown.length + 8 < stored.length;
@@ -5591,13 +5683,17 @@ export async function mountAiWorkspace(root, options = {}) {
       abort.abort();
       return false;
     }
-    // The stream starts from the beginning of the reply, so the bubble does too.
+    // The stream starts from the beginning of the reply, so the bubble does too (and its
+    // parts split off by steered messages: the replay splits it again).
+    for (const part of turnPartsOf(bubble)) part.remove();
+    bubble._steerSplits = new Set();
     bubble.querySelector(".tools")?.remove();
     const tools = document.createElement("div");
     tools.className = "tools";
     streamFull = "";
     streamBuf = "";
     streamPainted = "";
+    streamBase = 0;
     streamFinal = false;
     streamNode = textNode;
     setMarkdown(textNode, "");
@@ -5642,6 +5738,7 @@ export async function mountAiWorkspace(root, options = {}) {
           applySessionTitle(id, data.title);
         } else if (name === "done" || name === "error") {
           settleTools(bubble);
+          settleTurnParts(bubble);
         }
         if (caughtUp) scrollChatToBottom();
       });
@@ -7013,6 +7110,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streamFull = "";
     streamBuf = "";
     streamPainted = "";
+    streamBase = 0;
     const tools = document.createElement("div");
     tools.className = "tools";
     ensureActivitySlot(assistant);
@@ -7135,6 +7233,7 @@ export async function mountAiWorkspace(root, options = {}) {
             assistant.classList.add("has-text");
           }
           settleTools(assistant);
+          settleTurnParts(assistant);
           setActivity(assistant, "");
           if (sessionId === chatId) markRead(chatId);
         } else if (name === "done") {
@@ -7149,6 +7248,7 @@ export async function mountAiWorkspace(root, options = {}) {
           if (voice.speak) syncSpeechTo(String(data.answer || lastAssistantText() || ""));
           drainSpeech(true);
           settleTools(assistant);
+          settleTurnParts(assistant);
           streaming = false;
           assistant.classList.remove("streaming");
           stampReply(assistant);
@@ -7194,6 +7294,7 @@ export async function mountAiWorkspace(root, options = {}) {
           assistant.classList.add("has-text");
         }
         settleTools(assistant);
+        settleTurnParts(assistant);
         setActivity(assistant, "");
       }
     } finally {
@@ -7209,6 +7310,7 @@ export async function mountAiWorkspace(root, options = {}) {
           assistant.classList.remove("streaming");
           stampReply(assistant);
           settleTools(assistant);
+          settleTurnParts(assistant);
           setActivity(assistant, "");
           if (!streamFull) {
             assistant.classList.add("error");
@@ -7228,6 +7330,7 @@ export async function mountAiWorkspace(root, options = {}) {
       } else {
         streaming = false;
         settleTools(assistant);
+        settleTurnParts(assistant);
         assistant.classList.remove("streaming");
         stampReply(assistant);
         setActivity(assistant, "");

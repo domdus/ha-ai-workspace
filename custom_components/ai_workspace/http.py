@@ -82,6 +82,7 @@ from .steer import (
     set_tap,
     steer_box,
     steer_event,
+    STEER_ANCHOR,
     stored_events as steer_stored_events,
     tidy_box,
 )
@@ -608,7 +609,24 @@ async def _runtime_steer(
     return False
 
 
-async def _store_steer(hass, store: Store, session_id: str, item) -> None:
+def reply_position(parts: list[str], tools: list) -> dict[str, Any]:
+    """How far the running reply is: characters of its text (as stored), tool steps so far, and
+    the last words before that point (so the chat finds the spot in the stored text)."""
+    text = "".join(parts).strip()
+    return {"chars": len(text), "tools": len(tools), "before": text[-STEER_ANCHOR:]}
+
+
+def _turn_position(turn) -> dict[str, Any] | None:
+    getter = getattr(turn, "steer_at", None) if turn is not None else None
+    if not callable(getter):
+        return None
+    try:
+        return getter()
+    except Exception:
+        return None
+
+
+async def _store_steer(hass, store: Store, session_id: str, item, at: dict[str, Any] | None = None) -> None:
     """The steered message joins the chat history as a user message, marked as steered in."""
     try:
         await asyncio.shield(
@@ -617,7 +635,7 @@ async def _store_steer(hass, store: Store, session_id: str, item) -> None:
                 session_id,
                 "user",
                 item.text,
-                json.dumps(steer_stored_events(item), ensure_ascii=False),
+                json.dumps(steer_stored_events(item, at), ensure_ascii=False),
             )
         )
     except Exception:
@@ -1856,6 +1874,8 @@ class ChatView(HomeAssistantView):
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
+            # A message the engine takes splits the reply right here (stored with it, see steer.py).
+            live.steer_at = lambda: reply_position(parts, tools)
 
             async def release_steers() -> None:
                 """What this turn did not take becomes the chat's next message (before "done")."""
@@ -1956,7 +1976,7 @@ class ChatView(HomeAssistantView):
                         elif kind == "steer":
                             # Taken by the agent at a tool boundary: now part of the chat.
                             item = _SteerRow(str(event.get("id") or ""), str(event.get("text") or ""))
-                            await _store_steer(hass, store, session.id, item)
+                            await _store_steer(hass, store, session.id, item, reply_position(parts, tools))
                         elif kind == "title":
                             label = accept_generated_title(message, str(event.get("title") or ""))
                             applied = None
@@ -2169,10 +2189,13 @@ class ChatSteerView(HomeAssistantView):
             logger.debug("steer forward failed session=%s", session.id, exc_info=True)
             injected = False
         box.settle(item.id, injected)
+        # Everything the page got before this moment is above the message, the rest below it.
+        at = _turn_position(live_turn(hass, session.id)) if injected else None
         if injected:
             tidy_box(hass, session.id)
-            await _store_steer(hass, store, session.id, item)
+            # The page splits the reply when this event arrives: told first, nothing in between.
             await _tell_turn(live_turn(hass, session.id), steer_event(item, "injected"))
+            await _store_steer(hass, store, session.id, item, at)
             return self.json({"state": "injected", "id": item.id})
         await _tell_turn(live_turn(hass, session.id), steer_event(item, STEER_QUEUED))
         return self.json({"state": STEER_QUEUED, "id": item.id})

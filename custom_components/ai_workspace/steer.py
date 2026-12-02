@@ -164,13 +164,28 @@ def tidy_box(hass, session_id: str) -> None:
         _boxes(hass).pop(session_id, None)
 
 
+# Characters of reply text kept with a steered message to find its place in the stored reply.
+STEER_ANCHOR = 60
+
+
 def steer_event(item: SteerItem, state: str) -> dict[str, Any]:
     return {"type": "steer", "id": item.id, "text": item.text, "state": state}
 
 
-def stored_events(item: SteerItem) -> list[dict[str, Any]]:
-    """Kept with the stored user message, so the chat shows it as steered in after a reload."""
-    return [{"type": "steer", "id": item.id}]
+def stored_events(item: SteerItem, at: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Kept with the stored user message, so the chat shows it as steered in after a reload.
+
+    ``at`` is where the running reply was when the agent took it: ``chars`` of reply text,
+    ``tools`` tool steps so far and ``before``, the last characters of that text. The chat splits the reply there (text and steps before it above
+    the message, the rest below). Older messages have no position and stay above the reply.
+    """
+    mark: dict[str, Any] = {"type": "steer", "id": item.id}
+    if at is not None:
+        mark["at"] = {"chars": max(0, int(at.get("chars") or 0)), "tools": max(0, int(at.get("tools") or 0))}
+        before = str(at.get("before") or "")[-STEER_ANCHOR:]
+        if before:
+            mark["at"]["before"] = before
+    return [mark]
 
 
 # ---- the running turn's side ---------------------------------------------------------------------

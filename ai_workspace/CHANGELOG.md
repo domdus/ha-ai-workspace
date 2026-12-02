@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.3b5
+
+**Steered messages appear where they went into the reply.**
+
+- A message steered into a running reply now shows inline at the point the agent took it: text and tool steps written before stay above it, the reply continues below it. Several steers split the reply several times, in order.
+- It is still one turn: usage, history, plan quota, title and the action row (copy, read aloud, time) appear once at the end; copy and read aloud cover the whole reply.
+- The position is stored with the message, so reloads, chat switches and other devices show the same order. Older chats look as before. Cloud agents and Runtime engines (Claude SDK, Codex, Cursor); panel and floating chat.
+
 ## 1.6.3b4
 
 **Approval cards show the script; photo picker on phones.**

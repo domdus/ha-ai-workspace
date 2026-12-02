@@ -80,6 +80,22 @@ def test_forwarded_message_is_settled_once_and_not_queued_meanwhile() -> None:
     assert box.settle(other.id, injected=True) is None
 
 
+def test_steered_message_keeps_its_place_in_the_reply() -> None:
+    from custom_components.ai_workspace.steer import SteerItem, stored_events
+
+    item = SteerItem(text="Also the hall", state="pending", id="s1")
+    # Older stored messages had no position: they stay above the reply.
+    assert stored_events(item) == [{"type": "steer", "id": "s1"}]
+    at = http.reply_position(["  Checking the kitchen.", "\n\n"], [{"name": "a"}])
+    assert at == {"chars": 21, "tools": 1, "before": "Checking the kitchen."}
+    assert stored_events(item, at) == [
+        {"type": "steer", "id": "s1", "at": {"chars": 21, "tools": 1, "before": "Checking the kitchen."}}
+    ]
+    long = http.reply_position(["x" * 500], [])
+    assert len(long["before"]) == 60 and long["chars"] == 500
+    assert stored_events(item, {"chars": -3, "tools": None})[0]["at"] == {"chars": 0, "tools": 0}
+
+
 def test_busy_mode_defaults_to_queue() -> None:
     assert busy_mode_of(None) == "queue"
     assert busy_mode_of("STEER") == "steer"
@@ -391,7 +407,10 @@ def test_chat_turn_takes_the_steer_at_the_tool_boundary(tmp_path: Path, monkeypa
         # Original question, the steered message (marked), then the one reply: nothing aborted or lost.
         assert [row.role for row in rows] == ["user", "user", "assistant"]
         assert rows[1].content == "Also the hall"
-        assert json.loads(rows[1].events) == [{"type": "steer", "id": answer["id"]}]
+        mark = json.loads(rows[1].events)
+        assert [(e["type"], e["id"]) for e in mark] == [("steer", answer["id"])]
+        # Where the reply was when it went in: the chat splits the reply there (also after a reload).
+        assert set(mark[0]["at"]) >= {"chars", "tools"} and mark[0]["at"]["tools"] >= 1
         assert rows[2].content == "Kitchen and hall are on."
         states = [(e.get("state"), e.get("id")) for e in written if e.get("type") == "steer"]
         assert states == [("pending", answer["id"]), ("injected", answer["id"])]

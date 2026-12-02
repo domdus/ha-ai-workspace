@@ -170,7 +170,9 @@ assert.match(onAction, /action === "resume"\) \{\s*await resumeSpeech\(\);/, "sa
 assert.doesNotMatch(onAction, /dataset\.action === "stop"/, "no separate stop action");
 assert.match(onAction, /await speakReply\(text, true, bubble\)/, "other reply: read that one");
 // The copied/read text is the reply markdown only (no tool chips, status, "reply cut" note).
-assert.match(chatSrc, /function replyTextOf\(bubble\) \{\s*const md = bubble\?\.querySelector\("ha-markdown\.text"\);/);
+assert.match(chatSrc, /function bubbleText\(bubble\) \{\s*const md = bubble\?\.querySelector\("ha-markdown\.text"\);/);
+// ... of the whole turn: parts above steered messages count too (turnText).
+assert.match(chatSrc, /function replyTextOf\(bubble\) \{\s*return turnText\(bubble\)\.trim\(\);/);
 // Read-aloud: one reply at a time, the button shows stop while its reply plays.
 assert.match(chatSrc, /function speakReply\(text, fromUser = false, target = null\) \{[\s\S]{0,200}haltSpeech\(\);\s*\/\/[^\n]*\n\s*speakTarget = target \|\| lastAssistantBubble\(\);\s*speakAuto = false;/);
 assert.match(chatSrc, /const gen = speakGen;\s*if \(fromUser\) await unlockOutput\(\);\s*\/\/[^\n]*\n\s*if \(gen !== speakGen\) return;/, "a newer click wins");

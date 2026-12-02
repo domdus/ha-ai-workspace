@@ -31,6 +31,8 @@ class LiveTurn:
         # queues it), "boundary" (the cloud tool loop) or "forward" (handed to the Runtime).
         self.steer_kind = ""
         self.steer_forward: Any = None
+        # Where the reply is now ({"chars", "tools"}), for a message the engine takes (set by the chat view).
+        self.steer_at: Any = None
 
     def publish(self, event: dict[str, Any]) -> None:
         if self.done or str(event.get("type")) in _SKIP:
