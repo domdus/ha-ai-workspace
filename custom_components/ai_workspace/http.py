@@ -2161,7 +2161,8 @@ class ChatSteerView(HomeAssistantView):
         item = box.add(text, FORWARDING)
         if item is None:
             return self.json({"state": "queue"})
-        await _tell_turn(turn, steer_event(item, STEER_PENDING))
+        # Handed to the Runtime: the chip says so and offers no cancel (DELETE cannot take it back).
+        await _tell_turn(turn, steer_event(item, FORWARDING))
         try:
             injected = bool(await forward(item.id, text))
         except Exception:

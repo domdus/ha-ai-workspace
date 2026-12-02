@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3b3
+
+**Steering: the chip goes away once the message is delivered.**
+
+- Fixed: after a message was steered into a running reply, its chip above the message box could stay on **Sending into this reply…** with a cancel button, although the chat already showed it as **Steered into the reply** (mostly Claude SDK, Codex and Cursor agents; also cloud agents). The chip now disappears as soon as the message is delivered; the chat bubble is its only trace.
+- The cancel button is only shown while the message still waits for the next step. Once handed to the Runtime it can no longer be taken back, so the chip shows no cancel button. A cancel tapped in a race just removes the chip.
+- If the reply ends first, the chip turns into the normal queued message, as before.
+- After a reload or a chat switch the chips follow Home Assistant's list; delivered messages never come back as a chip.
+
 ## 1.6.3b2
 
 **Steering: send a message into a reply that is still running.**

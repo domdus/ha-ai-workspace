@@ -504,6 +504,43 @@ def test_runtime_turn_forwards_and_stores_the_message(tmp_path: Path, monkeypatc
     asyncio.run(run())
 
 
+def test_runtime_handover_is_announced_as_forwarding_then_injected(tmp_path: Path, monkeypatch) -> None:
+    """The chip says "handed over" (no cancel) while the Runtime is asked, then goes away."""
+
+    async def run():
+        provider = _SteerProvider(asyncio.Event(), asyncio.Event())
+        store, session, data, hass, _written = _env(tmp_path, monkeypatch, provider)
+        from custom_components.ai_workspace.live_turn import start_turn
+
+        live = start_turn(hass, session.id)
+        asked, release = asyncio.Event(), asyncio.Event()
+
+        async def forward(item_id, text):
+            asked.set()
+            await release.wait()
+            return True
+
+        SteerTap(hass, session.id, live).forward_ready(forward)
+        task = asyncio.ensure_future(_steer(hass, session.id, "Use Celsius"))
+        await asyncio.wait_for(asked.wait(), 5)
+        listed = (await _list(hass, session.id))["items"]
+        assert [i["state"] for i in listed] == ["forwarding"]
+        # Handed over: a late cancel cannot take it back (and does no harm).
+        view = object.__new__(http.ChatSteerItemView)
+        gone = await view.delete(_Request(hass, hass_user=_user()), session.id, listed[0]["id"])
+        assert json.loads(gone.body) == {"ok": False}
+        release.set()
+        answer = await asyncio.wait_for(task, 5)
+        assert answer["state"] == "injected"
+        states = [(e.get("state"), e.get("id")) for e in live.events if e.get("type") == "steer"]
+        assert states == [("forwarding", answer["id"]), ("injected", answer["id"])]
+        # A reload after the delivery shows no chip.
+        assert (await _list(hass, session.id))["items"] == []
+        store.close()
+
+    asyncio.run(run())
+
+
 def test_runtime_steer_asks_again_with_the_same_id_and_queues_on_old_runtime() -> None:
     class _Resp:
         def __init__(self, status, body):

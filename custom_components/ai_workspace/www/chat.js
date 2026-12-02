@@ -48,7 +48,19 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
-const { busyModeOf, shouldSteer, createSteerState, applySteer, restoreSteers, steeredId } = await import(
+const {
+  busyModeOf,
+  shouldSteer,
+  createSteerState,
+  applySteer,
+  restoreSteers,
+  steeredId,
+  canCancelSteer,
+  localSteer,
+  settleLocalSteer,
+  cancelSteer,
+  markDelivered,
+} = await import(
   `./steer_state.js${CACHE}`
 );
 
@@ -2957,6 +2969,8 @@ export async function mountAiWorkspace(root, options = {}) {
       // Sent while the reply below ran; the agent read it in the middle of that reply.
       bubble.classList.add("steered");
       bubble.dataset.steerId = steered;
+      // Delivered: a replayed event or a stale list never shows it as a chip again.
+      markDelivered(steerState, steered);
       const note = document.createElement("div");
       note.className = "steer-note";
       note.textContent = t("steer_injected");
@@ -3507,9 +3521,10 @@ export async function mountAiWorkspace(root, options = {}) {
   function nextEntries() {
     const entries = steerState.pending.map((item) => ({
       label: item.text,
-      hint: t(item.sending ? "steer_sending" : "steer_pending"),
+      // Handed over (or still on its way): no X, it can no longer be taken back.
+      hint: t(item.status === "pending" ? "steer_pending" : "steer_sending"),
       steer: true,
-      remove: () => dropSteer(item),
+      remove: canCancelSteer(item) ? () => dropSteer(item) : null,
     }));
     nextTurns.forEach((turn, index) => {
       entries.push({
@@ -3540,14 +3555,15 @@ export async function mountAiWorkspace(root, options = {}) {
         chip.setAttribute("title", entry.hint);
         if (chip.localName === "ha-input-chip") {
           haChipLabel(chip, entry.label);
-          chip.removable = true;
+          chip.removable = Boolean(entry.remove);
           chip.addEventListener("remove", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            entry.remove();
+            if (entry.remove) entry.remove();
           });
         } else {
-          chip.append(queuedChipCopy(entry.label, entry.hint), queuedChipRemove(entry.remove));
+          chip.append(queuedChipCopy(entry.label, entry.hint));
+          if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         }
         set.append(chip);
       });
@@ -3560,7 +3576,8 @@ export async function mountAiWorkspace(root, options = {}) {
       ...entries.map((entry) => {
         const chip = document.createElement("div");
         chip.className = entry.steer ? "next-chip steer-chip" : "next-chip";
-        chip.append(queuedChipCopy(entry.label, entry.hint), queuedChipRemove(entry.remove));
+        chip.append(queuedChipCopy(entry.label, entry.hint));
+        if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         return chip;
       }),
     );
@@ -3608,11 +3625,10 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function dropSteer(item) {
-    const at = steerState.pending.indexOf(item);
-    if (at >= 0) steerState.pending.splice(at, 1);
-    // One still on its way gets its id with the answer; it is taken back then (see steerTurn).
-    if (item.sending) item.dropped = true;
-    else forgetSteer(sessionId, item.id);
+    // Only a message still pending in Home Assistant is taken back. Tapped in a race after the
+    // handover, the chip just goes away: its bubble (or queue item) follows from the server.
+    const { forget } = cancelSteer(steerState, item);
+    if (forget) forgetSteer(sessionId, forget);
     renderNext();
     resizeComposer();
     if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
@@ -3632,8 +3648,8 @@ export async function mountAiWorkspace(root, options = {}) {
   function onSteer(data, chat) {
     if (!chat || chat !== sessionId) return;
     const result = applySteer(steerState, nextTurns, data || {});
-    if (result.kind === "none") return;
     if (result.kind === "injected") paintSteered(result.id, result.text);
+    if (!result.changed) return;
     renderNext();
     resizeComposer();
     // The reply already ended: the queued message goes out now, like any queued one.
@@ -3642,8 +3658,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   async function steerTurn(text) {
     const chat = sessionId;
-    const local = { id: `local-${(steerSeq += 1)}`, text, sending: true };
-    steerState.pending.push(local);
+    const local = localSteer(steerState, `local-${(steerSeq += 1)}`, text);
     setComposerText("");
     dropDraft(chat);
     // Microphone only — TTS of the current reply keeps going.
@@ -3663,22 +3678,29 @@ export async function mountAiWorkspace(root, options = {}) {
       answer = null;
     }
     const open = chat === sessionId;
-    if (open) {
-      const at = steerState.pending.indexOf(local);
-      if (at >= 0) steerState.pending.splice(at, 1);
-    }
     const id = String(answer?.id || "");
     const state = String(answer?.state || "");
     if (local.dropped) {
       // Removed while it was on its way: take it back unless the agent already has it.
+      if (open) settleLocalSteer(steerState, nextTurns, local, null);
       if (id && state !== "injected") forgetSteer(chat, id);
       else if (open && id) onSteer({ id, text, state }, chat);
-      if (open) renderNext();
+      if (open) {
+        renderNext();
+        resizeComposer();
+      }
       return;
     }
     if (id && state && state !== "queue") {
-      if (open) onSteer({ id, text, state }, chat);
-      else if (state === "queued") {
+      if (open) {
+        // The local chip goes away or becomes the server's chip. Always rendered again: the
+        // stream's event may have come first (then this answer changes nothing in the state).
+        const result = settleLocalSteer(steerState, nextTurns, local, answer);
+        if (result.kind === "injected") paintSteered(result.id, result.text);
+        renderNext();
+        resizeComposer();
+        if (result.kind === "queued" && !streaming && !liveStream) flushNext();
+      } else if (state === "queued") {
         // The user moved to another chat: it goes out in its own chat, like a queued prompt.
         chatQueues.of(chat).push({ text, attachments: [], steerId: id });
         sendQueueInBackground(chat);
@@ -3686,6 +3708,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     // This reply cannot take messages (or Home Assistant was not reached): queued as before.
+    if (open) settleLocalSteer(steerState, nextTurns, local, null);
     const queue = chatQueues.of(chat);
     if (queue.length >= MAX_QUEUE) {
       showNotice(t("queue_full"));
@@ -3714,9 +3737,8 @@ export async function mountAiWorkspace(root, options = {}) {
       items = null;
     }
     if (!Array.isArray(items) || id !== sessionId) return 0;
-    const sending = steerState.pending.filter((item) => item.sending);
+    // Home Assistant's list is the truth: delivered messages get no chip back.
     const added = restoreSteers(steerState, nextTurns, items);
-    steerState.pending.unshift(...sending);
     renderNext();
     resizeComposer();
     return added;
@@ -4034,9 +4056,10 @@ export async function mountAiWorkspace(root, options = {}) {
     turnStopping = true;
     // Stop cancels the queue too. The first queued prompt goes back into an empty composer,
     // so a typed prompt is not lost without a trace. Steer messages still waiting count as queued.
-    const steered = steerState.pending.splice(0);
+    // One already handed over to the engine cannot be taken back: Home Assistant settles it.
+    const steered = steerState.pending.splice(0).filter((item) => item.status !== "forwarding");
     for (const item of steered) {
-      if (item.sending) item.dropped = true;
+      if (item.status === "sending") item.dropped = true;
       else forgetSteer(chatId, item.id);
     }
     nextTurns.unshift(...steered.map((item) => ({ text: item.text, attachments: [] })));
