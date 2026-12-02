@@ -31,7 +31,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .callback_keys import caller as callback_caller
 from .const import DOMAIN
-from .elicitation_form import ACTIONS, card_of, check_answer
+from .elicitation_form import ACTIONS, card_of, check_answer, clean_review
 from .live_turn import live_turn
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ _CLOSED = {
     "resolved": "resolved",
 }
 _MAX_SECONDS = 24 * 3600
-_WORKER_KEYS = ("job_id", "tool", "host", "hostname", "user", "command", "workspace")
+_WORKER_KEYS = ("job_id", "tool", "host", "hostname", "user", "command", "workspace", "digest")
 # Answer key of a card that a cloud agent's call waits for here, not in the Runtime.
 LOCAL_KEY = "local:"
 _LOCAL = f"{DOMAIN}_local_elicitations"
@@ -80,6 +80,11 @@ def card_from_runtime(body: dict[str, Any]) -> dict[str, Any] | None:
             return None
         card = card_of({"message": body.get("message")})
         card["fields"], card["schema"], card["confirmation"], card["approval_field"] = [], {}, True, ""
+        # The script from stdin etc., which the Runtime read from the worker's job API.
+        review = clean_review(body.get("review"))
+        card.pop("review", None)
+        if review is not None:
+            card["review"] = review
     card["server"] = _short(body.get("server") or "MCP", 120)
     if worker:
         card["worker"] = worker

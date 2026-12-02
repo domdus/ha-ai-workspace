@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import urlparse, urlunparse
 
-from app.elicitation_form import card_of, check_answer
+from app.elicitation_form import card_of, check_answer, review_of_approval
 from app.worker_usage import bare_tool_name
 
 logger = logging.getLogger(__name__)
@@ -217,7 +217,45 @@ def _worker_card(job: dict[str, Any], approval: dict[str, Any]) -> dict[str, Any
         "user": text("user", 255),
         "command": text("command"),
         "workspace": str(job.get("workspace") or "").strip()[:120],
+        "digest": text("digest", 64),
     }
+
+
+def _get_json(url: str, headers: dict[str, str], timeout: float = 5) -> Any:
+    sent = {"Accept": "application/json", **headers}
+    req = urllib.request.Request(url, headers=sent, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - the configured worker
+        return json.loads(resp.read(512 * 1024 + 1)[: 512 * 1024] or b"null")
+
+
+def _full_approval(
+    approval: dict[str, Any],
+    base: str,
+    job_id: str,
+    headers: dict[str, str],
+    fetch: Callable[[str, dict[str, str]], Any] | None = None,
+) -> dict[str, Any]:
+    """The job's whole approval: job lists (agent_jobs) carry stdin facts and a cut command, not the script.
+
+    GET /jobs/<id> of agent-worker 0.7.3+ has approval.script, decoded content and the digest.
+    The answer counts only for the same call (same digest, or same id when there is none).
+    """
+    if "script" in approval or not isinstance(approval.get("stdin"), dict) or not base or not job_id:
+        return approval
+    get = fetch or _get_json
+    try:
+        body = get(f"{base}/jobs/{job_id}", dict(headers or {}))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        logger.info("worker job %s: approval details not read", job_id)
+        return approval
+    full = body.get("approval") if isinstance(body, dict) else None
+    if not isinstance(full, dict):
+        return approval
+    if approval.get("digest"):
+        same = full.get("digest") == approval.get("digest")
+    else:
+        same = bool(approval.get("requested_at")) and full.get("requested_at") == approval.get("requested_at")
+    return {**approval, **full} if same else approval
 
 
 def _job_dicts(value: Any) -> list[dict[str, Any]]:
@@ -402,6 +440,7 @@ class ElicitationBroker:
         upstream_url: str,
         upstream_headers: dict[str, str],
         target: Target,
+        fetch: Callable[[str, dict[str, str]], Any] | None = None,
     ) -> list[Pending]:
         """Cards for worker jobs waiting for an approval; close cards of jobs that moved on."""
         opened: list[Pending] = []
@@ -422,6 +461,7 @@ class ElicitationBroker:
             card_id = "w" + hashlib.sha256(f"{base}|{job_id}|{marker}".encode()).hexdigest()[:15]
             if self.get(card_id) is not None:
                 continue
+            approval = _full_approval(approval, base, job_id, upstream_headers, fetch)
             worker = _worker_card(job, approval)
             target_text = f"{worker['user']}@{worker['host']}" if worker["user"] else worker["host"]
             item = Pending(
@@ -436,6 +476,7 @@ class ElicitationBroker:
                     "fields": [],
                     "approval_field": "",
                     "confirmation": True,
+                    **({"review": review} if (review := review_of_approval(approval)) else {}),
                 },
                 timeout=WORKER_CARD_SECONDS,
                 target=target,
@@ -487,7 +528,11 @@ class ElicitationBroker:
         allow = result["action"] == "accept"
         send = post or (lambda url, payload, headers: _post_json(url, payload, headers, timeout=30))
         try:
-            status, _raw = send(item.worker_url, {"approve": allow, "note": ""}, dict(item.worker_headers))
+            payload: dict[str, Any] = {"approve": allow, "note": ""}
+            if item.worker.get("digest"):
+                # Bound to the call the user saw (agent-worker 0.7.3+); a different pending call is refused.
+                payload["digest"] = item.worker["digest"]
+            status, _raw = send(item.worker_url, payload, dict(item.worker_headers))
         except (urllib.error.URLError, TimeoutError, OSError):
             logger.warning("worker approval for job %s did not reach the worker", item.worker.get("job_id"))
             return {"status": "failed"}

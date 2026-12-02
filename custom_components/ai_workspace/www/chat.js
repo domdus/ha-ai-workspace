@@ -63,6 +63,8 @@ const {
 } = await import(
   `./steer_state.js${CACHE}`
 );
+const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -975,8 +977,10 @@ export async function mountAiWorkspace(root, options = {}) {
       .replace(/"/g, "&quot;")
       .replace(/</g, "&lt;");
   const composerTag = "div";
+  // Two inputs: images only (Android then offers its photo picker), and images plus text files.
   const fileInputMarkup =
-    `<input class="file-input" type="file" accept="image/*,.yaml,.yml,.json,.txt,.md,.csv,.xml,.toml,.html,.css,.js,.ts,.py,.log,.cfg,.ini,.conf" multiple hidden>`;
+    `<input class="file-input" type="file" accept="${FILE_ACCEPT}" multiple hidden>` +
+    `<input class="image-input" type="file" accept="${IMAGE_ACCEPT}" multiple hidden>`;
   const attachBtnMarkup = `<ha-icon-button class="attach" type="button" label="${htmlAttr(t("attach"))}"><ha-icon icon="mdi:paperclip"></ha-icon></ha-icon-button>`;
   const micBtnMarkup = `<ha-icon-button class="mic" type="button" label="${htmlAttr(t("dictate"))}" hidden><ha-icon icon="mdi:microphone"></ha-icon></ha-icon-button>`;
   const messageMarkup = `<label class="sr" for="ai-message">${t("message")}</label><textarea id="ai-message" class="message" rows="1" enterkeyhint="enter" placeholder="${htmlAttr(t("placeholder"))}"></textarea>`;
@@ -2284,6 +2288,91 @@ export async function mountAiWorkspace(root, options = {}) {
     return { row, read, field, error };
   }
 
+  let approvalBlockSeq = 0;
+
+  // One block of an approval's review: title, code (first lines, expandable), line count, sha256.
+  function approvalBlock(view, cardId) {
+    const box = document.createElement("div");
+    box.className = `approval-block approval-block-${view.kind}`;
+    if (view.kind === "warning" || view.kind === "text") {
+      const text = document.createElement("div");
+      text.className = view.kind === "warning" ? "approval-warning" : "approval-message";
+      if (view.kind === "warning") text.setAttribute("role", "note");
+      text.textContent =
+        view.kind === "warning"
+          ? `⚠ ${view.text || t("approval_undecodable", { encoding: view.encoding || "base64" })}`
+          : view.text;
+      box.append(text);
+      return box;
+    }
+    const head = document.createElement("div");
+    head.className = "approval-label";
+    const title = document.createElement("span");
+    title.textContent = view.label || (view.titleKey ? t(view.titleKey, { ...view.titleParams, bytes: view.bytes }) : "");
+    head.append(title);
+    if (view.badge && view.label) {
+      const badge = document.createElement("span");
+      badge.className = "approval-badge";
+      badge.textContent = t(view.badge, view.titleParams);
+      head.append(badge);
+    }
+    if (title.textContent || head.childElementCount > 1) box.append(head);
+    if (view.kind === "binary") {
+      const hint = document.createElement("div");
+      hint.className = "approval-hint";
+      hint.textContent = [t("approval_binary", { bytes: view.bytes }), view.sha ? `sha256 ${view.sha}…` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      box.append(hint);
+      return box;
+    }
+    const pre = document.createElement("pre");
+    pre.className = "approval-command approval-code";
+    pre.id = `approval-code-${String(cardId || "").replace(/[^\w-]/g, "")}-${++approvalBlockSeq}`;
+    pre.tabIndex = 0;
+    pre.textContent = view.preview.text;
+    box.append(pre);
+    if (view.preview.cut) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "approval-expand";
+      more.setAttribute("aria-controls", pre.id);
+      more.setAttribute("aria-expanded", "false");
+      more.textContent = t("approval_show_all", { count: view.shown });
+      more.addEventListener("click", (event) => {
+        // The card sits in the composer form: this click must not send the message.
+        event.preventDefault();
+        event.stopPropagation();
+        const open = more.getAttribute("aria-expanded") !== "true";
+        pre.textContent = open ? view.code : view.preview.text;
+        pre.classList.toggle("expanded", open);
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? t("approval_show_less") : t("approval_show_all", { count: view.shown });
+      });
+      box.append(more);
+    }
+    const meta = blockMeta(view, t);
+    if (meta) {
+      const line = document.createElement("div");
+      line.className = "approval-hint approval-meta";
+      line.textContent = meta;
+      box.append(line);
+    }
+    if (view.partial && !view.note) {
+      const partial = document.createElement("div");
+      partial.className = "approval-hint";
+      partial.textContent = t("approval_partial", { shown: view.shown, lines: view.lines });
+      box.append(partial);
+    }
+    if (view.note) {
+      const note = document.createElement("div");
+      note.className = "approval-hint";
+      note.textContent = view.note;
+      box.append(note);
+    }
+    return box;
+  }
+
   function approvalCard(data) {
     const card = document.createElement("div");
     card.className = "approval-card";
@@ -2308,22 +2397,44 @@ export async function mountAiWorkspace(root, options = {}) {
     from.textContent = t("approval_from", { server: data.server || "MCP" });
     card.append(head, from);
     const worker = data.kind === "worker" ? data.worker || {} : null;
+    const blocks = reviewBlocks(data);
     if (worker) {
       const what = document.createElement("div");
       what.className = "approval-what";
       what.textContent = `${worker.tool || "ssh"} · ${t("approval_target")} ${approvalTarget(worker)}`;
-      const cmdLabel = document.createElement("div");
-      cmdLabel.className = "approval-label";
-      cmdLabel.textContent = t("approval_command");
-      const cmd = document.createElement("pre");
-      cmd.className = "approval-command";
-      cmd.textContent = worker.command || t("approval_interactive");
-      card.append(what, cmdLabel, cmd);
+      card.append(what);
+      // The command (full from the job API when the worker sent it), then script, nested, decoded.
+      const command = blocks.find((view) => view.kind === "command");
+      if (!command) {
+        const cmdLabel = document.createElement("div");
+        cmdLabel.className = "approval-label";
+        cmdLabel.textContent = t("approval_command");
+        const cmd = document.createElement("pre");
+        cmd.className = "approval-command";
+        cmd.textContent = worker.command || t("approval_interactive");
+        card.append(cmdLabel, cmd);
+      }
+      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
         job.textContent = t("approval_job", { job: worker.job_id });
         card.append(job);
+      }
+    } else if (blocks.length) {
+      // An approval with code (agent-worker: command, script from stdin): blocks, not one long text.
+      if (data.review?.intro) {
+        const message = document.createElement("div");
+        message.className = "approval-message";
+        message.textContent = data.review.intro;
+        card.append(message);
+      }
+      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      if (data.review?.outro) {
+        const outro = document.createElement("div");
+        outro.className = "approval-message";
+        outro.textContent = data.review.outro;
+        card.append(outro);
       }
     } else if (data.message) {
       const message = document.createElement("div");
@@ -5876,7 +5987,7 @@ export async function mountAiWorkspace(root, options = {}) {
       .filter(Boolean);
   }
 
-  form.querySelectorAll(".file-input").forEach((input) => {
+  form.querySelectorAll(".file-input, .image-input").forEach((input) => {
     input.addEventListener("change", async () => {
       const slots = MAX_ATTACH - pending.length;
       const picked = input.files?.length || 0;
@@ -7260,13 +7371,92 @@ export async function mountAiWorkspace(root, options = {}) {
     event.preventDefault();
     form.requestSubmit();
   }, { capture: true });
+  // --- Attach menu (touch screens) ---
+  let attachMenu = null;
+
+  function closeAttachMenu(focusButton = false) {
+    if (!attachMenu) return;
+    const { menu, button } = attachMenu;
+    attachMenu = null;
+    menu.remove();
+    button.setAttribute("aria-expanded", "false");
+    if (focusButton) button.focus?.();
+  }
+
+  function openAttachInput(button, selector) {
+    closeAttachMenu();
+    if (pending.length >= MAX_ATTACH) return;
+    button.closest(".composer-row, .input")?.querySelector(selector)?.click();
+  }
+
+  function toggleAttachMenu(button) {
+    if (attachMenu) {
+      const same = attachMenu.button === button;
+      closeAttachMenu(same);
+      if (same) return;
+    }
+    const menu = document.createElement("div");
+    menu.className = "attach-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", t("attach_menu"));
+    const items = ATTACH_ITEMS.map((spec) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = `attach-menu-item attach-menu-${spec.id}`;
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+      const icon = document.createElement("ha-icon");
+      icon.setAttribute("icon", spec.icon);
+      const label = document.createElement("span");
+      label.textContent = t(spec.label);
+      item.append(icon, label);
+      item.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openAttachInput(button, spec.input);
+      });
+      return item;
+    });
+    menu.append(...items);
+    menu.addEventListener("keydown", (event) => {
+      const next = menuKey(event.key, items.indexOf(event.target), items.length);
+      if (next === null) return;
+      event.stopPropagation();
+      if (next === "close") {
+        if (event.key === "Escape") event.preventDefault();
+        closeAttachMenu(event.key === "Escape");
+        return;
+      }
+      event.preventDefault();
+      items[next].focus();
+    });
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "true");
+    button.parentElement?.append(menu);
+    attachMenu = { menu, button };
+    items[0].focus();
+  }
+
+  // A tap anywhere else, or Escape, closes the menu.
+  listen(window, "pointerdown", (event) => {
+    if (!attachMenu) return;
+    const path = event.composedPath?.() || [];
+    if (path.includes(attachMenu.menu) || path.includes(attachMenu.button)) return;
+    closeAttachMenu();
+  }, true);
+  listen(window, "keydown", (event) => {
+    if (attachMenu && event.key === "Escape") closeAttachMenu(true);
+  });
+
   form.addEventListener("click", (event) => {
     const attach = event.target.closest?.(".attach");
     if (attach?.closest?.(".composer")) {
       event.preventDefault();
       event.stopPropagation();
       if (pending.length >= MAX_ATTACH) return;
-      attach.closest(".composer-row, .input")?.querySelector(".file-input")?.click();
+      // Touch screens: a menu Images / Files (the photo picker needs an images-only input).
+      if (wantsAttachMenu(window.matchMedia?.bind(window))) toggleAttachMenu(attach);
+      else attach.closest(".composer-row, .input")?.querySelector(".file-input")?.click();
       return;
     }
     const send = event.target.closest?.(".send");

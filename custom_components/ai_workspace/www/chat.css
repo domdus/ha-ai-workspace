@@ -2899,3 +2899,84 @@ ha-date-range-picker.usage-filter-dates {
   text-align: right;
   white-space: normal;
 }
+
+/* Approval card: what a call really runs (command, script from stdin, decoded content). */
+.approval-block .approval-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.approval-code.expanded {
+  max-height: 60vh;
+}
+.approval-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning-color, #ffa600);
+  color: var(--text-primary-color, #fff);
+  font-size: 11px;
+  line-height: 18px;
+}
+.approval-expand {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.approval-expand:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+.approval-warning {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border-left: 3px solid var(--error-color, #db4437);
+  background: rgba(219, 68, 55, 0.08);
+  overflow-wrap: anywhere;
+}
+
+/* Attach menu on touch screens: Images (photo picker) / Files. */
+.composer-actions,
+.composer-field-actions {
+  position: relative;
+}
+.attach-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--card-background-color, #fff);
+  color: var(--primary-text-color);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.attach-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.attach-menu-item:hover,
+.attach-menu-item:focus-visible {
+  background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+  outline: none;
+}

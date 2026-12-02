@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3b4
+
+**Approval cards show the script; photo picker on phones.**
+
+- Approval cards now show what an SSH call really runs: for commands that read a script from stdin (`bash -s`, `sh`, `python3 -`, heredoc …) the script appears under **Command** as a code block, with line count and short sha256. Long scripts show the first 15 lines and expand to all. Content decoded from Base64 (or hex, gzip …) is marked as such; warnings from the worker are shown. Needs agent-worker 0.7.3 or later.
+- Works on every path: MCP elicitation through the Runtime, cloud agents' elicitation, and worker jobs waiting for an approval (the Runtime reads the full script from the worker's job API). A message that cannot be split into parts is shown in full instead of a cut command.
+- Allowing a worker job's approval now sends its digest, so it only applies to exactly the call shown.
+- Phones and tablets: the paperclip opens a small menu **Images** (opens the photo picker / gallery) and **Files**. On desktop it opens the file dialog directly, as before. Panel and floating chat.
+
 ## 1.6.3b3
 
 **Steering: the chip goes away once the message is delivered.**
