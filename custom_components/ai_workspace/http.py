@@ -1410,12 +1410,20 @@ async def _fallback_events(
     """The turn on ``provider``; on a provider failure the next agent of the list takes over.
 
     A journal of this turn's tool calls goes to the next agent, so it does not repeat side effects.
-    With nobody left the turn pauses and goes on by itself once an agent is back.
+    With nobody left the turn pauses and goes on by itself once an agent is back, at most
+    MAX_RESUME_ATTEMPTS times per kind of failure; then it ends with the real cause.
+    A Runtime session lost mid-stream is first retried once on a fresh session (chat history).
+    An invalid API key or sign-in is not "temporarily unavailable": that agent is skipped for the turn.
+    "X continues" is only said once X really produced something.
     """
     import time
 
     from .fallback import (
         CAP_WORKSPACE,
+        DETAIL_SESSION,
+        KIND_AUTH,
+        MAX_RESUME_ATTEMPTS,
+        RESUME_BACKOFF_SECONDS,
         ChatFallback,
         Failure,
         TurnJournal,
@@ -1427,7 +1435,7 @@ async def _fallback_events(
         wait_for_agent,
     )
     from .fallback_ha import async_load_book, async_probe, available_of, caps_of, fallback_chain, known_reset
-    from .fallback_text import notice_text, switch_text
+    from .fallback_text import agent_notice, notice_text, reason_text, stopped_text, switch_text
 
     book = await async_load_book(hass, data)
     chain = fallback_chain(data)
@@ -1436,13 +1444,24 @@ async def _fallback_events(
     journal = TurnJournal()
     tried: list[str] = []
     shown: list[str] = []
+    skipped: set[str] = set()
+    session_retried: set[str] = set()
+    resumes: dict[str, int] = {}
+    causes: dict[str, str] = {}
+    pending: dict | None = None
     prov = provider
     text, earlier = outbound, prior
+    quiet = {"error", "usage", "plan_usage", "plan_notice", "status", "fallback"}
+
+    def stop(count: int) -> dict:
+        return {"type": "error", "message": stopped_text(language, list(causes.values()), count), "fallback_stopped": True}
+
     while True:
         agent_id = prov.info.id
         name = _agent_name(prov)
         failure: Failure | None = None
         had_error = False
+        produced = False
         try:
             async for event in run_agent(prov, text, earlier):
                 kind = event.get("type")
@@ -1457,11 +1476,12 @@ async def _fallback_events(
                     if found is not None:
                         failure = found
                         logger.info(
-                            "fallback session=%s agent=%s failed (%s): %s",
+                            "fallback session=%s agent=%s failed (%s%s): %s",
                             session.id,
                             agent_id,
                             found.kind,
-                            str(event.get("message") or "")[:200],
+                            f"/{found.detail}" if found.detail else "",
+                            redact(str(event.get("message") or "")[:200], []),
                         )
                         continue
                     had_error = True
@@ -1469,6 +1489,12 @@ async def _fallback_events(
                     journal.note(event, name)
                 elif kind == "text":
                     shown.append(str(event.get("delta") or ""))
+                if not produced and kind not in quiet:
+                    produced = True
+                    if pending is not None:
+                        # Only now does this agent really go on.
+                        yield pending
+                        pending = None
                 yield event
         except asyncio.CancelledError:
             raise
@@ -1476,24 +1502,69 @@ async def _fallback_events(
             found = classify_exception(exc)
             if found is None:
                 raise
-            logger.info("fallback session=%s agent=%s raised (%s): %s", session.id, agent_id, found.kind, exc)
+            logger.info("fallback session=%s agent=%s raised (%s): %s", session.id, agent_id, found.kind, type(exc).__name__)
             failure = found
         if failure is None:
             if not had_error:
                 book.mark_ok(agent_id)
+            if pending is not None:
+                yield pending
             return
         failure = known_reset(hass, prov, failure)
+        reset = _format_plan_reset(hass, failure.reset_at) if failure.reset_at else ""
+        causes[agent_id] = f"{name}: {reason_text(language, failure.kind, failure.detail, reset)}"
+        if pending is not None and not produced:
+            # The agent announced to go on failed before its first event.
+            yield _fallback_event(
+                "failed",
+                agent_notice(language, "failed_takeover", name, failure.kind, failure.detail, reset),
+                reason=failure.kind,
+                **{"from": agent_id},
+            )
+        pending = None
+        if failure.detail == DETAIL_SESSION and agent_id not in session_retried and _is_runtime_provider(prov):
+            # The Runtime (or its session) went away mid-stream: once, a fresh session on the Runtime
+            # that answers now, carried over from the chat history. No loop.
+            session_retried.add(agent_id)
+            yield _fallback_event(
+                "reconnect",
+                agent_notice(language, "reconnect", name, failure.kind, failure.detail),
+                reason=failure.kind,
+                **{"from": agent_id},
+            )
+            if session.agent_id:
+                await hass.async_add_executor_job(store.set_agent_id, session.id, "")
+                session.agent_id = None
+            text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
+            earlier = await transcript_for(prov)
+            continue
         book.mark_failed(agent_id, failure)
         tried.append(agent_id)
+        if failure.kind == KIND_AUTH:
+            # A wrong key or an expired sign-in does not heal by waiting.
+            skipped.add(agent_id)
         wants = set(needs)
         if journal.needs_workspace():
             wants.add(CAP_WORKSPACE)
-        reset = _format_plan_reset(hass, failure.reset_at) if failure.reset_at else ""
-        nxt = next_agent(chain, tried=tried, needs=wants, caps_of=caps, book=book, available=available_of(data))
+        live_chain = [agent for agent in chain if agent not in skipped]
+        nxt = next_agent(
+            live_chain, tried=tried, needs=wants, caps_of=caps, book=book, available=available_of(data)
+        )
         if nxt is not None and nxt in providers:
             yield _fallback_event(
+                "switching",
+                agent_notice(
+                    language, "skipped" if failure.kind == KIND_AUTH else "failed_takeover", name,
+                    failure.kind, failure.detail, reset,
+                ) if failure.kind == KIND_AUTH else switch_text(language, failure.kind, name, "", reset, failure.detail),
+                providers[nxt],
+                reason=failure.kind,
+                reset_at=failure.reset_at,
+                **{"from": agent_id},
+            )
+            pending = _fallback_event(
                 "switch",
-                switch_text(language, failure.kind, name, _agent_name(providers[nxt]), reset),
+                switch_text(language, failure.kind, name, _agent_name(providers[nxt]), reset, failure.detail),
                 providers[nxt],
                 reason=failure.kind,
                 reset_at=failure.reset_at,
@@ -1503,10 +1574,22 @@ async def _fallback_events(
             if not capable(chain, wants, caps):
                 yield {"type": "error", "message": notice_text(language, "none")}
                 return
-            wake_at = min(book.until(agent) for agent in capable(chain, wants, caps))
+            pool = capable(live_chain, wants, caps)
+            if not pool:
+                # Everybody left has a key or sign-in problem: waiting does not help.
+                yield stop(1)
+                return
+            count = resumes.get(failure.kind, 0)
+            if count >= MAX_RESUME_ATTEMPTS:
+                logger.info("fallback session=%s gave up after %s resumes (%s)", session.id, count, failure.kind)
+                yield stop(count)
+                return
+            wake_at = min(book.until(agent) for agent in pool)
+            extra = RESUME_BACKOFF_SECONDS[min(count, len(RESUME_BACKOFF_SECONDS) - 1)]
+            wake_at = max(wake_at, time.time() + extra) if extra else wake_at
             paused = notice_text(language, "paused", reset=_format_plan_reset(hass, int(wake_at)))
             yield _fallback_event("paused", paused, reason=failure.kind, reset_at=int(wake_at), **{"from": agent_id})
-            logger.info("fallback session=%s paused until %s", session.id, int(wake_at))
+            logger.info("fallback session=%s paused until %s (resume %s)", session.id, int(wake_at), count + 1)
 
             async def nap(seconds: float) -> None:
                 # Sleep in slices with a status line, so the open chat and proxies keep the stream.
@@ -1518,8 +1601,11 @@ async def _fallback_events(
                     if keepalive is not None and left > 0:
                         await keepalive({"type": "status", "text": paused})
 
+            if extra:
+                # Each further resume of this turn waits longer, whatever a health check says.
+                await nap(extra)
             nxt = await wait_for_agent(
-                chain,
+                live_chain,
                 needs=wants,
                 caps_of=caps,
                 book=book,
@@ -1530,8 +1616,9 @@ async def _fallback_events(
             if nxt is None or nxt not in providers:
                 yield {"type": "error", "message": notice_text(language, "gave_up")}
                 return
+            resumes[failure.kind] = count + 1
             tried = [agent for agent in tried if agent != nxt]
-            yield _fallback_event(
+            pending = _fallback_event(
                 "resumed", notice_text(language, "resumed", next_agent=_agent_name(providers[nxt])), providers[nxt]
             )
         await _move_chat(hass, store, user_id, session, nxt)
@@ -1871,6 +1958,8 @@ class ChatView(HomeAssistantView):
                     logger.debug("change history turn watch skipped", exc_info=True)
             after_tool = False
             after_pause = False
+            # The turn's one fallback status line (latest state), stored with the reply.
+            fallback_line: dict | None = None
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
@@ -1932,6 +2021,12 @@ class ChatView(HomeAssistantView):
                                     **({"failed": True} if event.get("failed") is True else {}),
                                 }
                             )
+                        elif kind == "fallback":
+                            fallback_line = {
+                                "type": "fallback",
+                                "phase": str(event.get("phase") or ""),
+                                "message": str(event.get("message") or ""),
+                            }
                         elif kind == "plan_notice":
                             await _ingest_runtime_plan_event(hass, event)
                         elif kind == "plan_usage":
@@ -1996,7 +2091,7 @@ class ChatView(HomeAssistantView):
                     answer = merge_reply_text("".join(parts), final)
                     if answer or tools:
                         # Marked, so the chat says the reply was cut off instead of looking finished.
-                        cut = [*tools, {"type": "interrupted"}]
+                        cut = [*tools, *([fallback_line] if fallback_line else []), {"type": "interrupted"}]
                         try:
                             await asyncio.shield(
                                 hass.async_add_executor_job(
@@ -2020,6 +2115,8 @@ class ChatView(HomeAssistantView):
                 if error and not answer:
                     answer = error
                 stored_events = list(tools)
+                if fallback_line:
+                    stored_events.append(fallback_line)
                 if error:
                     stored_events.append({"type": "error", "message": error})
                 if unsent:

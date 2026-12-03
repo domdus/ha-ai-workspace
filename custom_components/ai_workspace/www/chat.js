@@ -47,6 +47,8 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
   `./reply_meta.js${CACHE}`
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
+const { formatMoney, formatTokens, headerCost, isPlanItem } = await import(`./chat_usage.js${CACHE}`);
+const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
 const {
   busyModeOf,
@@ -2000,7 +2002,6 @@ export async function mountAiWorkspace(root, options = {}) {
       line(t("usage_plan_week"), week, planResetDayLabel),
     ];
     if (snap.overage) lines.push(t("usage_plan_overage"));
-    if (costText) lines.push(t("chat_plan_cost", { cost: costText }));
     chip.title = lines.join("\n");
     chip.setAttribute("aria-label", lines.join(". "));
     return chip;
@@ -2009,17 +2010,26 @@ export async function mountAiWorkspace(root, options = {}) {
   // The chat's usage line; for a plan agent the $ part becomes the plan chip (same place, no new row).
   let chatUsageShown = null;
 
-  function setChatUsageLine(prefix, bits, costText, snap) {
+  // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part.
+  function setChatUsageLine(prefix, bits, costText, snap, plan = false) {
     if (!chatUsageEl) return;
-    chatUsageShown = { prefix, bits, costText };
+    chatUsageShown = { prefix, bits, costText, plan };
     const nodes = [];
     const text = (value) => document.createTextNode(value);
     if (prefix) nodes.push(text(`${prefix}: `));
     const before = bits.before.join(" · ");
     const after = bits.after.join(" · ");
-    if (snap) {
+    if (snap || plan) {
       if (before) nodes.push(text(`${before} · `));
-      nodes.push(planChip(snap, costText));
+      if (snap) {
+        nodes.push(planChip(snap));
+      } else {
+        const chip = document.createElement("span");
+        chip.className = "chat-plan";
+        chip.textContent = t("chat_plan_label");
+        nodes.push(chip);
+      }
+      if (costText) nodes.push(text(` · ${t("chat_plan_api_cost", { cost: costText })}`));
       if (after) nodes.push(text(` · ${after}`));
     } else {
       nodes.push(text([...bits.before, ...(costText ? [costText] : []), ...bits.after].join(" · ")));
@@ -2035,8 +2045,12 @@ export async function mountAiWorkspace(root, options = {}) {
   // The agent list arrived or the chat's agent changed: $ or plan for the line already shown.
   function rerenderChatUsage() {
     if (!chatUsageShown || !chatUsageEl || chatUsageEl.hidden) return;
-    const { prefix, bits, costText } = chatUsageShown;
-    setChatUsageLine(prefix, bits, costText, chatPlanSnap());
+    if (chatUsageShown.summary) {
+      showChatSummary(chatUsageShown.summary);
+      return;
+    }
+    const { prefix, bits, costText, plan } = chatUsageShown;
+    setChatUsageLine(prefix, bits, costText, chatPlanSnap(), plan);
   }
 
   function planBar(label, value, resetLabel) {
@@ -2176,16 +2190,11 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   // The agent fallback: who stopped and who goes on, paused or back. The chat now runs on data.to.
-  function applyFallback(data) {
-    const text = String(data?.message || "").trim();
-    if (text && logEl) {
-      const note = document.createElement("p");
-      note.className = "plan-notice fallback-notice";
-      note.dataset.phase = String(data.phase || "");
-      note.textContent = text;
-      logEl.appendChild(note);
-      if (nearBottom()) followBottom();
-    }
+  // One status line per turn, updated in place (paused, resumed, switched, could not take over):
+  // it sits at the top of the turn's reply, live and after a reload (stored as a "fallback" event).
+  // One status line per turn, updated in place (fallback_note.js).
+  function applyFallback(data, bubble) {
+    if (fallbackNote(bubble, data) && nearBottom()) followBottom();
     if (data?.to && knownAgent(data.to)) setChatChoice(data.to, "");
   }
 
@@ -3052,8 +3061,11 @@ export async function mountAiWorkspace(root, options = {}) {
         event.type !== "file" &&
         event.type !== "error" &&
         event.type !== "interrupted" &&
+        event.type !== "fallback" &&
         event.type !== "steer",
     );
+    const fallback = storedFallback(events);
+    if (fallback && role === "assistant") fallbackNote(bubble, fallback);
     if (chips.length) {
       const tools = document.createElement("div");
       tools.className = "tools";
@@ -5729,7 +5741,7 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "plan_notice") {
           appendPlanNotice(data);
         } else if (name === "fallback") {
-          applyFallback(data);
+          applyFallback(data, bubble);
         } else if (name === "approval") {
           showApproval(data.approval);
         } else if (name === "steer") {
@@ -7206,7 +7218,7 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "plan_notice") {
           appendPlanNotice(data);
         } else if (name === "fallback") {
-          applyFallback(data);
+          applyFallback(data, assistant);
         } else if (name === "approval") {
           showApproval(data.approval);
         } else if (name === "steer") {
@@ -7913,16 +7925,41 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!data || !usageTracking) return;
     // A worker job's usage is stored on its own; the "last" line stays this turn's.
     if (chatUsageEl && showChatUsage && !data.worker) {
-      const cost = data.cost_usd == null ? t("usage_unknown_cost") : money(data.cost_usd);
+      const plan = isPlanItem(providerItems.find((item) => item.id === (data.agent_id || selectedAgent())));
+      // A plan turn has no $ in the header (its API-price estimate stays on the Usage page).
+      const cost = plan ? "" : data.cost_usd == null ? t("usage_unknown_cost") : formatMoney(data.cost_usd);
       setChatUsageLine(
         t("usage_last"),
-        { before: [tokenLabel(data.total_tokens || 0)], after: [] },
+        { before: [formatTokens(data.total_tokens || 0)], after: [] },
         cost,
-        chatPlanSnap(),
+        plan ? chatPlanSnap() : null,
+        plan,
       );
     }
     refreshChatUsage();
     if (usageIsVisible()) loadUsage();
+  }
+
+  // The whole chat: tokens with units, then plan limits and/or the API-billed $ (2 decimals), turns.
+  function showChatSummary(summary) {
+    const before = [`${formatTokens(summary.total_tokens || 0)} ${t("usage_tokens")}`];
+    const cached = cachedTokens(summary);
+    if (cached) before.push(`${formatTokens(cached)} ${t("usage_cached")}`);
+    const after = summary.turns ? [`${summary.turns} ${turnWord(summary.turns)}`] : [];
+    const current = providerItems.find((item) => item.id === selectedAgent());
+    const slot = headerCost(summary, providerItems, current);
+    let cost = slot.cost == null ? "" : formatMoney(slot.cost);
+    if (slot.missing && !slot.cost) cost = t("usage_unknown_cost");
+    let snap = slot.plan ? chatPlanSnap() : null;
+    if (slot.plan && !snap) {
+      // The chat's plan turns ran on another plan agent than the one picked now.
+      for (const row of summary.by_agent || []) {
+        snap = planSnapForAgent(providerItems.find((item) => item.id === row.agent_id), lastPlanQuota);
+        if (snap) break;
+      }
+    }
+    setChatUsageLine("", { before, after }, cost, snap, slot.plan);
+    chatUsageShown.summary = summary;
   }
 
   async function refreshChatUsage() {
@@ -7948,8 +7985,7 @@ export async function mountAiWorkspace(root, options = {}) {
         chatUsageEl.hidden = true;
         return;
       }
-      const { before, cost, after } = usageParts(summary);
-      setChatUsageLine("", { before, after }, cost, chatPlanSnap());
+      showChatSummary(summary);
     } catch (_err) {
       /* keep last */
     }

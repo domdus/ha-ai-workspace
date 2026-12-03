@@ -501,6 +501,12 @@ def dashboard_payload(
     if (model_filter or session_filter) and not agent_filter:
         agents = [row for row in agents if int((row.get("all") or {}).get("turns") or 0) > 0]
     session = store.summarize_usage(**filt) if session_filter else None
+    if session is not None:
+        # Per agent, so the chat header can leave out plan-billed turns (shown as plan limits there).
+        session["by_agent"] = [
+            {"agent_id": row["agent_id"], "turns": row["turns"], "cost_usd": row["cost_usd"], "missing_cost": row["missing_cost"]}
+            for row in store.usage_by_agent(**filt)
+        ]
     last_session = store.last_usage(session_id=session_filter, user_id=owner) if session_filter else None
     tts = {
         "today": store.summarize_usage(since=today, until=tomorrow, origin="tts", **filt),

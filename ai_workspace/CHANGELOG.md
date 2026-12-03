@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.3b6
+
+**Fallback no longer loops; honest chat cost header.**
+
+- A paused turn resumes by itself at most 3 times per kind of failure (with growing backoff), then stops with the real cause (e.g. "Runtime session lost", "Runtime not reachable", "API key invalid at OpenAI") – send the message again to retry. A health check saying "available" no longer restarts the same failing run every 5 minutes.
+- A Runtime session lost mid-stream (Runtime stopped or moved, `Response payload is not completed`) is retried once on a fresh session from the chat history, on the Runtime that answers now.
+- An invalid API key or expired sign-in is not "temporarily unavailable": that agent is skipped for the turn and named; the key is never shown.
+- One status line per turn, updated in place (switched, could not take over, paused, resumed), also after a reload. "X continues" only appears once X actually answered; otherwise "X could not take over (reason)".
+- Chat header: cost always with 2 decimals, tokens with units. Plan agents (Claude plan, ChatGPT plan, Cursor plan) show plan limits instead of an API-price estimate; mixed chats show plan limits plus only the API-billed cost.
+
 ## 1.6.3b5
 
 **Steered messages appear where they went into the reply.**

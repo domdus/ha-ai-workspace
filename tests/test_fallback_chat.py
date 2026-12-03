@@ -188,8 +188,16 @@ def test_limit_mid_turn_hands_over_with_journal(tmp_path, monkeypatch) -> None:
     assert "HassTurnOn [changes something] — done" in handed and "Do NOT repeat" in handed
     assert "Licht ist an." in handed
     notices = [item for item in env.sent if item.get("type") == "fallback"]
-    assert notices and notices[0]["message"] == "Claude am Limit (Reset 18:30). Cursor macht weiter."
-    assert notices[0]["to"] == "a-cursor" and notices[0]["from"] == "a-claude"
+    # First only "Claude stopped"; "Cursor macht weiter" once Cursor really answered.
+    assert [item["phase"] for item in notices] == ["switching", "switch"]
+    assert notices[0]["message"] == "Claude am Limit (Reset 18:30)."
+    assert notices[-1]["message"] == "Claude am Limit (Reset 18:30). Cursor macht weiter."
+    assert notices[-1]["to"] == "a-cursor" and notices[-1]["from"] == "a-claude"
+    # One status line is stored with the reply: the latest state.
+    stored = json.loads(env.store.list_messages(env.session.id)[-1].events or "[]")
+    assert [item for item in stored if item.get("type") == "fallback"] == [
+        {"type": "fallback", "phase": "switch", "message": "Claude am Limit (Reset 18:30). Cursor macht weiter."}
+    ]
     assert not any(item.get("type") == "error" for item in env.sent)
     # The browser never sees the journal details.
     assert not any("detail" in item for item in env.sent if item.get("type") == "tool")
@@ -239,7 +247,7 @@ def test_chat_turn_falls_back_to_a_cloud_agent(tmp_path, monkeypatch) -> None:
     env = _setup(tmp_path, monkeypatch, providers, scripts, chain=["a-claude", "a-cloud"])
     asyncio.run(_turn(env, "Hallo"))
     assert len(cloud.seen) == 1 and "[Agent handoff]" in cloud.seen[0]
-    notice = next(item for item in env.sent if item.get("type") == "fallback")
+    notice = [item for item in env.sent if item.get("type") == "fallback"][-1]
     assert notice["message"] == "Claude nicht erreichbar. OpenAI macht weiter."
     env.store.close()
 
@@ -264,7 +272,10 @@ def test_nobody_left_pauses_and_resumes(tmp_path, monkeypatch) -> None:
     asyncio.run(_turn(env, "Lange Aufgabe"))
 
     phases = [item.get("phase") for item in env.sent if item.get("type") == "fallback"]
-    assert phases == ["switch", "paused", "resumed"]
+    # Cursor failed before its first event: it "could not take over", then the turn pauses.
+    assert phases == ["switching", "failed", "paused", "resumed"]
+    failed = next(item for item in env.sent if item.get("phase") == "failed")
+    assert failed["message"] == "Cursor konnte nicht übernehmen (nicht erreichbar)."
     paused = next(item for item in env.sent if item.get("phase") == "paused")
     assert "pausiert" in paused["message"]
     # Cursor's 5 minute wait ends first: it is checked first, then goes on.
@@ -340,3 +351,107 @@ def test_fallback_texts_exist_in_every_language() -> None:
         assert set(REASONS[lang]) == set(REASONS["en"])
         assert set(SENTENCES[lang]) == set(SENTENCES["en"])
     assert fallback.KINDS == ("limit", "auth", "timeout", "connection", "overloaded")
+
+
+def _always_available(env, monkeypatch, probes=None):
+    async def probe(hass_, data_, agent):
+        if probes is not None:
+            probes.append(agent)
+        return None
+
+    async def nap(seconds):
+        env.clock.now += seconds
+
+    monkeypatch.setattr(fallback_ha, "async_probe", probe)
+    monkeypatch.setattr(http, "_pause_sleep", nap)
+
+
+def test_resume_is_capped_when_the_health_check_lies(tmp_path, monkeypatch) -> None:
+    """The probe says "available", the run keeps failing: at most 3 resumes, then a clear stop."""
+    down = {"type": "error", "message": "unreachable", "connection": True}
+    scripts = {"claude": [down]}
+    env = _setup(tmp_path, monkeypatch, {"a-claude": _Runtime("a-claude", "claude", "Claude")}, scripts, chain=["a-claude"])
+    _always_available(env, monkeypatch)
+    asyncio.run(_turn(env, "Lange Aufgabe"))
+    assert len(env.runtime_seen) == 1 + fallback.MAX_RESUME_ATTEMPTS
+    phases = [item.get("phase") for item in env.sent if item.get("type") == "fallback"]
+    assert phases.count("paused") == fallback.MAX_RESUME_ATTEMPTS
+    # Never "Claude ist wieder verfügbar und macht weiter" when Claude did not produce anything.
+    assert "resumed" not in phases
+    errors = [item for item in env.sent if item.get("type") == "error"]
+    assert len(errors) == 1
+    assert "Nach 3 Versuchen beendet" in errors[0]["message"]
+    assert "Claude: nicht erreichbar" in errors[0]["message"]
+    env.store.close()
+
+
+def test_auth_error_skips_the_agent_and_never_waits_for_it(tmp_path, monkeypatch) -> None:
+    key = "sk-proj-SECRET123456"
+    scripts = {"claude": [{"type": "error", "message": "unreachable", "connection": True}]}
+    cloud = _Cloud(
+        "a-openai", "OpenAI",
+        [{"type": "error", "status": 401, "message": f"Incorrect API key provided: {key}"}],
+    )
+    providers = {"a-claude": _Runtime("a-claude", "claude", "Claude"), "a-openai": cloud}
+    env = _setup(tmp_path, monkeypatch, providers, scripts, chain=["a-claude", "a-openai"])
+    probes: list[str] = []
+    _always_available(env, monkeypatch, probes)
+    asyncio.run(_turn(env, "Hallo"))
+    # OpenAI is never probed or waited for again in this turn.
+    assert "a-openai" not in probes
+    assert len(cloud.seen) == 1
+    failed = next(item for item in env.sent if item.get("phase") == "failed")
+    assert failed["message"] == "OpenAI konnte nicht übernehmen (API-Schlüssel ungültig)."
+    assert not any(key in json.dumps(item) for item in env.sent)
+    errors = [item for item in env.sent if item.get("type") == "error"]
+    assert errors and "OpenAI: API-Schlüssel ungültig" in errors[-1]["message"]
+    env.store.close()
+
+
+def test_auth_failure_alone_stops_at_once(tmp_path, monkeypatch) -> None:
+    scripts = {"claude": [{"type": "error", "code": "claude_auth_failed", "message": "Please run /login"}]}
+    env = _setup(tmp_path, monkeypatch, {"a-claude": _Runtime("a-claude", "claude", "Claude")}, scripts, chain=["a-claude"])
+    _always_available(env, monkeypatch)
+    asyncio.run(_turn(env, "Hallo"))
+    assert len(env.runtime_seen) == 1
+    assert not any(item.get("phase") == "paused" for item in env.sent)
+    errors = [item for item in env.sent if item.get("type") == "error"]
+    assert errors and "Claude: Anmeldung abgelaufen" in errors[-1]["message"]
+    env.store.close()
+
+
+def test_lost_runtime_session_is_resynced_once(tmp_path, monkeypatch) -> None:
+    from aiohttp import ClientPayloadError
+
+    calls = {"n": 0}
+
+    async def runtime_chat(hass_, user_id, session_, message, *args, **kwargs):
+        calls["n"] += 1
+        env.runtime_seen.append({"kind": kwargs.get("runtime_provider"), "message": message})
+        if calls["n"] == 1:
+            yield {"type": "text", "delta": "Ich fange an. "}
+            raise ClientPayloadError("Response payload is not completed")
+        yield {"type": "text", "delta": "Fertig."}
+
+    env = _setup(tmp_path, monkeypatch, {"a-claude": _Runtime("a-claude", "claude", "Claude")}, {"claude": []}, chain=["a-claude"])
+    monkeypatch.setattr(http, "_runtime_chat", runtime_chat)
+    _always_available(env, monkeypatch)
+    asyncio.run(_turn(env, "Aufgabe"))
+    assert calls["n"] == 2
+    phases = [item.get("phase") for item in env.sent if item.get("type") == "fallback"]
+    assert phases == ["reconnect"]
+    reconnect = next(item for item in env.sent if item.get("phase") == "reconnect")
+    assert "Runtime-Sitzung verloren" in reconnect["message"]
+    assert not any(item.get("type") == "error" for item in env.sent)
+    # The agent itself is not marked as down for a lost session.
+    assert "a-claude" not in env.book.health
+    env.store.close()
+
+
+def test_classifier_names_api_key_and_lost_session() -> None:
+    found = fallback.classify_failure({"type": "error", "status": 401, "message": "Incorrect API key provided: sk-x"})
+    assert found.kind == fallback.KIND_AUTH and found.detail == fallback.DETAIL_API_KEY
+    from aiohttp import ClientPayloadError
+
+    lost = fallback.classify_exception(ClientPayloadError("Response payload is not completed"))
+    assert lost.kind == fallback.KIND_CONNECTION and lost.detail == fallback.DETAIL_SESSION
