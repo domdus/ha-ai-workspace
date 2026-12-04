@@ -47,7 +47,9 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
   `./reply_meta.js${CACHE}`
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
-const { formatMoney, formatTokens, headerCost, isPlanItem } = await import(`./chat_usage.js${CACHE}`);
+const { fitUsageLine, formatMoney, formatTokens, headerCost, isPlanItem, usageLineItems } = await import(
+  `./chat_usage.js${CACHE}`,
+);
 const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
 const {
@@ -2010,32 +2012,47 @@ export async function mountAiWorkspace(root, options = {}) {
   // The chat's usage line; for a plan agent the $ part becomes the plan chip (same place, no new row).
   let chatUsageShown = null;
 
-  // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part.
+  // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part (no
+  // label; the explanation is the amount's title). bits: { tokens, cached, turns } texts. One line
+  // only: fitUsageLine drops cache, turns, tokens in that order while it does not fit.
   function setChatUsageLine(prefix, bits, costText, snap, plan = false) {
     if (!chatUsageEl) return;
     chatUsageShown = { prefix, bits, costText, plan };
-    const nodes = [];
-    const text = (value) => document.createTextNode(value);
-    if (prefix) nodes.push(text(`${prefix}: `));
-    const before = bits.before.join(" · ");
-    const after = bits.after.join(" · ");
-    if (snap || plan) {
-      if (before) nodes.push(text(`${before} · `));
-      if (snap) {
-        nodes.push(planChip(snap));
-      } else {
-        const chip = document.createElement("span");
-        chip.className = "chat-plan";
-        chip.textContent = t("chat_plan_label");
-        nodes.push(chip);
-      }
-      if (costText) nodes.push(text(` · ${t("chat_plan_api_cost", { cost: costText })}`));
-      if (after) nodes.push(text(` · ${after}`));
-    } else {
-      nodes.push(text([...bits.before, ...(costText ? [costText] : []), ...bits.after].join(" · ")));
+    let chip = null;
+    if (snap) {
+      chip = planChip(snap);
+    } else if (plan) {
+      chip = document.createElement("span");
+      chip.className = "chat-plan";
+      chip.textContent = t("chat_plan_label");
     }
+    const items = usageLineItems({
+      prefix,
+      ...bits,
+      cost: costText,
+      plan: Boolean(chip),
+      planText: chip?.textContent || "",
+      costHint: t("chat_cost_api_hint"),
+    });
+    const nodes = items.map((part) => {
+      const span = document.createElement("span");
+      span.className = `chat-usage-item chat-usage-${part.kind}`;
+      span.dataset.drop = String(part.drop);
+      if (part.kind === "plan") span.append(chip);
+      else span.textContent = part.text;
+      if (part.title) {
+        span.title = part.title;
+        span.setAttribute("aria-label", part.title);
+      }
+      return span;
+    });
+    const full = items.map((part) =>
+      part.title && part.kind === "cost" ? `${part.text} (${t("chat_cost_api_hint")})` : part.text,
+    );
     chatUsageEl.replaceChildren(...nodes);
+    chatUsageEl.title = full.join(" · ");
     chatUsageEl.hidden = false;
+    fitUsageLine(chatUsageEl);
   }
 
   function chatPlanSnap() {
@@ -7644,6 +7661,17 @@ export async function mountAiWorkspace(root, options = {}) {
   const usageRangeEl = root.querySelector(".usage-range");
   const usageFiltersEl = root.querySelector(".usage-filters");
   const chatUsageEl = root.querySelector(".chat-usage");
+  // The header's usage line stays one line: refit when the header gets narrower or wider.
+  let usageFitWidth = 0;
+  const usageLineWatch = new ResizeObserver(() => {
+    if (!chatUsageEl || chatUsageEl.hidden) return;
+    const width = chatUsageEl.clientWidth;
+    if (width === usageFitWidth) return;
+    usageFitWidth = width;
+    fitUsageLine(chatUsageEl);
+  });
+  if (chatUsageEl) usageLineWatch.observe(chatUsageEl);
+  teardown.push(() => usageLineWatch.disconnect());
   let usageRange = "month";
   let usageAgent = "";
   let usageModel = "";
@@ -7930,7 +7958,7 @@ export async function mountAiWorkspace(root, options = {}) {
       const cost = plan ? "" : data.cost_usd == null ? t("usage_unknown_cost") : formatMoney(data.cost_usd);
       setChatUsageLine(
         t("usage_last"),
-        { before: [formatTokens(data.total_tokens || 0)], after: [] },
+        { tokens: formatTokens(data.total_tokens || 0) },
         cost,
         plan ? chatPlanSnap() : null,
         plan,
@@ -7942,10 +7970,12 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // The whole chat: tokens with units, then plan limits and/or the API-billed $ (2 decimals), turns.
   function showChatSummary(summary) {
-    const before = [`${formatTokens(summary.total_tokens || 0)} ${t("usage_tokens")}`];
     const cached = cachedTokens(summary);
-    if (cached) before.push(`${formatTokens(cached)} ${t("usage_cached")}`);
-    const after = summary.turns ? [`${summary.turns} ${turnWord(summary.turns)}`] : [];
+    const bits = {
+      tokens: `${formatTokens(summary.total_tokens || 0)} ${t("usage_tokens")}`,
+      cached: cached ? `${formatTokens(cached)} ${t("usage_cached")}` : "",
+      turns: summary.turns ? `${summary.turns} ${turnWord(summary.turns)}` : "",
+    };
     const current = providerItems.find((item) => item.id === selectedAgent());
     const slot = headerCost(summary, providerItems, current);
     let cost = slot.cost == null ? "" : formatMoney(slot.cost);
@@ -7958,7 +7988,7 @@ export async function mountAiWorkspace(root, options = {}) {
         if (snap) break;
       }
     }
-    setChatUsageLine("", { before, after }, cost, snap, slot.plan);
+    setChatUsageLine("", bits, cost, snap, slot.plan);
     chatUsageShown.summary = summary;
   }
 

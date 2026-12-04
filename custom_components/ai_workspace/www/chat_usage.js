@@ -5,8 +5,42 @@
  * - Tokens with units (k, M, B).
  * - A chat on a plan agent (Claude plan, ChatGPT plan, Cursor plan) shows "5h 34% · W 24%";
  *   the API-price estimate of plan turns stays on the Usage page, never in the header.
- * - A chat that mixed plan and API turns shows the plan limits plus only the API-billed cost.
+ * - A chat that mixed plan and API turns shows the plan limits plus only the API-billed amount
+ *   (no label; the explanation lives in the amount's title / aria-label).
+ * - The line never wraps: when it is too narrow, items drop by priority (cache, then turns, then
+ *   tokens); plan limits and the cost stay, the CSS ellipsis is the last resort.
  */
+
+// Drop priority: higher drops first; 0 never drops.
+export const USAGE_DROP = Object.freeze({ cached: 3, turns: 2, tokens: 1, plan: 0, cost: 0 });
+
+/**
+ * Hides the line's items (children with data-drop) until it fits on one line.
+ * el: the line (white-space: nowrap; overflow: hidden). Visible items get the class "sep" except
+ * the first one (CSS draws the " · " in front of them).
+ */
+export function fitUsageLine(el) {
+  if (!el) return;
+  const items = [...(el.children || [])].filter((node) => node?.dataset?.drop != null);
+  const mark = () => {
+    let first = true;
+    for (const item of items) {
+      if (item.hidden) continue;
+      item.classList.toggle("sep", !first);
+      first = false;
+    }
+  };
+  for (const item of items) item.hidden = false;
+  mark();
+  const levels = [...new Set(items.map((item) => Number(item.dataset.drop) || 0))]
+    .filter((level) => level > 0)
+    .sort((a, b) => b - a);
+  for (const level of levels) {
+    if (!(el.scrollWidth > el.clientWidth + 0.5)) break;
+    for (const item of items) if ((Number(item.dataset.drop) || 0) === level) item.hidden = true;
+    mark();
+  }
+}
 
 export function formatMoney(usd, locale) {
   const n = Number(usd);
@@ -66,4 +100,27 @@ export function headerCost(summary, agents, current) {
   const showPlan = plan || planTurns > 0;
   if (!apiTurns) return { plan: showPlan, cost: showPlan ? null : 0, missing: false };
   return { plan: showPlan, cost, missing };
+}
+
+/**
+ * The header line's items in display order, each { kind, text, title, drop }.
+ * parts: { prefix, tokens, cached, turns, cost, plan, planText, costHint }. With plan, the cost is
+ * only the API-billed amount: no label, the explanation (costHint) goes into its title.
+ */
+export function usageLineItems(parts) {
+  const out = [];
+  const add = (kind, text, title = "") => {
+    if (text) out.push({ kind, text, title, drop: USAGE_DROP[kind] ?? 0 });
+  };
+  const prefix = parts.prefix ? `${parts.prefix}:` : "";
+  add("tokens", parts.tokens ? (prefix ? `${prefix} ${parts.tokens}` : parts.tokens) : prefix);
+  add("cached", parts.cached);
+  if (parts.plan) {
+    add("plan", parts.planText || " ");
+    if (parts.cost) add("cost", parts.cost, parts.costHint ? `${parts.cost}: ${parts.costHint}` : "");
+  } else {
+    add("cost", parts.cost);
+  }
+  add("turns", parts.turns);
+  return out;
 }

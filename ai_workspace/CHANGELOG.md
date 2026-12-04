@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.3b7
+
+**Chat header usage line stays on one line.**
+
+- Mixed chats show plan limits plus just the amount (e.g. `5h 0% · W 7% · $14.49`); the "API-billed" label is gone. Its explanation (API-billed cost of this chat, plan turns not included) is in the amount's tooltip.
+- The line never wraps: when space is short it drops the cache count first, then turns, then tokens; plan limits and cost stay, an ellipsis is the last resort. Hover/tap shows the full line; all details stay on the Usage page. Panel and floating chat.
+
 ## 1.6.3b6
 
 **Fallback no longer loops; honest chat cost header.**

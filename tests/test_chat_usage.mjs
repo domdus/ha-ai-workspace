@@ -3,7 +3,14 @@
  * Run: node tests/test_chat_usage.mjs
  */
 import assert from "node:assert/strict";
-import { formatMoney, formatTokens, headerCost } from "../custom_components/ai_workspace/www/chat_usage.js";
+import { readFileSync } from "node:fs";
+import {
+  fitUsageLine,
+  formatMoney,
+  formatTokens,
+  headerCost,
+  usageLineItems,
+} from "../custom_components/ai_workspace/www/chat_usage.js";
 import { fallbackNote, storedFallback } from "../custom_components/ai_workspace/www/fallback_note.js";
 
 // (a) money: always 2 decimals, locale formatting.
@@ -48,6 +55,86 @@ const mixed = {
 assert.deepEqual(headerCost(mixed, agents, claudePlan), { plan: true, cost: 2.5, missing: false });
 // Even when the chat now runs on the API agent, the plan turns are not priced in the header.
 assert.deepEqual(headerCost(mixed, agents, openai), { plan: true, cost: 2.5, missing: false });
+
+// Mixed chat line: plan limits plus just the amount, no "API-billed" label; the explanation is the title.
+const hint = "API-billed cost of this chat; plan turns not included";
+const mixedItems = usageLineItems({
+  tokens: "111M Tokens",
+  cached: "110M cached",
+  turns: "154 turns",
+  cost: "$14.49",
+  plan: true,
+  planText: "5h 0% · W 7%",
+  costHint: hint,
+});
+assert.deepEqual(mixedItems.map((item) => item.kind), ["tokens", "cached", "plan", "cost", "turns"]);
+const mixedText = mixedItems.map((item) => item.text).join(" · ");
+assert.equal(mixedText, "111M Tokens · 110M cached · 5h 0% · W 7% · $14.49 · 154 turns");
+assert.equal(mixedItems.find((item) => item.kind === "cost").title, `$14.49: ${hint}`);
+const i18nSrc = readFileSync(new URL("../custom_components/ai_workspace/www/i18n.js", import.meta.url), "utf8");
+assert.ok(!i18nSrc.includes("chat_plan_api_cost"), "no API-billed label key left");
+assert.ok(!/API-abgerechnet \{cost\}|API-billed \{cost\}/.test(i18nSrc));
+assert.equal((i18nSrc.match(/chat_cost_api_hint:/g) || []).length, (i18nSrc.match(/chat_plan_label:/g) || []).length);
+// API chat: no hint title on the cost.
+assert.equal(usageLineItems({ tokens: "5k Tokens", cost: "$1.50" })[1].title, "");
+// "Last turn" prefix rides on the tokens item.
+assert.equal(usageLineItems({ prefix: "Last turn", tokens: "5k" })[0].text, "Last turn: 5k");
+
+// One line: items drop by priority (cache, then turns, then tokens); plan and cost stay.
+class Item {
+  constructor(kind, text, drop) {
+    this.kind = kind;
+    this.text = text;
+    this.dataset = { drop: String(drop) };
+    this.hidden = false;
+    this.classes = new Set();
+  }
+  get classList() {
+    return { toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)) };
+  }
+}
+class Line {
+  constructor(items, width) {
+    this.children = items;
+    this.clientWidth = width;
+  }
+  // 1 char = 1px; " · " separators count 3.
+  get scrollWidth() {
+    return this.children.filter((c) => !c.hidden).reduce((sum, c) => sum + c.text.length + (c.classes.has("sep") ? 3 : 0), 0);
+  }
+}
+const lineFor = (width) =>
+  new Line(mixedItems.map((item) => new Item(item.kind, item.text, item.drop)), width);
+const shown = (line) => line.children.filter((c) => !c.hidden).map((c) => c.kind);
+const full = lineFor(1000);
+fitUsageLine(full);
+assert.deepEqual(shown(full), ["tokens", "cached", "plan", "cost", "turns"]);
+assert.equal(full.scrollWidth, mixedText.length);
+assert.ok(!full.children[0].classes.has("sep") && full.children[1].classes.has("sep"));
+const fitSteps = [
+  [mixedText.length - 1, ["tokens", "plan", "cost", "turns"]],
+  [45, ["tokens", "plan", "cost"]],
+  [30, ["plan", "cost"]],
+  [5, ["plan", "cost"]],
+];
+for (const [width, kinds] of fitSteps) {
+  const line = lineFor(width);
+  fitUsageLine(line);
+  assert.deepEqual(shown(line), kinds, `width ${width}`);
+  // The first visible item draws no separator.
+  assert.ok(!line.children.find((c) => !c.hidden).classes.has("sep"));
+}
+// Wider again: everything comes back.
+const regrow = lineFor(20);
+fitUsageLine(regrow);
+regrow.clientWidth = 1000;
+fitUsageLine(regrow);
+assert.deepEqual(shown(regrow), ["tokens", "cached", "plan", "cost", "turns"]);
+
+// CSS: the line never wraps.
+const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8");
+const rule = css.slice(css.indexOf("\n.chat-usage {"), css.indexOf("}", css.indexOf("\n.chat-usage {")));
+for (const decl of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis"]) assert.ok(rule.includes(decl), decl);
 
 // Fallback status line: one per turn, updated in place.
 class El {

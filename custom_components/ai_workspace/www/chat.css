@@ -2235,10 +2235,24 @@ ha-button.send ha-icon {
   gap: var(--ha-space-2);
 }
 
+/* One line, never wraps: items drop by priority (fitUsageLine), the ellipsis is the last resort. */
 .chat-usage {
   margin-block: var(--ha-space-1) 0;
   font-size: var(--ha-font-size-s);
   color: var(--secondary-text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-usage-item[hidden] {
+  display: none;
+}
+
+.chat-usage-item.sep::before {
+  content: " · ";
 }
 
 /* Panel pages (Aufgaben, Nutzung, Änderungsverlauf): one card surface, task-card reference. */
