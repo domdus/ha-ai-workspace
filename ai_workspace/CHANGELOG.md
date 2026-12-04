@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.3b9
+
+**Queue keeps its order; new-version banner; UI fixes.**
+
+- Strict FIFO: while prompts wait, a new message joins the end of the queue and never overtakes. Steering only applies while a reply runs.
+- A queued prompt that fails stays in place, marked with the error and a retry button; later prompts wait for it.
+- The queue drains after the server's turn ends even if the page missed the stream's end (checks again on return to the tab, on reconnect and every 10 s; never sends twice).
+- Queued prompts, including attachments, survive a reload (IndexedDB). If they can't be stored, the page warns before reload or close.
+- If the page runs an older AI Workspace than Home Assistant has installed, a banner offers "Reload". It saves the draft and queue first and never reloads on its own. `/api/ai_workspace/ui` now reports `version`.
+- HA components theme: queue chips are rectangular like the HA text field. The remove "X" on attachments is centred, with a 32px touch target. Approval/question cards keep the chat column's side spacing.
+
 ## 1.6.3b8
 
 **Chat header shows new tokens, not cache reads.**

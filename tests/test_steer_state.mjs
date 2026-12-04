@@ -187,7 +187,8 @@ assert.equal(steeredId(undefined), "");
 
 // The chat wires it in: steer while streaming, ids with queued sends, events on both streams.
 const chat = readFileSync(new URL("../custom_components/ai_workspace/www/chat.js", import.meta.url), "utf8");
-assert.match(chat, /shouldSteer\(\{ mode: busyMode, streaming, chatId: sessionId, text, attachments \}\)\) steerTurn\(text\);\s*else queueTurn\(text, attachments\);/);
+assert.match(chat, /steer: shouldSteer\(\{ mode: busyMode, streaming, chatId: sessionId, text, attachments \}\)/);
+assert.match(chat, /if \(route === "steer"\) steerTurn\(text\);\s*else queueTurn\(text, attachments\);/);
 assert.match(chat, /steer_id: queuedTurn\?\.steerId \|\| undefined/);
 assert.match(chat, /response\?\.status === 410/);
 assert.equal((chat.match(/name === "steer"\) \{\s*onSteer\(data, (chatId|id)\);/g) || []).length, 2);

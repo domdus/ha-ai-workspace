@@ -1734,7 +1734,7 @@ ha-input-chip.file-chip {
 }
 
 .file-chip.pending {
-  padding-right: 22px;
+  padding-right: 30px;
 }
 
 .file-chip .name {
@@ -1746,7 +1746,7 @@ ha-input-chip.file-chip {
 
 .file-chip .thumb-remove {
   top: 50%;
-  right: 4px;
+  right: -2px;
   transform: translateY(-50%);
 }
 
@@ -1774,21 +1774,41 @@ ha-input-chip.file-chip {
 }
 
 .thumb-remove {
+  /* 32px touch target; the visible circle (20px) is drawn centred inside it. */
+  --ai-remove-circle: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 18px;
-  height: 18px;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   border: 0;
   border-radius: 50%;
   padding: 0;
-  line-height: 18px;
-  font-size: 14px;
+  margin: 0;
+  line-height: 0;
+  font-size: 0;
   cursor: pointer;
   color: var(--primary-background-color);
-  background: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
-  --ha-icon-button-size: 22px;
-  --mdc-icon-button-size: 22px;
+  background: radial-gradient(circle at center, var(--ai-remove-circle) 0 10px, transparent 10.5px);
+  --ha-icon-button-size: 32px;
+  --mdc-icon-button-size: 32px;
+  --mdc-icon-size: 14px;
+  --ha-icon-button-padding-inline: 0;
+}
+
+.thumb-remove ha-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  line-height: 0;
   --mdc-icon-size: 14px;
 }
 
@@ -2745,7 +2765,12 @@ ha-date-range-picker.usage-filter-dates {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 8px;
+  /* Same column as the chat: never touches the screen edges (panel and floating chat). */
+  box-sizing: border-box;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  max-width: 100%;
+  margin: 0 auto 8px;
+  padding: 2px 0;
   max-height: 55vh;
   overflow-y: auto;
   flex: 0 0 auto;
@@ -2993,4 +3018,52 @@ ha-date-range-picker.usage-filter-dates {
 .attach-menu-item:focus-visible {
   background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
   outline: none;
+}
+
+.next-chip.failed .next-hint {
+  color: var(--error-color, #db4437);
+}
+
+.next-retry {
+  flex: none;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  color: var(--primary-color);
+  --ha-icon-button-size: 36px;
+  --mdc-icon-button-size: 36px;
+}
+
+/* Newer AI Workspace installed while this page runs older JS: non-blocking reload offer. */
+.version-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ha-space-3, 12px);
+  box-sizing: border-box;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  max-width: 100%;
+  margin: 0 auto var(--ha-space-2, 8px);
+  padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+  border-radius: var(--ha-border-radius-md, 8px);
+  background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #fff));
+  color: var(--primary-text-color);
+  font-size: var(--ha-font-size-s, 14px);
+}
+
+.version-reload {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--ha-space-3, 12px);
+  border: 0;
+  border-radius: var(--ha-border-radius-pill, 999px);
+  background: var(--primary-color);
+  color: var(--text-primary-color, #fff);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-theme-ha .version-banner,
+.composer-ha .version-banner {
+  border-radius: var(--mdc-shape-small, 4px);
 }

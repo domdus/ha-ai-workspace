@@ -52,6 +52,19 @@ const { countedTokens, fitUsageLine, formatMoney, formatTokens, headerCost, isPl
   `./chat_usage.js${CACHE}`,
 );
 const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
+const {
+  routeSend,
+  nextToDrain,
+  markFailed,
+  clearFailed,
+  frontendVersion,
+  versionMismatch,
+  reloadBlocked,
+  bustedUrl,
+  idbBackend,
+  createQueueStore,
+  mergeRestored,
+} = await import(`./queue_order.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
 const {
   busyModeOf,
@@ -3706,16 +3719,65 @@ export async function mountAiWorkspace(root, options = {}) {
     nextTurns.forEach((turn, index) => {
       entries.push({
         label: turnLabel(turn),
-        hint: index === 0 ? t("queued_hint") : t("queued_later"),
+        hint: turn.failed
+          ? `${t("queued_failed")}${turn.error ? `: ${turn.error}` : ""}`
+          : index === 0
+            ? t("queued_hint")
+            : t("queued_later"),
         steer: false,
+        failed: Boolean(turn.failed),
+        retry: turn.failed ? () => retryQueued(index) : null,
         remove: () => dropQueued(index),
       });
     });
     return entries;
   }
 
+  // Queued prompts (incl. attachments) survive a reload: IndexedDB per user and chat.
+  const queueBackend = idbBackend();
+  const queueStore = createQueueStore(queueBackend, `q:${userId() || ""}`);
+  const draftFileStore = createQueueStore(queueBackend, `draft:${userId() || ""}`);
+  const restoredQueues = new Set();
+
+  function persistQueue(id) {
+    if (id == null) return;
+    void queueStore.save(id, chatQueues.of(id));
+  }
+
+  /** Once per chat and page: prompts queued before a reload come back, in their order. */
+  async function restoreQueue(id) {
+    if (!id || restoredQueues.has(id)) return;
+    restoredQueues.add(id);
+    const stored = await queueStore.load(id);
+    const files = await draftFileStore.load(id);
+    if (files.length && id === sessionId && !pending.length) {
+      pending = files[0].attachments || [];
+      void draftFileStore.clear(id);
+      renderThumbs();
+      syncSendButton();
+    }
+    if (!stored.length) return;
+    const added = mergeRestored(chatQueues.of(id), stored);
+    if (!added) return;
+    if (id === sessionId) {
+      renderNext();
+      resizeComposer();
+      resumeQueue(id);
+    } else sendQueueInBackground(id);
+  }
+
+  function retryQueued(index) {
+    const turn = nextTurns[index];
+    if (!turn) return;
+    clearFailed(turn);
+    renderNext();
+    resizeComposer();
+    if (!streaming) resumeQueue(sessionId);
+  }
+
   function renderNext() {
     if (!nextRow) return;
+    persistQueue(sessionId);
     const entries = nextEntries();
     if (!entries.length) {
       nextRow.hidden = true;
@@ -3727,7 +3789,8 @@ export async function mountAiWorkspace(root, options = {}) {
       set.className = "next-chips";
       entries.forEach((entry) => {
         const chip = composerCreate("ha-input-chip", "div");
-        chip.className = entry.steer ? "next-chip steer-chip" : "next-chip";
+        chip.className = `${entry.steer ? "next-chip steer-chip" : "next-chip"}${entry.failed ? " failed" : ""}`;
+        if (entry.retry) chip.addEventListener("click", () => entry.retry());
         chip.title = entry.hint;
         chip.setAttribute("title", entry.hint);
         if (chip.localName === "ha-input-chip") {
@@ -3740,6 +3803,7 @@ export async function mountAiWorkspace(root, options = {}) {
           });
         } else {
           chip.append(queuedChipCopy(entry.label, entry.hint));
+          if (entry.retry) chip.append(queuedChipRetry(entry.retry));
           if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         }
         set.append(chip);
@@ -3752,8 +3816,9 @@ export async function mountAiWorkspace(root, options = {}) {
     nextRow.replaceChildren(
       ...entries.map((entry) => {
         const chip = document.createElement("div");
-        chip.className = entry.steer ? "next-chip steer-chip" : "next-chip";
+        chip.className = `${entry.steer ? "next-chip steer-chip" : "next-chip"}${entry.failed ? " failed" : ""}`;
         chip.append(queuedChipCopy(entry.label, entry.hint));
+        if (entry.retry) chip.append(queuedChipRetry(entry.retry));
         if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         return chip;
       }),
@@ -3772,6 +3837,24 @@ export async function mountAiWorkspace(root, options = {}) {
     hintEl.textContent = hint;
     copy.append(text, hintEl);
     return copy;
+  }
+
+  function queuedChipRetry(onRetry) {
+    const retry = document.createElement("ha-icon-button");
+    retry.className = "next-retry";
+    retry.type = "button";
+    retry.label = t("queued_retry");
+    retry.setAttribute("label", t("queued_retry"));
+    retry.title = t("queued_retry");
+    const icon = document.createElement("ha-icon");
+    icon.setAttribute("icon", "mdi:refresh");
+    retry.append(icon);
+    retry.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onRetry();
+    });
+    return retry;
   }
 
   function queuedChipRemove(onRemove) {
@@ -3996,7 +4079,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function flushNext() {
-    if (!nextTurns.length || streaming || sendQueued) return;
+    if (streaming || sendQueued || !nextToDrain(nextTurns)) return;
     sendQueued = nextTurns.shift();
     renderNext();
     form.requestSubmit();
@@ -4066,6 +4149,7 @@ export async function mountAiWorkspace(root, options = {}) {
     renderNext();
     resizeComposer();
     syncSendButton();
+    void restoreQueue(id);
     const end = String(messageEl.value || "").length;
     try {
       messageEl.setSelectionRange?.(end, end);
@@ -4182,12 +4266,14 @@ export async function mountAiWorkspace(root, options = {}) {
       send: backgroundSend,
       wait: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
       onSent: (chat) => {
+        persistQueue(chat);
         if (!destroyed) bumpSession(chat);
       },
     })
       .catch(() => "error")
       .then((reason) => {
         backgroundRuns.delete(id);
+        persistQueue(id);
         if (destroyed) return reason;
         // The reply's unread dot comes with the list.
         refreshSessions();
@@ -4199,7 +4285,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   /** The open chat has queued prompts: send the next one once nothing runs there any more. */
   function resumeQueue(id) {
-    if (!id || id !== sessionId || streaming || liveStream || sendQueued || !nextTurns.length) return;
+    if (!id || id !== sessionId || streaming || liveStream || sendQueued || !nextToDrain(nextTurns)) return;
     if (backgroundRuns.has(id)) {
       // It stops on its own now that the chat is open and then calls back here.
       // Until then the reply it sent is followed live.
@@ -6987,6 +7073,62 @@ export async function mountAiWorkspace(root, options = {}) {
   let usageTracking = true;
   let showChatUsage = true;
 
+  // --- Version check: this page's JS vs the integration Home Assistant runs now. ---
+  const FRONTEND_VERSION = frontendVersion(CACHE);
+  let versionBannerEl = null;
+
+  function checkVersion(backend) {
+    if (!versionMismatch(FRONTEND_VERSION, backend) || versionBannerEl || !form) return;
+    // Non-blocking: a bar above the composer; never reloads by itself.
+    const bar = document.createElement("div");
+    bar.className = "version-banner";
+    bar.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.className = "version-text";
+    text.textContent = t("new_version");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "version-reload";
+    button.textContent = t("new_version_reload");
+    button.addEventListener("click", () => void reloadForVersion(backend, button));
+    bar.append(text, button);
+    form.prepend(bar);
+    versionBannerEl = bar;
+  }
+
+  async function reloadForVersion(backend, button) {
+    if (reloadBlocked({ streaming: streaming || liveStream })) {
+      // A reply is running: wait until it is done, then the button works.
+      showNotice(t("new_version_wait"));
+      return;
+    }
+    button.disabled = true;
+    saveDraft();
+    const saves = [];
+    if (pending.length) saves.push(draftFileStore.save(sessionId, [{ text: "", attachments: pending }]));
+    for (const id of new Set([sessionId, ...chatQueues.ids()])) saves.push(queueStore.save(id, chatQueues.of(id)));
+    await Promise.all(saves).catch(() => null);
+    reloadingForVersion = true;
+    window.location.replace(bustedUrl(window.location.href, backend));
+  }
+
+  let reloadingForVersion = false;
+  // Queued prompts that could not be stored would be lost by a reload or close: warn first.
+  function warnUnsaved(event) {
+    if (reloadingForVersion || !queueStore.unsaved()) return;
+    if (![...chatQueues.ids(), sessionId].some((id) => chatQueues.of(id).length)) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  // The stream's done event can be missed (old page, dropped connection): the server's turn
+  // state decides. Idempotent: resumeQueue does nothing while something is on its way.
+  function reconcileQueue() {
+    if (destroyed || !sessionId || document.hidden) return;
+    if (streaming || liveStream || sendQueued || !nextToDrain(nextTurns)) return;
+    resumeQueue(sessionId);
+  }
+
   async function loadDictate() {
     // Stay hidden until /ui explicitly allows the mic (also covers the overlay drawer).
     let show = false;
@@ -7003,6 +7145,7 @@ export async function mountAiWorkspace(root, options = {}) {
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
         busyMode = busyModeOf(body.busy_input);
+        checkVersion(body.version);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
           defaultAgentId = nextDefault;
           modelSwitcher = nextSwitcher;
@@ -7062,17 +7205,27 @@ export async function mountAiWorkspace(root, options = {}) {
     } else {
       text = messageEl.value.trim();
       attachments = pending.slice();
-      if (streaming) {
-        if (!text && !attachments.length) return;
-        clipToBottom();
-        if (shouldSteer({ mode: busyMode, streaming, chatId: sessionId, text, attachments })) steerTurn(text);
-        else queueTurn(text, attachments);
-        stickToBottom();
-        return;
-      }
+      if (text || attachments.length) {
+        // Strict FIFO: while prompts wait, a new one goes to the end of the line, never ahead.
+        // Steering only applies while a turn runs.
+        const route = routeSend({
+          busy: streaming,
+          queueLength: nextTurns.length,
+          steer: shouldSteer({ mode: busyMode, streaming, chatId: sessionId, text, attachments }),
+        });
+        if (route !== "send") {
+          clipToBottom();
+          if (route === "steer") steerTurn(text);
+          else queueTurn(text, attachments);
+          stickToBottom();
+          if (route === "queue" && !streaming) resumeQueue(sessionId);
+          return;
+        }
+      } else if (streaming) return;
       if (!text && !attachments.length) {
         if (!nextTurns.length) return;
-        const turn = nextTurns.shift();
+        // Empty composer + send: the head of the queue goes out (also a retry of a failed one).
+        const turn = clearFailed(nextTurns.shift());
         queuedFrom = sessionId;
         queuedTurn = turn;
         text = turn.text;
@@ -7088,6 +7241,16 @@ export async function mountAiWorkspace(root, options = {}) {
       queuedTurn = null;
       if (queuedFrom === sessionId) renderNext();
       else if (queuedFrom) sendQueueInBackground(queuedFrom);
+    };
+    const failQueued = (message) => {
+      if (!queuedTurn) return;
+      markFailed(chatQueues.of(queuedFrom), queuedTurn, message);
+      queuedTurn = null;
+      if (queuedFrom === sessionId) {
+        renderNext();
+        resizeComposer();
+      }
+      persistQueue(queuedFrom);
     };
     const images = attachments.filter((item) => item.kind === "image");
     const files = attachments.filter((item) => item.kind === "file");
@@ -7207,6 +7370,13 @@ export async function mountAiWorkspace(root, options = {}) {
         return;
       }
       if (!response?.ok || !response.body) {
+        if (queuedTurn) {
+          // A queued prompt that failed keeps its place (with the error) and stops the queue.
+          const message = await errorText(response);
+          for (const bubble of [userBubble, assistant]) bubble?.remove();
+          failQueued(message);
+          return;
+        }
         const node = assistant.querySelector(".text");
         setMarkdown(node, await errorText(response));
         node.hidden = !node.content;
@@ -7318,6 +7488,9 @@ export async function mountAiWorkspace(root, options = {}) {
         recover = true;
         assistant.classList.remove("error");
         setActivity(assistant, t("thinking"));
+      } else if (queuedTurn && !streamFull && !sawDone) {
+        for (const bubble of [userBubble, assistant]) bubble?.remove();
+        failQueued(shownError(error?.message || error) || t("error"));
       } else {
         revealAllNow();
         assistant.classList.add("error");
@@ -8911,8 +9084,13 @@ export async function mountAiWorkspace(root, options = {}) {
   }
   listen(window, "location-changed", loadDictate);
   listen(window, "focus", loadDictate);
+  listen(window, "beforeunload", warnUnsaved);
+  listen(window, "online", reconcileQueue);
+  const reconcileTimer = window.setInterval(reconcileQueue, 10000);
+  teardown.push(() => window.clearInterval(reconcileTimer));
   listen(document, "visibilitychange", () => {
     loadDictate();
+    reconcileQueue();
     // Back on the page: a reply that finished meanwhile gets its dot, or is read when its chat is open.
     if (!document.hidden) void refreshSessions();
     if (sessionId && chatVisible()) watchPending(sessionId);

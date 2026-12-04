@@ -16,6 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .assist_agents import assist_agent_ids, async_assist_events, list_assist_agents
 from .discovery import async_bind_runtime
 from .const import (
+    VERSION,
     ACTIVITY_ROLLBACK,
     activity_restore_expired,
     activity_restore_flags,
@@ -989,6 +990,8 @@ class UiView(HomeAssistantView):
                 "busy_input": busy_mode_of(getattr(settings, "busy_input", "")),
                 # The chat header shows the active agent as a badge while the fallback list is on.
                 "fallback": bool(_fallback_chain_of(runtime)),
+                # Integration version: an open page with older JS offers a reload.
+                "version": VERSION,
             }
         )
 
