@@ -7,12 +7,60 @@
  *   the API-price estimate of plan turns stays on the Usage page, never in the header.
  * - A chat that mixed plan and API turns shows the plan limits plus only the API-billed amount
  *   (no label; the explanation lives in the amount's title / aria-label).
- * - The line never wraps: when it is too narrow, items drop by priority (cache, then turns, then
- *   tokens); plan limits and the cost stay, the CSS ellipsis is the last resort.
+ * - The token figure is NEW tokens only (see newTokens): cache reads are left out, they are ~99% of
+ *   a Claude agent's tokens (every tool step re-reads the context from cache, billed at ~10%).
+ *   The line's title carries the breakdown (total, cache reads/writes, input, output, turns).
+ * - The line never wraps: when it is too narrow, items drop by priority (turns, then tokens); plan
+ *   limits and the cost stay, the CSS ellipsis is the last resort.
  */
 
 // Drop priority: higher drops first; 0 never drops.
-export const USAGE_DROP = Object.freeze({ cached: 3, turns: 2, tokens: 1, plan: 0, cost: 0 });
+export const USAGE_DROP = Object.freeze({ turns: 2, tokens: 1, plan: 0, cost: 0 });
+
+// Total tokens as the Usage page counts them (cache read/write included), same rule as the backend:
+// a row whose prompt is at least its cache read + write already holds the cache in prompt (OpenAI).
+export function countedTokens(u) {
+  const prompt = Number(u?.prompt_tokens || 0);
+  const completion = Number(u?.completion_tokens || 0);
+  const read = Number(u?.cache_read_tokens || 0);
+  const write = Number(u?.cache_write_tokens || 0);
+  const stored = Number(u?.total_tokens || 0);
+  if (prompt >= read + write) return stored || prompt + completion;
+  return prompt + read + write + completion;
+}
+
+/**
+ * New (non-cached) tokens = input not read from cache + cache writes + output, i.e. the total
+ * minus cache reads. Uses the backend's new_tokens (summed per turn) when present.
+ */
+export function newTokens(u) {
+  if (u?.new_tokens != null && Number.isFinite(Number(u.new_tokens))) return Math.max(0, Number(u.new_tokens));
+  return Math.max(0, countedTokens(u) - Number(u?.cache_read_tokens || 0));
+}
+
+/**
+ * The breakdown behind the header's token figure, one "label: value" per line.
+ * labels: { new, total, cacheRead, cacheWrite, input, output, turns }.
+ */
+export function usageBreakdown(u, labels, locale) {
+  const total = countedTokens(u);
+  const read = Number(u?.cache_read_tokens || 0);
+  const write = Number(u?.cache_write_tokens || 0);
+  const output = Number(u?.completion_tokens || 0);
+  const fresh = newTokens(u);
+  const input = Math.max(0, fresh - write - output);
+  const fmt = (n) => formatTokens(n, locale);
+  const lines = [
+    `${labels.new}: ${fmt(fresh)}`,
+    `${labels.total}: ${fmt(total)}`,
+    `${labels.cacheRead}: ${fmt(read)}`,
+    `${labels.cacheWrite}: ${fmt(write)}`,
+    `${labels.input}: ${fmt(input)}`,
+    `${labels.output}: ${fmt(output)}`,
+  ];
+  if (u?.turns) lines.push(`${labels.turns}: ${Number(u.turns)}`);
+  return lines;
+}
 
 /**
  * Hides the line's items (children with data-drop) until it fits on one line.
@@ -104,7 +152,7 @@ export function headerCost(summary, agents, current) {
 
 /**
  * The header line's items in display order, each { kind, text, title, drop }.
- * parts: { prefix, tokens, cached, turns, cost, plan, planText, costHint }. With plan, the cost is
+ * parts: { prefix, tokens, turns, cost, plan, planText, costHint }. With plan, the cost is
  * only the API-billed amount: no label, the explanation (costHint) goes into its title.
  */
 export function usageLineItems(parts) {
@@ -114,7 +162,6 @@ export function usageLineItems(parts) {
   };
   const prefix = parts.prefix ? `${parts.prefix}:` : "";
   add("tokens", parts.tokens ? (prefix ? `${prefix} ${parts.tokens}` : parts.tokens) : prefix);
-  add("cached", parts.cached);
   if (parts.plan) {
     add("plan", parts.planText || " ");
     if (parts.cost) add("cost", parts.cost, parts.costHint ? `${parts.cost}: ${parts.costHint}` : "");

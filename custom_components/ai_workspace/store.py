@@ -18,6 +18,9 @@ CASE
 END
 """
 
+# New tokens: everything but cache reads (uncached input + cache writes + output), per row.
+_NEW_TOKENS = f"MAX(0, ({_COUNTED_TOKENS}) - cache_read_tokens)"
+
 
 def _counted_tokens(
     prompt_tokens: int = 0,
@@ -34,6 +37,18 @@ def _counted_tokens(
     if prompt >= read + write:
         return stored or (prompt + completion)
     return prompt + read + write + completion
+
+
+def _new_tokens(
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    cache_read_tokens: int = 0,
+    cache_write_tokens: int = 0,
+    total_tokens: int = 0,
+) -> int:
+    """Tokens not read from cache: uncached input + cache writes + output."""
+    counted = _counted_tokens(prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, total_tokens)
+    return max(0, counted - int(cache_read_tokens or 0))
 
 
 def _text(value: object) -> str:
@@ -902,6 +917,7 @@ class Store:
                     COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
                     COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
                     COALESCE(SUM({_COUNTED_TOKENS}), 0) AS total_tokens,
+                    COALESCE(SUM({_NEW_TOKENS}), 0) AS new_tokens,
                     COALESCE(SUM(characters), 0) AS characters,
                     COALESCE(SUM(cost_usd), 0) AS cost_usd,
                     SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS missing_cost
@@ -917,6 +933,7 @@ class Store:
             "cache_read_tokens": int(row["cache_read_tokens"] or 0),
             "cache_write_tokens": int(row["cache_write_tokens"] or 0),
             "total_tokens": int(row["total_tokens"] or 0),
+            "new_tokens": int(row["new_tokens"] or 0),
             "characters": int(row["characters"] or 0),
             "cost_usd": round(float(row["cost_usd"] or 0), 6),
             "missing_cost": bool(row["missing_cost"]),
@@ -954,6 +971,7 @@ class Store:
                     COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
                     COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
                     COALESCE(SUM({_COUNTED_TOKENS}), 0) AS total_tokens,
+                    COALESCE(SUM({_NEW_TOKENS}), 0) AS new_tokens,
                     COALESCE(SUM(cost_usd), 0) AS cost_usd,
                     SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS missing_cost
                 FROM usage_turns
@@ -975,6 +993,7 @@ class Store:
                 "cache_read_tokens": int(row["cache_read_tokens"] or 0),
                 "cache_write_tokens": int(row["cache_write_tokens"] or 0),
                 "total_tokens": int(row["total_tokens"] or 0),
+                "new_tokens": int(row["new_tokens"] or 0),
                 "cost_usd": round(float(row["cost_usd"] or 0), 6),
                 "missing_cost": bool(row["missing_cost"]),
             }
@@ -1008,6 +1027,9 @@ class Store:
             "cache_read_tokens": cache_read,
             "cache_write_tokens": cache_write,
             "total_tokens": _counted_tokens(
+                prompt, completion, cache_read, cache_write, int(row["total_tokens"] or 0)
+            ),
+            "new_tokens": _new_tokens(
                 prompt, completion, cache_read, cache_write, int(row["total_tokens"] or 0)
             ),
             "characters": int(row["characters"] or 0) if "characters" in row.keys() else 0,
@@ -1051,6 +1073,7 @@ class Store:
                     COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
                     COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
                     COALESCE(SUM({_COUNTED_TOKENS}), 0) AS total_tokens,
+                    COALESCE(SUM({_NEW_TOKENS}), 0) AS new_tokens,
                     COALESCE(SUM(cost_usd), 0) AS cost_usd,
                     SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END) AS missing_cost
                 FROM usage_turns
@@ -1078,6 +1101,7 @@ class Store:
                     "cache_read_tokens": int(row["cache_read_tokens"] or 0),
                     "cache_write_tokens": int(row["cache_write_tokens"] or 0),
                     "total_tokens": tokens,
+                    "new_tokens": int(row["new_tokens"] or 0),
                     "cost_usd": cost,
                     "missing_cost": missing,
                     "tokens_per_turn": round(tokens / turns, 1) if turns else 0.0,

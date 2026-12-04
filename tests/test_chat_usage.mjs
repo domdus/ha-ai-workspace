@@ -5,10 +5,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  countedTokens,
   fitUsageLine,
   formatMoney,
   formatTokens,
   headerCost,
+  newTokens,
+  usageBreakdown,
   usageLineItems,
 } from "../custom_components/ai_workspace/www/chat_usage.js";
 import { fallbackNote, storedFallback } from "../custom_components/ai_workspace/www/fallback_note.js";
@@ -59,7 +62,7 @@ assert.deepEqual(headerCost(mixed, agents, openai), { plan: true, cost: 2.5, mis
 // Mixed chat line: plan limits plus just the amount, no "API-billed" label; the explanation is the title.
 const hint = "API-billed cost of this chat; plan turns not included";
 const mixedItems = usageLineItems({
-  tokens: "111M Tokens",
+  tokens: "1.2M Tokens",
   cached: "110M cached",
   turns: "154 turns",
   cost: "$14.49",
@@ -67,9 +70,10 @@ const mixedItems = usageLineItems({
   planText: "5h 0% · W 7%",
   costHint: hint,
 });
-assert.deepEqual(mixedItems.map((item) => item.kind), ["tokens", "cached", "plan", "cost", "turns"]);
+// The header has no "cached" item any more (a stray one is ignored).
+assert.deepEqual(mixedItems.map((item) => item.kind), ["tokens", "plan", "cost", "turns"]);
 const mixedText = mixedItems.map((item) => item.text).join(" · ");
-assert.equal(mixedText, "111M Tokens · 110M cached · 5h 0% · W 7% · $14.49 · 154 turns");
+assert.equal(mixedText, "1.2M Tokens · 5h 0% · W 7% · $14.49 · 154 turns");
 assert.equal(mixedItems.find((item) => item.kind === "cost").title, `$14.49: ${hint}`);
 const i18nSrc = readFileSync(new URL("../custom_components/ai_workspace/www/i18n.js", import.meta.url), "utf8");
 assert.ok(!i18nSrc.includes("chat_plan_api_cost"), "no API-billed label key left");
@@ -80,7 +84,48 @@ assert.equal(usageLineItems({ tokens: "5k Tokens", cost: "$1.50" })[1].title, ""
 // "Last turn" prefix rides on the tokens item.
 assert.equal(usageLineItems({ prefix: "Last turn", tokens: "5k" })[0].text, "Last turn: 5k");
 
-// One line: items drop by priority (cache, then turns, then tokens); plan and cost stay.
+// New tokens = uncached input + cache writes + output (total minus cache reads).
+// Claude style: cache reported apart from input; stored total without cache.
+const claudeTurn = { prompt_tokens: 300, completion_tokens: 900, cache_read_tokens: 120_000, cache_write_tokens: 2_000, total_tokens: 1_200 };
+assert.equal(countedTokens(claudeTurn), 123_200);
+assert.equal(newTokens(claudeTurn), 3_200);
+// OpenAI style: cache inside prompt.
+const openaiTurn = { prompt_tokens: 10_000, completion_tokens: 500, cache_read_tokens: 8_000, cache_write_tokens: 0, total_tokens: 10_500 };
+assert.equal(countedTokens(openaiTurn), 10_500);
+assert.equal(newTokens(openaiTurn), 2_500);
+// The backend's per-turn sum wins.
+const chatSummary = {
+  turns: 154,
+  prompt_tokens: 40_000,
+  completion_tokens: 260_000,
+  cache_read_tokens: 31_800_000,
+  cache_write_tokens: 100_000,
+  total_tokens: 32_200_000,
+  new_tokens: 400_000,
+};
+assert.equal(newTokens(chatSummary), 400_000);
+assert.equal(formatTokens(newTokens({ new_tokens: 420_000 }), "en-US"), "420k");
+assert.equal(formatTokens(400_000, "en-US"), "400k");
+assert.equal(newTokens({ ...chatSummary, new_tokens: undefined }), 400_000);
+const labels = { new: "New", total: "Total incl. cache reads", cacheRead: "Cache reads", cacheWrite: "Cache writes", input: "Input", output: "Output", turns: "turns" };
+assert.deepEqual(usageBreakdown(chatSummary, labels, "en-US"), [
+  "New: 400k",
+  "Total incl. cache reads: 32.2M",
+  "Cache reads: 31.8M",
+  "Cache writes: 100k",
+  "Input: 40k",
+  "Output: 260k",
+  "turns: 154",
+]);
+assert.deepEqual(usageBreakdown(claudeTurn, labels, "en-US").slice(0, 2), ["New: 3.2k", "Total incl. cache reads: 123k"]);
+// Breakdown labels exist in all 15 languages.
+for (const key of ["usage_new", "usage_total_cached", "usage_tip_new", "usage_tip_total", "usage_tip_cache_read", "usage_tip_cache_write", "usage_tip_input", "usage_tip_output"]) {
+  assert.equal((i18nSrc.match(new RegExp(`\\b${key}:`, "g")) || []).length, 15, key);
+}
+const chatSrc = readFileSync(new URL("../custom_components/ai_workspace/www/chat.js", import.meta.url), "utf8");
+assert.ok(!chatSrc.includes('t("usage_cached")'), "no cached item in the header");
+
+// One line: items drop by priority (turns, then tokens); plan and cost stay.
 class Item {
   constructor(kind, text, drop) {
     this.kind = kind;
@@ -108,13 +153,13 @@ const lineFor = (width) =>
 const shown = (line) => line.children.filter((c) => !c.hidden).map((c) => c.kind);
 const full = lineFor(1000);
 fitUsageLine(full);
-assert.deepEqual(shown(full), ["tokens", "cached", "plan", "cost", "turns"]);
+assert.deepEqual(shown(full), ["tokens", "plan", "cost", "turns"]);
 assert.equal(full.scrollWidth, mixedText.length);
 assert.ok(!full.children[0].classes.has("sep") && full.children[1].classes.has("sep"));
 const fitSteps = [
-  [mixedText.length - 1, ["tokens", "plan", "cost", "turns"]],
-  [45, ["tokens", "plan", "cost"]],
-  [30, ["plan", "cost"]],
+  [mixedText.length - 1, ["tokens", "plan", "cost"]],
+  [35, ["tokens", "plan", "cost"]],
+  [33, ["plan", "cost"]],
   [5, ["plan", "cost"]],
 ];
 for (const [width, kinds] of fitSteps) {
@@ -129,7 +174,7 @@ const regrow = lineFor(20);
 fitUsageLine(regrow);
 regrow.clientWidth = 1000;
 fitUsageLine(regrow);
-assert.deepEqual(shown(regrow), ["tokens", "cached", "plan", "cost", "turns"]);
+assert.deepEqual(shown(regrow), ["tokens", "plan", "cost", "turns"]);
 
 // CSS: the line never wraps.
 const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8");

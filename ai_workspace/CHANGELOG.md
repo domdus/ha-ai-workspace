@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.3b8
+
+**Chat header shows new tokens, not cache reads.**
+
+- The header's token figure is now **new tokens** only: input not read from cache + cache writes + output (e.g. `0.4M Tokens` instead of `32.2M`). Cache reads, ~99% of a Claude agent's tokens, are left out; the cost still prices them.
+- The "cached" item is gone from the header. Hover/tap the line for the breakdown: new, total incl. cache reads, cache reads, cache writes, input, output, turns.
+- One line as before; when space is short turns drop first, then tokens; plan limits and cost stay.
+- Usage page: cards and agent rows show new tokens and the total incl. cache reads, both labelled; charts and the model table say "total incl. cache reads". Usage summaries carry `new_tokens`. Defined in docs/cost.md.
+
 ## 1.6.3b7
 
 **Chat header usage line stays on one line.**

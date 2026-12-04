@@ -47,7 +47,8 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
   `./reply_meta.js${CACHE}`
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
-const { fitUsageLine, formatMoney, formatTokens, headerCost, isPlanItem, usageLineItems } = await import(
+const { countedTokens, fitUsageLine, formatMoney, formatTokens, headerCost, isPlanItem, newTokens, usageBreakdown, usageLineItems } =
+  await import(
   `./chat_usage.js${CACHE}`,
 );
 const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
@@ -2013,11 +2014,12 @@ export async function mountAiWorkspace(root, options = {}) {
   let chatUsageShown = null;
 
   // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part (no
-  // label; the explanation is the amount's title). bits: { tokens, cached, turns } texts. One line
-  // only: fitUsageLine drops cache, turns, tokens in that order while it does not fit.
-  function setChatUsageLine(prefix, bits, costText, snap, plan = false) {
+  // label; the explanation is the amount's title). bits: { tokens, turns } texts (tokens = new tokens,
+  // no cache reads), breakdown: the title's lines. One line only: fitUsageLine drops turns, then
+  // tokens while it does not fit.
+  function setChatUsageLine(prefix, bits, costText, snap, plan = false, breakdown = []) {
     if (!chatUsageEl) return;
-    chatUsageShown = { prefix, bits, costText, plan };
+    chatUsageShown = { prefix, bits, costText, plan, breakdown };
     let chip = null;
     if (snap) {
       chip = planChip(snap);
@@ -2043,6 +2045,9 @@ export async function mountAiWorkspace(root, options = {}) {
       if (part.title) {
         span.title = part.title;
         span.setAttribute("aria-label", part.title);
+      } else if (part.kind === "tokens" && breakdown.length) {
+        span.title = breakdown.join("\n");
+        span.setAttribute("aria-label", breakdown.join(". "));
       }
       return span;
     });
@@ -2050,7 +2055,7 @@ export async function mountAiWorkspace(root, options = {}) {
       part.title && part.kind === "cost" ? `${part.text} (${t("chat_cost_api_hint")})` : part.text,
     );
     chatUsageEl.replaceChildren(...nodes);
-    chatUsageEl.title = full.join(" · ");
+    chatUsageEl.title = [full.join(" · "), ...breakdown].join("\n");
     chatUsageEl.hidden = false;
     fitUsageLine(chatUsageEl);
   }
@@ -2066,8 +2071,8 @@ export async function mountAiWorkspace(root, options = {}) {
       showChatSummary(chatUsageShown.summary);
       return;
     }
-    const { prefix, bits, costText, plan } = chatUsageShown;
-    setChatUsageLine(prefix, bits, costText, chatPlanSnap(), plan);
+    const { prefix, bits, costText, plan, breakdown } = chatUsageShown;
+    setChatUsageLine(prefix, bits, costText, chatPlanSnap(), plan, breakdown);
   }
 
   function planBar(label, value, resetLabel) {
@@ -7927,15 +7932,31 @@ export async function mountAiWorkspace(root, options = {}) {
     return Number(count) === 1 ? t("usage_turn") : t("usage_turns");
   }
 
-  function cachedTokens(summary) {
-    return Number(summary?.cache_read_tokens || 0) + Number(summary?.cache_write_tokens || 0);
+  // Usage page token text: new tokens, plus the total incl. cache reads when the cache was read.
+  function tokenBits(summary) {
+    const bits = [`${tokenLabel(newTokens(summary))} ${t("usage_tokens")} ${t("usage_new")}`];
+    if (Number(summary?.cache_read_tokens || 0) > 0) {
+      bits.push(`${tokenLabel(countedTokens(summary))} ${t("usage_total_cached")}`);
+    }
+    return bits;
+  }
+
+  // Labels for the header's breakdown title.
+  function breakdownLabels() {
+    return {
+      new: t("usage_tip_new"),
+      total: t("usage_tip_total"),
+      cacheRead: t("usage_tip_cache_read"),
+      cacheWrite: t("usage_tip_cache_write"),
+      input: t("usage_tip_input"),
+      output: t("usage_tip_output"),
+      turns: t("usage_turns"),
+    };
   }
 
   // A summary's line in parts: before the cost, the cost, after it (the chat header swaps the cost).
   function usageParts(summary) {
-    const before = [`${tokenLabel(summary.total_tokens || 0)} ${t("usage_tokens")}`];
-    const cached = cachedTokens(summary);
-    if (cached) before.push(`${tokenLabel(cached)} ${t("usage_cached")}`);
+    const before = tokenBits(summary);
     let cost = "";
     if (summary.cost_usd != null) cost = money(summary.cost_usd);
     else if (summary.missing_cost) cost = t("usage_unknown_cost");
@@ -7958,22 +7979,22 @@ export async function mountAiWorkspace(root, options = {}) {
       const cost = plan ? "" : data.cost_usd == null ? t("usage_unknown_cost") : formatMoney(data.cost_usd);
       setChatUsageLine(
         t("usage_last"),
-        { tokens: formatTokens(data.total_tokens || 0) },
+        { tokens: formatTokens(newTokens(data)) },
         cost,
         plan ? chatPlanSnap() : null,
         plan,
+        usageBreakdown(data, breakdownLabels()),
       );
     }
     refreshChatUsage();
     if (usageIsVisible()) loadUsage();
   }
 
-  // The whole chat: tokens with units, then plan limits and/or the API-billed $ (2 decimals), turns.
+  // The whole chat: new tokens (no cache reads) with units, then plan limits and/or the API-billed $
+  // (2 decimals), turns. The full breakdown is the line's title.
   function showChatSummary(summary) {
-    const cached = cachedTokens(summary);
     const bits = {
-      tokens: `${formatTokens(summary.total_tokens || 0)} ${t("usage_tokens")}`,
-      cached: cached ? `${formatTokens(cached)} ${t("usage_cached")}` : "",
+      tokens: `${formatTokens(newTokens(summary))} ${t("usage_tokens")}`,
       turns: summary.turns ? `${summary.turns} ${turnWord(summary.turns)}` : "",
     };
     const current = providerItems.find((item) => item.id === selectedAgent());
@@ -7988,7 +8009,7 @@ export async function mountAiWorkspace(root, options = {}) {
         if (snap) break;
       }
     }
-    setChatUsageLine("", bits, cost, snap, slot.plan);
+    setChatUsageLine("", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
     chatUsageShown.summary = summary;
   }
 
@@ -8035,9 +8056,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (kind === "tts") {
       meta.textContent = `${tokenLabel(summary?.characters || 0)} ${t("usage_characters")} · ${summary?.turns || 0} ${t("usage_reads")}`;
     } else {
-      const cached = cachedTokens(summary);
-      const bits = [`${tokenLabel(summary?.total_tokens || 0)} ${t("usage_tokens")}`];
-      if (cached) bits.push(`${tokenLabel(cached)} ${t("usage_cached")}`);
+      const bits = tokenBits(summary || {});
       bits.push(`${summary?.turns || 0} ${turnWord(summary?.turns || 0)}`);
       meta.textContent = bits.join(" · ");
     }
@@ -8139,7 +8158,7 @@ export async function mountAiWorkspace(root, options = {}) {
     for (const label of [
       t("usage_model"),
       t("usage_turns"),
-      t("usage_tokens"),
+      `${t("usage_tokens")} (${t("usage_total_cached")})`,
       t("usage_cost"),
       t("usage_tokens_per_turn"),
       t("usage_cost_per_turn"),
@@ -8615,7 +8634,7 @@ export async function mountAiWorkspace(root, options = {}) {
       charts.className = "usage-charts";
       charts.append(
         usageChart(t("usage_chart_cost"), days, "cost_usd", (value) => money(value)),
-        usageChart(t("usage_chart_tokens"), days, "total_tokens", (value) => tokenLabel(value)),
+        usageChart(`${t("usage_chart_tokens")} (${t("usage_total_cached")})`, days, "total_tokens", (value) => tokenLabel(value)),
       );
       frag.appendChild(charts);
     }

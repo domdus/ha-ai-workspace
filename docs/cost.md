@@ -4,7 +4,7 @@
 
 **Track usage and costs** (on by default) records tokens and estimated cost in USD after each Cursor or cloud reply, including Assist. The sidebar **Usage** button opens `/ai-workspace/usage`: today / month / all-time totals, filters for agent, model, existing chat, and date, 30-day cost and token charts, and a model comparison (tokens per turn, cost per turn, highest spend, most used, cheapest turn).
 
-**Show cost in chat header** (on by default) puts a short usage line under the chat title: tokens with units (k, M, B), the cost with two decimals in your locale, and the number of turns. Turn it off if you only want the Usage page. For an agent on a subscription plan (Claude SDK with a plan sign-in or plan token, Codex with Sign in with ChatGPT, Cursor on a plan where known), the line shows the plan limits instead of a $ figure, for example `5h 34% · W 24%`, colored by the higher window (green, yellow from 60 %, red from 85 %); hover or long-press for both percentages and both reset times. Until the plan limits are known it shows **Plan**. The API-price estimate of plan turns is never shown in the header; it stays on the Usage page, labelled as an estimate at API prices. A chat that mixed plan and API turns (for example after a fallback) shows the plan limits plus only the API-billed part, e.g. `5h 34% · W 24% · API-billed $2.50`. API-key agents (Cursor, OpenAI, Gemini, Ollama, an Anthropic API key, ...) keep showing $.
+**Show cost in chat header** (on by default) puts a short usage line under the chat title: the chat's **new tokens** with units (k, M, B), the cost with two decimals in your locale, and the number of turns. The line stays on one line; when it is too narrow the turns go first, then the tokens, while plan limits and the cost stay. Hover or long-press the line for the breakdown: new, total incl. cache reads, cache reads, cache writes, input (uncached), output and turns. Turn it off if you only want the Usage page. For an agent on a subscription plan (Claude SDK with a plan sign-in or plan token, Codex with Sign in with ChatGPT, Cursor on a plan where known), the line shows the plan limits instead of a $ figure, for example `5h 34% · W 24%`, colored by the higher window (green, yellow from 60 %, red from 85 %); hover or long-press for both percentages and both reset times. Until the plan limits are known it shows **Plan**. The API-price estimate of plan turns is never shown in the header; it stays on the Usage page, labelled as an estimate at API prices. A chat that mixed plan and API turns (for example after a fallback) shows the plan limits plus only the API-billed part, e.g. `5h 34% · W 24% · $2.50` (the amount's tooltip says it is the API-billed part). API-key agents (Cursor, OpenAI, Gemini, Ollama, an Anthropic API key, ...) keep showing $.
 
 Which agents count as plan agents:
 
@@ -15,6 +15,15 @@ Which agents count as plan agents:
 - **Per credential:** each plan snapshot carries the ID of the credential its turn ran on, and the header uses it only for the agent on that credential. Another agent's sign-in or another engine's plan never shows up. Snapshots from before 1.6.1b16 have no ID: $ until the next reading.
 
 Off on **Track usage and costs** stops new records. Existing history stays. Deleting a chat removes the messages, not the usage: the provider already billed that turn, so it stays on the Usage page.
+
+## New tokens and total tokens
+
+- **New tokens** = input tokens not read from cache + cache writes + output tokens. In other words: the total minus cache reads. This is what the chat header shows.
+- **Total tokens** = everything the provider reports, **including cache reads**. The Usage page shows both, labelled (`0.4M Tokens new · 32.2M total incl. cache reads`); its charts and the model table use the total.
+
+Why the difference matters: an agent that works with tools (Claude SDK, Codex, Cursor, cloud agents with HA tools) sends the whole context again for every tool step. The provider reads it from its prompt cache and bills it at about 10% of the input price. On a Claude agent cache reads are often ~99% of all tokens, so a chat with `32M` total tokens may have only `0.4M` new ones. The cost already prices every part at its own rate.
+
+Providers that count cache inside the input (OpenAI style) are handled per turn: the cached part is taken out of the input, so new tokens mean the same thing for every agent.
 
 ## Where prices come from
 
