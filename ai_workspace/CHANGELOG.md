@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.6.3
+
+Everything from 1.6.3b1 to 1.6.3b9. Nothing needs to be changed in your setup.
+
+- **Update the runtime (App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.3`) together with this release.** Steering on Claude, Codex and Cursor agents, the retry after a lost Runtime session and the script view for worker job approvals need it. An older runtime keeps working (its messages are queued); the chat shows a hint when the runtime is older than 1.6.3.
+
+**Steering: send a message into a running reply**
+- New setting **Messages while a reply runs** (AI Workspace → Configure → Chat, YAML `busy_input`): **Queue** (default, as before) or **Steer**.
+- **Steer:** the message goes into the running reply after the agent's current step, before its next model call. A running tool call is never cut off; nothing of the reply is stopped, restarted or thrown away. If the reply ends first, the message is sent once as the next queued message.
+- The steered message shows inline where the agent took it: what was written before stays above, the reply continues below. It is still one turn (usage, history, title and the action row appear once at the end), and reloads, chat switches and other devices show the same order.
+- A chip above the message box shows a message waiting for the next step; remove it to take the message back. Once delivered, the chip goes away and the chat bubble is its only trace. The waiting message is kept in Home Assistant, so a reload or a locked phone does not lose it.
+- Works with cloud agents (OpenAI, Claude API, Gemini, OpenRouter, Ollama, Azure, compatible APIs), Claude SDK, Codex and Cursor. Text only: messages with attachments are queued. Panel and floating chat.
+
+**Queue**
+- Strict order: while prompts wait, a new message joins the end of the queue and never overtakes. Steering only applies while a reply runs.
+- A queued prompt that fails stays in place with the error and a retry button; later prompts wait for it.
+- The queue drains after the reply ends even if the page missed the end of the stream (checks again on return to the tab, on reconnect and every 10 s; never sends twice).
+- Queued prompts, including attachments, survive a reload. If they can't be stored, the page warns before reload or close.
+
+**Fallback and errors**
+- **No more loops:** a paused turn resumes by itself at most 3 times per kind of failure (with growing backoff), then stops with the real cause (e.g. "Runtime session lost", "Runtime not reachable", "API key invalid at OpenAI"). A health check saying "available" no longer restarts the same failing run every 5 minutes.
+- A Runtime session lost mid-stream is retried once on a fresh session from the chat history.
+- An invalid API key or expired sign-in skips that agent for the turn and names it; the key is never shown.
+- One status line per turn, updated in place, also after a reload. "X continues" only appears once X actually answered.
+
+**Chat header and usage**
+- The token figure shows **new tokens** only (input not read from cache + cache writes + output), e.g. `0.4M Tokens` instead of `32.2M`; the cost still prices cache reads. Hover/tap the line for the full breakdown.
+- Plan agents (Claude plan, ChatGPT plan, Cursor plan) show plan limits instead of an API-price estimate; mixed chats show plan limits plus the API-billed amount. Cost always with 2 decimals.
+- The line never wraps: when space is short, turns drop first, then tokens; plan limits and cost stay.
+- Usage page: cards and agent rows show new tokens and the total incl. cache reads, both labelled. Defined in docs/cost.md.
+
+**Approvals**
+- Approval cards show what an SSH call really runs: for commands that read a script from stdin (`bash -s`, `python3 -`, heredoc …) the script appears under **Command** as a code block with line count and short sha256; long scripts expand. Content decoded from Base64, hex or gzip is marked, and the worker's warnings are shown. Needs agent-worker 0.7.3 or later.
+- Works for MCP elicitation through the Runtime, cloud agents and worker jobs waiting for an approval. Allowing a worker job sends its digest, so it only applies to exactly the call shown.
+
+**Other fixes**
+- **Read-aloud:** the button returns to the speaker once the reply has been read, and audio focus is given back, so other apps on Android are no longer ducked afterwards.
+- **Phones and tablets:** the paperclip opens a small menu **Images** (photo picker) and **Files**.
+- **New version banner:** if the page runs an older AI Workspace than Home Assistant has installed, a banner offers "Reload". It saves the draft and queue first and never reloads on its own.
+- HA components theme: queue chips match the HA text field, the remove "X" on attachments is centred with a larger touch target, and approval cards keep the chat's side spacing.
+
 ## 1.6.3b9
 
 **Queue keeps its order; new-version banner; UI fixes.**
