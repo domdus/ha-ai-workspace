@@ -96,6 +96,12 @@ def end_turn(hass, session_id: str, turn: LiveTurn) -> None:
     turn.finish()
     if _turns(hass).get(session_id) is turn:
         _turns(hass).pop(session_id, None)
+    # Jobs the turn started may ask for an approval now that no tool call is open: look right away.
+    try:
+        from .pending_approvals import turn_ended
+    except ImportError:  # pragma: no cover
+        return
+    turn_ended(hass)
 
 
 def live_turn(hass, session_id: str) -> LiveTurn | None:

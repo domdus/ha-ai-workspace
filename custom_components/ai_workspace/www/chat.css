@@ -3067,3 +3067,53 @@ ha-date-range-picker.usage-filter-dates {
 .composer-ha .version-banner {
   border-radius: var(--mdc-shape-small, 4px);
 }
+
+/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js). */
+.pending-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--warning-color, #ff9800);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--warning-color, #ff9800);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.pending-open[hidden] {
+  display: none;
+}
+.pending-open.active {
+  background: color-mix(in srgb, var(--warning-color, #ff9800) 14%, transparent);
+}
+.pending-open ha-icon {
+  --mdc-icon-size: 18px;
+}
+.pending-elsewhere {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  max-width: 100%;
+  margin: 0 auto 8px;
+  max-height: 55vh;
+  overflow-y: auto;
+  flex: 0 0 auto;
+}
+.pending-elsewhere[hidden] {
+  display: none;
+}
+.pending-elsewhere-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text-color);
+}
+.approval-origin {
+  font-weight: 600;
+}

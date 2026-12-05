@@ -84,6 +84,9 @@ const {
   `./steer_state.js${CACHE}`
 );
 const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const { PENDING_POLL_MS, sameApproval, placeApprovals, allowOptions, answerBody, originLabel, pendingUrl } = await import(
+  `./pending_approvals.js${CACHE}`
+);
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
 
 const API = "/api/ai_workspace";
@@ -1097,6 +1100,9 @@ export async function mountAiWorkspace(root, options = {}) {
               <ha-icon icon="mdi:chart-bar"></ha-icon>
             </ha-icon-button>`}
             <h1 class="title">${t("new_chat")}</h1>
+            <button type="button" class="pending-open" hidden aria-expanded="false" title="${t("pending_approvals")}" aria-label="${t("pending_approvals")}">
+              <ha-icon icon="mdi:shield-alert-outline"></ha-icon><span class="pending-count">0</span>
+            </button>
           </div>
           <p class="chat-usage" hidden></p>
           ${bannerMarkup}
@@ -1106,6 +1112,7 @@ export async function mountAiWorkspace(root, options = {}) {
           <div class="log"><p class="empty">${t("empty")}</p></div>
           <form class="composer">
             ${scrollBottomMarkup}
+            <div class="pending-elsewhere" hidden aria-live="polite"><div class="pending-elsewhere-head">${t("pending_approvals")}</div></div>
             <div class="approvals" hidden aria-live="polite"></div>
             ${haUi ? `<${composerTag} class="composer-box">
               <div class="next-row" hidden></div>
@@ -1166,6 +1173,9 @@ export async function mountAiWorkspace(root, options = {}) {
   const stageEl = root.querySelector(".stage");
   const logEl = root.querySelector(".log");
   const approvalsEl = root.querySelector(".approvals");
+  const pendingEl = root.querySelector(".pending-elsewhere");
+  const pendingOpen = root.querySelector(".pending-open");
+  const pendingCount = root.querySelector(".pending-count");
   const sessionsEl = root.querySelector(".sessions");
   const searchOpen = root.querySelector(".search-open");
   const searchBox = root.querySelector(".nav-search");
@@ -1236,6 +1246,7 @@ export async function mountAiWorkspace(root, options = {}) {
   const teardown = [];
   teardown.push(() => {
     if (approvalPoll) window.clearInterval(approvalPoll);
+    if (pendingPoll) window.clearInterval(pendingPoll);
   });
 
   function listen(target, type, handler, opts) {
@@ -2247,6 +2258,8 @@ export async function mountAiWorkspace(root, options = {}) {
   // here answers them; the agent never sees them and chat text does not count.
   const approvalCards = new Map();
   let approvalPoll = 0;
+  let pendingPoll = 0;
+  let pendingShown = false;
 
   function approvalTarget(worker) {
     const host = worker.user ? `${worker.user}@${worker.host}` : worker.host || "";
@@ -2525,9 +2538,25 @@ export async function mountAiWorkspace(root, options = {}) {
     allow.setAttribute("variant", "brand");
     allow.className = "approval-allow";
     allow.textContent = data.confirmation === false ? t("approval_submit") : t("approval_allow");
-    actions.append(timerEl, deny, allow);
+    const extra = allowOptions(data).filter((option) => option.scope);
+    const scoped = extra.map((option) => {
+      const button = document.createElement("ha-button");
+      button.setAttribute("type", "button");
+      button.setAttribute("appearance", "plain");
+      button.className = "approval-allow approval-allow-scope";
+      button.textContent = t(`approval_allow_${option.scope}`);
+      button.dataset.scope = option.scope;
+      return button;
+    });
+    actions.append(timerEl, deny, ...scoped, allow);
+    if (data._origin) {
+      const origin = document.createElement("div");
+      origin.className = "approval-hint approval-origin";
+      origin.textContent = data._origin;
+      card.querySelector(".approval-from")?.after(origin);
+    }
     card.append(status, actions);
-    const entry = { data, card, inputs, status, timerEl, buttons: [allow, deny, close], busy: false };
+    const entry = { data, card, inputs, status, timerEl, buttons: [allow, deny, close, ...scoped], busy: false };
     // The cards sit in the composer form: no click or Enter here may send the chat message.
     const click = (action) => (event) => {
       event.preventDefault();
@@ -2535,6 +2564,13 @@ export async function mountAiWorkspace(root, options = {}) {
       answerApproval(entry, action);
     };
     allow.addEventListener("click", click("accept"));
+    scoped.forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        answerApproval(entry, "accept", button.dataset.scope || "");
+      });
+    });
     deny.addEventListener("click", click("decline"));
     close.addEventListener("click", click("cancel"));
     card.addEventListener("keydown", (event) => {
@@ -2548,6 +2584,14 @@ export async function mountAiWorkspace(root, options = {}) {
   function syncApprovalsShown() {
     if (!approvalsEl) return;
     approvalsEl.hidden = !approvalsEl.childElementCount;
+    const elsewhere = [...approvalCards.values()].filter((entry) => entry.where === "elsewhere" && !entry.closed).length;
+    if (pendingOpen) {
+      pendingOpen.hidden = !elsewhere;
+      pendingOpen.setAttribute("aria-expanded", String(pendingShown && !!elsewhere));
+      pendingOpen.classList.toggle("active", pendingShown);
+    }
+    if (pendingCount) pendingCount.textContent = String(elsewhere);
+    if (pendingEl) pendingEl.hidden = !pendingShown || pendingEl.querySelectorAll(".approval-card").length === 0;
     const open = [...approvalCards.values()].some((entry) => !entry.closed);
     if (open && !approvalPoll) {
       approvalPoll = window.setInterval(() => {
@@ -2563,29 +2607,76 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function clearApprovals() {
-    approvalCards.clear();
+    approvalCards.forEach((entry, key) => {
+      if (entry.where === "elsewhere") return;
+      approvalCards.delete(key);
+    });
     approvalsEl?.replaceChildren();
+    syncApprovalsShown();
+    window.setTimeout(refreshPending, 0);
+  }
+
+  // Worker jobs that wait for an approval with no open tool call (polled by Home Assistant
+  // through agent_jobs): this chat's go in here, all others behind the header badge.
+  async function refreshPending() {
+    const response = await apiFetch(pendingUrl(API, !document.hidden)).catch(() => null);
+    if (!response?.ok) return;
+    let list = null;
+    try {
+      list = await response.json();
+    } catch (_error) {
+      return;
+    }
+    if (!Array.isArray(list)) return;
+    const { here, elsewhere } = placeApprovals(list, sessionId);
+    const open = new Set([...here, ...elsewhere].map((item) => item.id));
+    approvalCards.forEach((entry, key) => {
+      if (entry.closed || entry.busy || open.has(key)) return;
+      // Only polled cards and the global list are this poll's; the chat's own poll keeps the rest.
+      if (entry.where === "elsewhere" || entry.data.kind === "pending") closeApprovalCard(key, "resolved");
+    });
+    here.forEach((card) => showApproval(card, "here"));
+    elsewhere.forEach((card) => showApproval(card, "elsewhere"));
     syncApprovalsShown();
   }
 
-  function showApproval(data) {
+  function startPendingPoll() {
+    if (pendingPoll) return;
+    refreshPending();
+    pendingPoll = window.setInterval(() => {
+      if (!document.hidden) refreshPending();
+    }, PENDING_POLL_MS);
+  }
+
+  function showApproval(data, where = "here") {
     if (!data?.id || !approvalsEl) return;
-    if (data.session_id && sessionId && data.session_id !== sessionId) return;
+    if (where === "here" && data.session_id && sessionId && data.session_id !== sessionId) return;
+    if (where === "here" && !data.session_id && data.kind === "pending") return;
     if (data.status && data.status !== "pending") {
       closeApprovalCard(data.id, data.status);
       return;
     }
     const known = approvalCards.get(data.id);
-    if (known) {
+    if (known && !known.closed && known.where !== where) {
+      // The chat it belongs to was opened or left: it moves between this chat and the global list.
+      approvalCards.delete(data.id);
+      known.card.remove();
+    } else if (known) {
       if (!known.closed) {
         known.data = { ...known.data, ...data };
         syncApprovalTimer(known);
       }
       return;
     }
-    const entry = approvalCard({ ...data, _seen: performance.now() });
+    // One card per approval: an elicitation and a polled job card of the same approval are one.
+    for (const other of approvalCards.values()) {
+      if (!other.closed && other.data.id !== data.id && sameApproval(other.data, data)) return;
+    }
+    const shown = where === "elsewhere" ? { ...data, _origin: originLabel(data, t) } : data;
+    const entry = approvalCard({ ...shown, _seen: performance.now() });
+    entry.where = where;
     approvalCards.set(data.id, entry);
-    approvalsEl.append(entry.card);
+    (where === "elsewhere" && pendingEl ? pendingEl : approvalsEl).append(entry.card);
     syncApprovalTimer(entry);
     syncApprovalsShown();
     if (nearBottom()) followBottom();
@@ -2594,6 +2685,13 @@ export async function mountAiWorkspace(root, options = {}) {
   function closeApprovalCard(id, status) {
     const entry = approvalCards.get(id);
     if (!entry || entry.closed) return;
+    if (status === "merged") {
+      // Shown as another card of the same approval: this one just goes.
+      approvalCards.delete(id);
+      entry.card.remove();
+      syncApprovalsShown();
+      return;
+    }
     entry.closed = true;
     entry.buttons.forEach((button) => {
       button.disabled = true;
@@ -2633,6 +2731,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (id !== sessionId) return;
     const open = new Set((list || []).map((item) => item.id));
     approvalCards.forEach((entry, key) => {
+      if (entry.where === "elsewhere") return;
       // Answered on another device or timed out there: this page catches up.
       if (!entry.closed && !entry.busy && !open.has(key)) closeApprovalCard(key, "gone");
     });
@@ -2651,7 +2750,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   }
 
-  async function answerApproval(entry, action) {
+  async function answerApproval(entry, action, scope = "") {
     if (entry.busy || entry.closed) return;
     const content = {};
     let bad = false;
@@ -2683,7 +2782,7 @@ export async function mountAiWorkspace(root, options = {}) {
       response = await apiFetch(`${API}/approvals/${encodeURIComponent(entry.data.id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action === "accept" ? { action, content } : { action }),
+        body: JSON.stringify(answerBody(action, content, scope)),
       });
       body = response ? await response.json().catch(() => null) : null;
     } catch (_error) {
@@ -7443,6 +7542,8 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "done") {
           sawDone = true;
           streamFinal = true;
+          // Jobs the turn started may ask for an approval now that no tool call is open.
+          window.setTimeout(refreshPending, 4000);
           clearConnectionError();
           streamNode = streamNode || assistant.querySelector(".text");
           if (data.answer) {
@@ -9095,8 +9196,15 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!document.hidden) void refreshSessions();
     if (sessionId && chatVisible()) watchPending(sessionId);
     if (sessionId && chatVisible() && !document.hidden) refreshApprovals(sessionId);
+    if (!document.hidden) refreshPending();
     if (bannerEl && !bannerEl.hidden) loadProviders();
   });
+  listen(pendingOpen, "click", (event) => {
+    event.preventDefault();
+    pendingShown = !pendingShown;
+    syncApprovalsShown();
+  });
+  startPendingPoll();
   listen(window, "resize", () => {
     if (messageEl) resizeComposer();
   });

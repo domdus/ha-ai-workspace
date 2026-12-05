@@ -250,6 +250,9 @@ class _Store:
     def get_approval(self, item_id):
         return self.rows.get(item_id)
 
+    def open_approvals(self):
+        return [row for row in self.rows.values() if row["status"] == "pending"]
+
     def close_approval(self, item_id, status):
         row = self.rows.get(item_id)
         if row is None or row["status"] != "pending":

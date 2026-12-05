@@ -1267,6 +1267,23 @@ class Store:
             rows = self._conn.execute(query + " ORDER BY created_at, id", (_text(session_id),)).fetchall()
         return [dict(row) for row in rows]
 
+    def open_approvals(self) -> list[dict]:
+        """Every open card of every chat, and the ones of no chat (session_id "")."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at, id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def session_owner(self, session_id: str) -> str:
+        """The user a chat belongs to, or "" when there is no such chat."""
+        session_id = _text(session_id)
+        if not session_id:
+            return ""
+        with self._lock:
+            row = self._conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return str(row[0]) if row else ""
+
     def close_approval(self, item_id: str, status: str) -> bool:
         """Mark an open card answered, expired or gone. False when it was not open any more."""
         with self._lock:

@@ -52,6 +52,8 @@ _MAX_SECONDS = 24 * 3600
 _WORKER_KEYS = ("job_id", "tool", "host", "hostname", "user", "command", "workspace", "digest")
 # Answer key of a card that a cloud agent's call waits for here, not in the Runtime.
 LOCAL_KEY = "local:"
+# Answer key of a card for a worker job found by polling agent_jobs (pending_approvals.py).
+PENDING_KEY = "mcp:"
 _LOCAL = f"{DOMAIN}_local_elicitations"
 _URL_CHARS = 2000
 
@@ -316,6 +318,8 @@ class ApprovalCallbackView(HomeAssistantView):
             )
             if fresh:
                 await _announce(hass, store, item_id, who.user_id, who.session_id)
+                # A card for the same approval found by polling agent_jobs: one card only.
+                await _close_twins(hass, store, card, item_id, "merged")
             return self.json({"ok": True, "new": fresh})
         if event == "close":
             row = await hass.async_add_executor_job(store.get_approval, item_id)
@@ -326,6 +330,18 @@ class ApprovalCallbackView(HomeAssistantView):
                 publish(hass, who.session_id, {"id": item_id, "status": status, "session_id": who.session_id})
             return self.json({"ok": True})
         raise web.HTTPBadRequest(text="Unknown event.")
+
+
+async def _close_twins(hass: HomeAssistant, store, card: dict[str, Any], skip: str, status: str) -> None:
+    from .pending_approvals import close_twins
+
+    try:
+        closed = await hass.async_add_executor_job(close_twins, store, card, skip, status)
+    except Exception:  # noqa: BLE001 - the answer itself went through; the twin closes on the next poll
+        logger.warning("other cards of approval %s not closed", skip, exc_info=True)
+        return
+    for twin_id, session_id in closed:
+        publish(hass, session_id, {"id": twin_id, "status": status, "session_id": session_id})
 
 
 def _user_id(request: web.Request) -> str:
@@ -397,17 +413,26 @@ class ApprovalAnswerView(HomeAssistantView):
         user_id = _user_id(request)
         body = await _body(request)
         row = await hass.async_add_executor_job(store.get_approval, item_id)
-        # Only the user whose chat asked; anyone else learns nothing about the card.
-        if row is None or row.get("user_id") != user_id:
+        # Only the user whose chat asked; anyone else learns nothing about the card. A card of no
+        # chat (a worker job found by polling) is for administrators.
+        if row is None:
             raise web.HTTPNotFound()
-        session = await hass.async_add_executor_job(store.get_session, user_id, row.get("session_id") or "")
-        if session is None:
-            raise web.HTTPNotFound()
+        if not row.get("session_id"):
+            if not getattr(request.get("hass_user"), "is_admin", False):
+                raise web.HTTPNotFound()
+            session_id = ""
+        else:
+            if row.get("user_id") != user_id:
+                raise web.HTTPNotFound()
+            session = await hass.async_add_executor_job(store.get_session, user_id, row.get("session_id") or "")
+            if session is None:
+                raise web.HTTPNotFound()
+            session_id = session.id
         if row.get("status") != "pending":
             return self.json({"status": "closed", "approval": public(row)})
         if float(row.get("expires_at") or 0) <= time.time():
             await hass.async_add_executor_job(store.close_approval, item_id, "timeout")
-            publish(hass, session.id, {"id": item_id, "status": "timeout", "session_id": session.id})
+            publish(hass, session_id, {"id": item_id, "status": "timeout", "session_id": session_id})
             return self.json({"status": "expired", "approval": {"id": item_id, "status": "timeout"}})
         action = str(body.get("action") or "").strip().lower()
         if action not in ACTIONS:
@@ -417,7 +442,21 @@ class ApprovalAnswerView(HomeAssistantView):
         if result is None:
             return self.json({"status": "invalid", "errors": errors}, status_code=400)
         key = str(row.get("answer_key") or "")
-        if key.startswith(LOCAL_KEY):
+        if key.startswith(PENDING_KEY):
+            # A worker job found by polling agent_jobs: the answer goes through agent_approve.
+            from .pending_approvals import poller
+
+            found = poller(hass)
+            worker = card.get("worker") if isinstance(card.get("worker"), dict) else {}
+            scope = str(body.get("scope") or "")
+            if scope not in (card.get("scopes") or []):
+                scope = ""
+            answer = (
+                await found.answer(key, result["action"] == "accept", str(worker.get("digest") or ""), scope)
+                if found is not None
+                else {"status": "gone"}
+            )
+        elif key.startswith(LOCAL_KEY):
             # A cloud agent's MCP call waits for this answer in Home Assistant itself.
             answer: dict[str, Any] = {"status": answer_local(hass, item_id, card, result)}
         else:
@@ -435,13 +474,58 @@ class ApprovalAnswerView(HomeAssistantView):
             return self.json({"status": "failed"}, status_code=502)
         closed = {"answered": result["action"], "gone": "gone", "expired": "timeout"}.get(status, "gone")
         await hass.async_add_executor_job(store.close_approval, item_id, closed)
-        shown = {"id": item_id, "status": closed, "session_id": session.id}
-        publish(hass, session.id, shown)
+        shown = {"id": item_id, "status": closed, "session_id": session_id}
+        publish(hass, session_id, shown)
+        # Answered here: the same approval shown elsewhere (elicitation or polled job) closes too.
+        await _close_twins(hass, store, card, item_id, closed)
         logger.info("approval %s answered by the user: %s", item_id, closed)
         return self.json({"status": status, "approval": shown})
 
 
+class PendingApprovalsView(HomeAssistantView):
+    """Every open card the user sees, of every chat and of no chat; polled by open pages.
+
+    The poll also tells the integration that a page is open (and visible), which keeps the
+    agent_jobs polling going and decides whether a new approval needs a notification.
+    """
+
+    url = "/api/ai_workspace/pending_approvals"
+    name = "api:ai_workspace:pending_approvals"
+    requires_auth = True
+
+    async def get(self, request: web.Request) -> web.Response:
+        from .pending_approvals import placed, poller
+
+        hass = _hass(request)
+        store = _data(hass)["store"]
+        user_id = _user_id(request)
+        admin = bool(getattr(request.get("hass_user"), "is_admin", False))
+        found = poller(hass)
+        if found is not None:
+            found.seen_page(user_id, request.query.get("visible") == "1")
+            if admin:
+                found.kick()
+        rows = await hass.async_add_executor_job(store.open_approvals)
+        now = time.time()
+        out = []
+        mine = placed(rows, user_id, admin)
+        titles = await hass.async_add_executor_job(
+            store.session_titles, sorted({row["session_id"] for row in mine if row.get("session_id")})
+        )
+        for row in mine:
+            expires = float(row.get("expires_at") or 0)
+            if expires and expires <= now:
+                if await hass.async_add_executor_job(store.close_approval, row["id"], "timeout"):
+                    publish(hass, row.get("session_id") or "", {"id": row["id"], "status": "timeout", "session_id": row.get("session_id") or ""})
+                continue
+            card = public(row, now)
+            card["session_title"] = titles.get(row.get("session_id") or "", "") if row.get("session_id") else ""
+            out.append(card)
+        return self.json(out)
+
+
 def register_approval_views(hass: HomeAssistant) -> None:
+    hass.http.register_view(PendingApprovalsView)
     hass.http.register_view(ApprovalCallbackView)
     hass.http.register_view(SessionApprovalsView)
     hass.http.register_view(ApprovalAnswerView)

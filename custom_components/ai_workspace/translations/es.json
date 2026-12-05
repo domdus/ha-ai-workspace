@@ -37,6 +37,7 @@
               "default_agent": "Agente predeterminado",
               "model_switcher": "Mostrar selector de modelo",
               "busy_input": "Mensajes mientras se responde",
+              "approval_notify": "Aviso de aprobación",
               "enable_sidebar": "Mostrar AI Workspace en la barra lateral",
               "enable_overlay": "Mostrar el botón flotante de IA",
               "enable_dictate": "Mostrar el botón de dictado",
@@ -49,6 +50,7 @@
               "default_agent": "Agente con el que empieza un chat nuevo. Cada chat recuerda el agente (y el modelo) que usó por última vez. Último usado: el agente que elegiste más recientemente en este navegador. Con el respaldo activado, decide su lista de agentes.",
               "model_switcher": "Desactivado por defecto. Añade un selector de modelo junto al selector de agente, para que un chat use otro modelo del mismo agente. El modelo del agente sigue siendo el predeterminado.",
               "busy_input": "Cola (predeterminado): un mensaje enviado mientras el agente aún responde sale cuando termina la respuesta. Dirigir: entra en la respuesta en curso tras el paso actual del agente (una llamada a herramienta en curso nunca se corta y no se pierde nada de la respuesta). Si la respuesta termina antes, el mensaje queda en cola y se envía una vez después.",
+              "approval_notify": "Cuando un trabajo del worker espera tu aprobación y no hay ninguna página de AI Workspace abierta: desactivado (predeterminado), una notificación de Home Assistant, o una notificación más un push a las apps companion.",
               "enable_sidebar": "Añade AI Workspace a la barra lateral de Home Assistant. Desactivado: los administradores aún pueden abrir /ai-workspace directamente.",
               "enable_overlay": "Un botón redondo de IA en la esquina de cada página de Home Assistant, para preguntar sin salir de la página. En las páginas de Ajustes se sitúa más arriba para no tapar otros botones.",
               "enable_dictate": "Botón de micrófono en el cuadro de mensaje. Ocúltalo si nunca dictas.",
@@ -154,6 +156,7 @@
               "default_agent": "Agente predeterminado",
               "model_switcher": "Mostrar selector de modelo",
               "busy_input": "Mensajes mientras se responde",
+              "approval_notify": "Aviso de aprobación",
               "enable_sidebar": "Mostrar AI Workspace en la barra lateral",
               "enable_overlay": "Mostrar el botón flotante de IA",
               "enable_dictate": "Mostrar el botón de dictado",
@@ -166,6 +169,7 @@
               "default_agent": "Agente con el que empieza un chat nuevo. Cada chat recuerda el agente (y el modelo) que usó por última vez. Último usado: el agente que elegiste más recientemente en este navegador. Con el respaldo activado, decide su lista de agentes.",
               "model_switcher": "Desactivado por defecto. Añade un selector de modelo junto al selector de agente, para que un chat use otro modelo del mismo agente. El modelo del agente sigue siendo el predeterminado.",
               "busy_input": "Cola (predeterminado): un mensaje enviado mientras el agente aún responde sale cuando termina la respuesta. Dirigir: entra en la respuesta en curso tras el paso actual del agente (una llamada a herramienta en curso nunca se corta y no se pierde nada de la respuesta). Si la respuesta termina antes, el mensaje queda en cola y se envía una vez después.",
+              "approval_notify": "Cuando un trabajo del worker espera tu aprobación y no hay ninguna página de AI Workspace abierta: desactivado (predeterminado), una notificación de Home Assistant, o una notificación más un push a las apps companion.",
               "enable_sidebar": "Añade AI Workspace a la barra lateral de Home Assistant. Desactivado: los administradores aún pueden abrir /ai-workspace directamente.",
               "enable_overlay": "Un botón redondo de IA en la esquina de cada página de Home Assistant, para preguntar sin salir de la página. En las páginas de Ajustes se sitúa más arriba para no tapar otros botones.",
               "enable_dictate": "Botón de micrófono en el cuadro de mensaje. Ocúltalo si nunca dictas.",
@@ -718,6 +722,13 @@
       "options": {
         "none": "Sin chat",
         "task": "Chat de la tarea"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Desactivado",
+        "notification": "Notificación",
+        "push": "Notificación + push"
       }
     }
   },

@@ -37,6 +37,7 @@
               "default_agent": "Standart agent",
               "model_switcher": "Model seçicisini göstər",
               "busy_input": "Cavab gedərkən mesajlar",
+              "approval_notify": "Təsdiq bildirişi",
               "enable_sidebar": "Yan paneldə AI Workspace göstər",
               "enable_overlay": "Üzən AI düyməsini göstər",
               "enable_dictate": "Diktə düyməsini göstər",
@@ -49,6 +50,7 @@
               "default_agent": "Yeni söhbətin başladığı agent. Hər söhbət sonuncu dəfə istifadə etdiyi agenti (və modeli) yadda saxlayır. Son istifadə olunan: bu brauzerdə ən son seçdiyiniz agent. Ehtiyat agent aktiv olanda onun agent siyahısı qərar verir.",
               "model_switcher": "Standart olaraq söndürülüb. Agent seçicisinin yanına model seçicisi əlavə edir ki, söhbət eyni agentin başqa modelindən istifadə edə bilsin. Agentin öz modeli standart qalır.",
               "busy_input": "Növbə (standart): agent hələ cavab verərkən göndərdiyiniz mesaj cavab bitəndə göndərilir. İstiqamətləndir: mesaj agentin cari addımından sonra gedən cavaba daxil olur (işləyən alət çağırışı heç vaxt kəsilmir, cavabdan heç nə itmir). Cavab əvvəl bitərsə, mesaj növbəyə düşür və ondan sonra bir dəfə göndərilir.",
+              "approval_notify": "Worker işi təsdiqinizi gözləyəndə və heç bir AI Workspace səhifəsi açıq olmayanda: söndürülüb (standart), Home Assistant bildirişi və ya bildiriş üstəgəl companion tətbiqlərinə push.",
               "enable_sidebar": "AI Workspace-i Home Assistant yan panelinə əlavə edir. Sönülü olanda idarəçilər /ai-workspace-i yenə birbaşa aça bilər.",
               "enable_overlay": "Hər Home Assistant səhifəsinin küncündə dairəvi AI düyməsi: səhifədən çıxmadan sual verə bilərsiniz. Ayarlar səhifələrində digər düymələri örtməmək üçün daha yuxarıda durur.",
               "enable_dictate": "Mesaj qutusunda mikrofon düyməsi. Heç vaxt diktə etmirsinizsə, gizlədin.",
@@ -154,6 +156,7 @@
               "default_agent": "Standart agent",
               "model_switcher": "Model seçicisini göstər",
               "busy_input": "Cavab gedərkən mesajlar",
+              "approval_notify": "Təsdiq bildirişi",
               "enable_sidebar": "Yan paneldə AI Workspace göstər",
               "enable_overlay": "Üzən AI düyməsini göstər",
               "enable_dictate": "Diktə düyməsini göstər",
@@ -166,6 +169,7 @@
               "default_agent": "Yeni söhbətin başladığı agent. Hər söhbət sonuncu dəfə istifadə etdiyi agenti (və modeli) yadda saxlayır. Son istifadə olunan: bu brauzerdə ən son seçdiyiniz agent. Ehtiyat agent aktiv olanda onun agent siyahısı qərar verir.",
               "model_switcher": "Standart olaraq söndürülüb. Agent seçicisinin yanına model seçicisi əlavə edir ki, söhbət eyni agentin başqa modelindən istifadə edə bilsin. Agentin öz modeli standart qalır.",
               "busy_input": "Növbə (standart): agent hələ cavab verərkən göndərdiyiniz mesaj cavab bitəndə göndərilir. İstiqamətləndir: mesaj agentin cari addımından sonra gedən cavaba daxil olur (işləyən alət çağırışı heç vaxt kəsilmir, cavabdan heç nə itmir). Cavab əvvəl bitərsə, mesaj növbəyə düşür və ondan sonra bir dəfə göndərilir.",
+              "approval_notify": "Worker işi təsdiqinizi gözləyəndə və heç bir AI Workspace səhifəsi açıq olmayanda: söndürülüb (standart), Home Assistant bildirişi və ya bildiriş üstəgəl companion tətbiqlərinə push.",
               "enable_sidebar": "AI Workspace-i Home Assistant yan panelinə əlavə edir. Sönülü olanda idarəçilər /ai-workspace-i yenə birbaşa aça bilər.",
               "enable_overlay": "Hər Home Assistant səhifəsinin küncündə dairəvi AI düyməsi: səhifədən çıxmadan sual verə bilərsiniz. Ayarlar səhifələrində digər düymələri örtməmək üçün daha yuxarıda durur.",
               "enable_dictate": "Mesaj qutusunda mikrofon düyməsi. Heç vaxt diktə etmirsinizsə, gizlədin.",
@@ -718,6 +722,13 @@
       "options": {
         "none": "Söhbət yoxdur",
         "task": "Tapşırıq söhbəti"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Söndürülüb",
+        "notification": "Bildiriş",
+        "push": "Bildiriş + push"
       }
     }
   },

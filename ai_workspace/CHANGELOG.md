@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.4b1
+
+**Pending approvals no longer depend on the chat turn.**
+
+- Worker jobs that ask for an approval after the agent's turn ended (or after the call was stopped) no longer expire unseen. For MCP connections that offer `agent_jobs` and `agent_approve` (agent-worker), Home Assistant asks `agent_jobs` every 12 s while an AI Workspace page is open and right after a turn ends (for 30 min), within the connection's tool timeout. Only standard MCP tools are used.
+- Every job with `waiting_for_approval` gets the usual approval card (command, host, user, script with expand, digest, decoded content and warnings) with the time left until the server's timeout: in the chat whose id matches the job's `conversation_id`, otherwise behind a new **pending approvals** badge in the chat header (administrators).
+- Allow/Deny call `agent_approve` with the job id and the digest shown. If the tool offers `scope: job_host` (agent-worker 0.7.7), a second button **Allow for this job on this host** appears.
+- One card per approval: a card from an elicitation and a polled card of the same approval (same digest, else job id) are merged; answered in one place, it closes everywhere.
+- New setting **Approval notification** (Configure → Chat, YAML `approval_notify`): `off` (default), `notification` (HA persistent notification) or `push` (also to the companion apps), sent when a new pending approval appears and no AI Workspace page is visible.
+
 ## 1.6.3
 
 Everything from 1.6.3b1 to 1.6.3b9. Nothing needs to be changed in your setup.
