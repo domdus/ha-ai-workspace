@@ -1676,6 +1676,11 @@ button.agent-trigger[aria-expanded="true"] {
   line-height: 1.3;
 }
 
+/* A steer message waiting for the running reply: same chip, the hint in the accent colour. */
+.next-chip.steer-chip .next-hint {
+  color: var(--primary-color);
+}
+
 .next-remove {
   flex: none;
   align-self: center;
@@ -1729,7 +1734,7 @@ ha-input-chip.file-chip {
 }
 
 .file-chip.pending {
-  padding-right: 22px;
+  padding-right: 30px;
 }
 
 .file-chip .name {
@@ -1741,7 +1746,7 @@ ha-input-chip.file-chip {
 
 .file-chip .thumb-remove {
   top: 50%;
-  right: 4px;
+  right: -2px;
   transform: translateY(-50%);
 }
 
@@ -1769,21 +1774,41 @@ ha-input-chip.file-chip {
 }
 
 .thumb-remove {
+  /* 32px touch target; the visible circle (20px) is drawn centred inside it. */
+  --ai-remove-circle: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 18px;
-  height: 18px;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   border: 0;
   border-radius: 50%;
   padding: 0;
-  line-height: 18px;
-  font-size: 14px;
+  margin: 0;
+  line-height: 0;
+  font-size: 0;
   cursor: pointer;
   color: var(--primary-background-color);
-  background: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
-  --ha-icon-button-size: 22px;
-  --mdc-icon-button-size: 22px;
+  background: radial-gradient(circle at center, var(--ai-remove-circle) 0 10px, transparent 10.5px);
+  --ha-icon-button-size: 32px;
+  --mdc-icon-button-size: 32px;
+  --mdc-icon-size: 14px;
+  --ha-icon-button-padding-inline: 0;
+}
+
+.thumb-remove ha-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  line-height: 0;
   --mdc-icon-size: 14px;
 }
 
@@ -2230,10 +2255,24 @@ ha-button.send ha-icon {
   gap: var(--ha-space-2);
 }
 
+/* One line, never wraps: items drop by priority (fitUsageLine), the ellipsis is the last resort. */
 .chat-usage {
   margin-block: var(--ha-space-1) 0;
   font-size: var(--ha-font-size-s);
   color: var(--secondary-text-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-usage-item[hidden] {
+  display: none;
+}
+
+.chat-usage-item.sep::before {
+  content: " · ";
 }
 
 /* Panel pages (Aufgaben, Nutzung, Änderungsverlauf): one card surface, task-card reference. */
@@ -2726,7 +2765,12 @@ ha-date-range-picker.usage-filter-dates {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 8px;
+  /* Same column as the chat: never touches the screen edges (panel and floating chat). */
+  box-sizing: border-box;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  max-width: 100%;
+  margin: 0 auto 8px;
+  padding: 2px 0;
   max-height: 55vh;
   overflow-y: auto;
   flex: 0 0 auto;
@@ -2883,4 +2927,143 @@ ha-date-range-picker.usage-filter-dates {
   color: var(--secondary-text-color);
   background: rgba(var(--rgb-primary-color), 0.06);
   border: 1px solid rgba(var(--rgb-primary-color), 0.15);
+}
+
+/* Sent while the reply below ran and read by the agent in the middle of it. */
+.bubble.user .steer-note {
+  margin-top: 2px;
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-xs, 0.75rem);
+  line-height: 1.3;
+  text-align: right;
+  white-space: normal;
+}
+
+/* Approval card: what a call really runs (command, script from stdin, decoded content). */
+.approval-block .approval-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.approval-code.expanded {
+  max-height: 60vh;
+}
+.approval-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning-color, #ffa600);
+  color: var(--text-primary-color, #fff);
+  font-size: 11px;
+  line-height: 18px;
+}
+.approval-expand {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.approval-expand:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+.approval-warning {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border-left: 3px solid var(--error-color, #db4437);
+  background: rgba(219, 68, 55, 0.08);
+  overflow-wrap: anywhere;
+}
+
+/* Attach menu on touch screens: Images (photo picker) / Files. */
+.composer-actions,
+.composer-field-actions {
+  position: relative;
+}
+.attach-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--card-background-color, #fff);
+  color: var(--primary-text-color);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.attach-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.attach-menu-item:hover,
+.attach-menu-item:focus-visible {
+  background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+  outline: none;
+}
+
+.next-chip.failed .next-hint {
+  color: var(--error-color, #db4437);
+}
+
+.next-retry {
+  flex: none;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  color: var(--primary-color);
+  --ha-icon-button-size: 36px;
+  --mdc-icon-button-size: 36px;
+}
+
+/* Newer AI Workspace installed while this page runs older JS: non-blocking reload offer. */
+.version-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ha-space-3, 12px);
+  box-sizing: border-box;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  max-width: 100%;
+  margin: 0 auto var(--ha-space-2, 8px);
+  padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+  border-radius: var(--ha-border-radius-md, 8px);
+  background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #fff));
+  color: var(--primary-text-color);
+  font-size: var(--ha-font-size-s, 14px);
+}
+
+.version-reload {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--ha-space-3, 12px);
+  border: 0;
+  border-radius: var(--ha-border-radius-pill, 999px);
+  background: var(--primary-color);
+  color: var(--text-primary-color, #fff);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ui-theme-ha .version-banner,
+.composer-ha .version-banner {
+  border-radius: var(--mdc-shape-small, 4px);
 }

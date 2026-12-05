@@ -301,6 +301,7 @@ class CursorProvider:
         fresh: bool = False,
         no_tools: bool = False,
         _retry: bool = True,
+        steer: bool = False,
     ) -> AsyncIterator[dict]:
         key = (api_key or "").strip() or self.settings.cursor_api_key
         if not key:
@@ -387,7 +388,17 @@ class CursorProvider:
             else None
         )
         self.runtime.run_started()
+        from app.steer import STEER_READY, steer_hub
+
+        hub = steer_hub(self.runtime) if steer and callable(getattr(run, "steer", None)) else None
+
+        async def steerer(text: str) -> bool:
+            return await steer_run(run, text)
+
         try:
+            if hub is not None:
+                hub.open(session.id, steerer)
+                yield dict(STEER_READY)
             async for event in _iter_messages(run, self.runtime):
                 if stalled["flag"]:
                     break
@@ -413,6 +424,8 @@ class CursorProvider:
                 return
             result = None
         finally:
+            if hub is not None:
+                hub.close(session.id, steerer)
             self.runtime.run_ended()
             if watchdog is not None:
                 watchdog.cancel()
@@ -441,6 +454,7 @@ class CursorProvider:
                     fresh=True,
                     no_tools=no_tools,
                     _retry=False,
+                    steer=steer,
                 ):
                     yield event
                 return
@@ -837,6 +851,25 @@ async def _watch_mcp_connect(runtime: Any, session_id: str, run: Any, started: f
         await run.cancel()
     except Exception:
         logger.debug("cancelling the stalled run failed", exc_info=True)
+
+
+async def steer_run(run: Any, text: str) -> bool:
+    """Cursor run steering. True when the run has the text (Home Assistant must not send it again).
+
+    "complete_delivered": the run took it. "revert_to_followup": the run cannot, so Home Assistant
+    queues it. A SteerQueued answer (cloud runs only) means Cursor already queued it as its own
+    follow-up; sending it again would deliver it twice, so it counts as taken.
+    """
+    status = str(getattr(run, "status", "") or "").lower()
+    if status in {"finished", "completed", "error", "cancelled", "expired"}:
+        return False
+    outcome = await run.steer(text)
+    if outcome == "complete_delivered":
+        return True
+    if isinstance(outcome, str):
+        return False
+    logger.warning("cursor queued a steered message as its own follow-up run=%s", getattr(run, "id", ""))
+    return True
 
 
 async def _iter_messages(run: Any, runtime: CursorRuntime | None = None) -> AsyncIterator[dict]:

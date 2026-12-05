@@ -113,6 +113,7 @@ class Settings:
     cross_chat: bool = False
     default_agent: str = ""
     model_switcher: bool = False
+    busy_input: str = "queue"
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

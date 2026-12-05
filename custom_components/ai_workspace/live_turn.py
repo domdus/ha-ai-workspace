@@ -27,6 +27,12 @@ class LiveTurn:
         # Writes an event to the page that sent the message (not to followers). Set by the chat view,
         # so events that do not come from the reply itself (an approval card) reach that page too.
         self.direct: Any = None
+        # How this turn takes a message sent while it runs (steer.py): "" (it cannot, the page
+        # queues it), "boundary" (the cloud tool loop) or "forward" (handed to the Runtime).
+        self.steer_kind = ""
+        self.steer_forward: Any = None
+        # Where the reply is now ({"chars", "tools"}), for a message the engine takes (set by the chat view).
+        self.steer_at: Any = None
 
     def publish(self, event: dict[str, Any]) -> None:
         if self.done or str(event.get("type")) in _SKIP:

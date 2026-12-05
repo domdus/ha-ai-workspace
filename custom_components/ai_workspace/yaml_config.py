@@ -47,6 +47,7 @@ from .const import (
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
+    CONF_BUSY_INPUT,
     CONF_CURSOR_API_KEY,
     CONF_EFFORT,
     CONF_ENABLE_DICTATE,
@@ -143,6 +144,7 @@ YAML_SHARED_KEYS = (
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
+    CONF_BUSY_INPUT,
     CONF_KEEP_CHATS,
     CONF_CONTEXT_WINDOW,
     CONF_TOOLS_ON_DEMAND,
@@ -173,6 +175,7 @@ YAML_OPTION_DEFAULTS = {
     CONF_CROSS_CHAT: False,
     CONF_DEFAULT_AGENT: "",
     CONF_MODEL_SWITCHER: False,
+    CONF_BUSY_INPUT: "queue",
     CONF_KEEP_CHATS: DEFAULT_KEEP_CHATS,
     CONF_CONTEXT_WINDOW: 0,
     CONF_TOOLS_ON_DEMAND: True,
@@ -202,6 +205,10 @@ def _normalize_option(key: str, value: Any) -> Any:
         return change_history_ttl_days(value)
     if key == CONF_APPROVAL_TIMEOUT_MINUTES:
         return approval_timeout_minutes(value)
+    if key == CONF_BUSY_INPUT:
+        from .steer import busy_mode_of
+
+        return busy_mode_of(value)
     if key in {
         CONF_ENABLE_OVERLAY,
         CONF_ENABLE_SIDEBAR,
@@ -311,6 +318,7 @@ YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_CROSS_CHAT): cv.boolean,
         vol.Optional(CONF_DEFAULT_AGENT): cv.string,
         vol.Optional(CONF_MODEL_SWITCHER): cv.boolean,
+        vol.Optional(CONF_BUSY_INPUT): vol.All(cv.string, vol.Lower, vol.In(("queue", "steer"))),
         vol.Optional(CONF_KEEP_CHATS): vol.All(vol.Coerce(int), vol.Range(min=1, max=500)),
         vol.Optional(CONF_TOOLS_ON_DEMAND): cv.boolean,
         vol.Optional(CONF_CONTEXT_WINDOW): vol.All(vol.Coerce(int), vol.Range(min=0, max=10_000_000)),

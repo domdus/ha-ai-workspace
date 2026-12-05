@@ -75,6 +75,7 @@ from .mcp_resolve import ha_hosts, ha_mcp_setup_hint, hass_mcp_server_url
 from .models import ProviderInfo, Settings
 from .redact import redact
 from .small_talk import wants_house_tools
+from .steer import steer_event, steer_off, steer_ready, take_steers
 from .store import Session, Store
 from .titles import clean_title, title_prompt
 from .mcp_observe import note_mcp_result
@@ -1314,6 +1315,8 @@ class ApiProvider:
                 yield usage_payload(unbilled)
             yield {"type": "error", "message": self._public(exc), **_failure_hints(exc)}
         finally:
+            # A fallback agent or the next turn decides for itself whether it can be steered.
+            steer_off()
             if note:
                 _MODE_OVERRIDE.set("")
             # Stopped, or failed outside the handled errors: keep it for the caller to record.
@@ -1398,6 +1401,9 @@ class ApiProvider:
             return _openai_tools(shown_tools, self._tool_text_limit(), self.settings.api_provider == API_GEMINI)
 
         tools = tool_list()
+        if tools:
+            # Messages sent while this turn runs come in after a tool step (steer.py).
+            steer_ready()
         url = self._chat_url()
         headers = self._auth_headers()
         said: list[str] = []
@@ -1472,6 +1478,8 @@ class ApiProvider:
                     if worker is not None:
                         yield worker
                     messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": body})
+                for event in self._openai_steers(messages):
+                    yield event
                 continue
             break
         text = "".join(said).strip()
@@ -1491,6 +1499,30 @@ class ApiProvider:
             }
             return
         yield {"type": "result", "text": text, "status": "finished"}
+
+    def _steer_text(self, text: str) -> str:
+        """A message the user sent while this turn ran, stamped like the turn's own message."""
+        return stamped_now(str(text or ""), house_zone(self.hass))
+
+    def _openai_steers(self, messages: list[dict[str, Any]]) -> list[dict]:
+        """Pending steer messages into the chat after the tool results, before the next model call.
+
+        A user message after the tool messages is fine for chat completions. Gemini's compatible
+        endpoint wants the function responses to stay one turn, so there it joins the last tool
+        result. Only appended: earlier messages (and the prompt cache) stay as they are.
+        """
+        steered = take_steers()
+        if not steered:
+            return []
+        texts = [self._steer_text(item.text) for item in steered]
+        last = messages[-1] if messages else None
+        if self.settings.api_provider == API_GEMINI and last is not None and last.get("role") == "tool":
+            note = "\n\n".join(f"[Message from the user, sent while you were working]\n{text}" for text in texts)
+            last["content"] = f"{last.get('content') or ''}\n\n{note}"
+        else:
+            for text in texts:
+                messages.append({"role": "user", "content": text})
+        return [steer_event(item, "injected") for item in steered]
 
     async def _openai_round(
         self, http: ClientSession, url: str, headers: dict, payload: dict
@@ -1589,6 +1621,8 @@ class ApiProvider:
             return _anthropic_tools(picker.visible() if picker is not None else mcp.tools, self._tool_text_limit())
 
         tools = tool_list()
+        if tools:
+            steer_ready()
         url = f"{self._base()}/messages"
         headers = self._anthropic_headers()
         said: list[str] = []
@@ -1663,7 +1697,14 @@ class ApiProvider:
                     if worker is not None:
                         yield worker
                     results.append({"type": "tool_result", "tool_use_id": block.get("id"), "content": body})
+                steered = take_steers()
+                for item in steered:
+                    # tool_result blocks must come first in the user turn after tool_use: the
+                    # message goes after them, in the same turn (append only, the cache stays valid).
+                    results.append({"type": "text", "text": self._steer_text(item.text)})
                 messages.append({"role": "user", "content": results})
+                for item in steered:
+                    yield steer_event(item, "injected")
                 continue
             break
         text = "".join(said).strip()

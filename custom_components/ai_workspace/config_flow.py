@@ -35,6 +35,7 @@ from .const import (
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_RETURN,
     CONF_MODEL_SWITCHER,
+    CONF_BUSY_INPUT,
     CONF_ENABLE_DICTATE,
     CONF_ENABLE_OVERLAY,
     CONF_ENABLE_SIDEBAR,
@@ -121,6 +122,7 @@ _SHARED_KEYS = (
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
+    CONF_BUSY_INPUT,
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_AGENTS,
     CONF_FALLBACK_RETURN,
@@ -256,10 +258,15 @@ def _fallback_schema(current: dict, agents: list) -> vol.Schema:
 
 
 def _chat_schema(current: dict, agents: list | None = None) -> vol.Schema:
+    from .steer import BUSY_MODES, busy_mode_of
+
     return vol.Schema(
         {
             **_default_agent_field(current, agents or []),
             vol.Optional(CONF_MODEL_SWITCHER, default=bool(current.get(CONF_MODEL_SWITCHER, False))): cv.boolean,
+            vol.Optional(CONF_BUSY_INPUT, default=busy_mode_of(current.get(CONF_BUSY_INPUT))): SelectSelector(
+                SelectSelectorConfig(options=list(BUSY_MODES), mode="dropdown", translation_key="busy_input")
+            ),
             vol.Optional(CONF_ENABLE_SIDEBAR, default=current.get(CONF_ENABLE_SIDEBAR, True)): cv.boolean,
             vol.Optional(CONF_ENABLE_OVERLAY, default=current.get(CONF_ENABLE_OVERLAY, True)): cv.boolean,
             vol.Optional(CONF_ENABLE_DICTATE, default=current.get(CONF_ENABLE_DICTATE, True)): cv.boolean,

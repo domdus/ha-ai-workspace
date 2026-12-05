@@ -16,6 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .assist_agents import assist_agent_ids, async_assist_events, list_assist_agents
 from .discovery import async_bind_runtime
 from .const import (
+    VERSION,
     ACTIVITY_ROLLBACK,
     activity_restore_expired,
     activity_restore_flags,
@@ -67,6 +68,25 @@ except ImportError:
     KEY_HASS = "hass"
 from .redact import redact
 from .small_talk import wants_house_tools
+from .steer import (
+    BUSY_STEER,
+    FORWARDING,
+    KIND_BOUNDARY,
+    MAX_CHARS as STEER_MAX_CHARS,
+    PENDING as STEER_PENDING,
+    QUEUED as STEER_QUEUED,
+    SteerTap,
+    busy_mode_of,
+    current_tap,
+    forget_steers,
+    reset_tap,
+    set_tap,
+    steer_box,
+    steer_event,
+    STEER_ANCHOR,
+    stored_events as steer_stored_events,
+    tidy_box,
+)
 from .store import Session, Store
 from .titles import accept_generated_title, needs_title_summary, title_from_prompt
 from .usage_cost import estimate_cost
@@ -486,6 +506,10 @@ async def _runtime_chat(
         payload["api_key"] = api_key
     if handoff:
         payload["handoff"] = handoff
+    steering = busy_mode_of(getattr(settings, "busy_input", "")) == BUSY_STEER and current_tap() is not None
+    if steering:
+        # Messages sent while this turn runs go to the engine (POST /steer); older Runtimes ignore this.
+        payload["steer"] = True
     # The Runtime's Change History callbacks for this turn must carry this key.
     payload["callback_key"] = issue_callback_key(hass, user_id, session.id, agent or "Cursor", access_token=token)
     # How long a question from an MCP tool (elicitation, worker approval) waits for the user's click.
@@ -528,13 +552,108 @@ async def _runtime_chat(
                 "connection": resp.status in _RUNTIME_DOWN,
             }
             return
+        tap = current_tap() if steering else None
+        steer_headers = {key: value for key, value in sent.items() if key.lower() != "accept"}
         async for name, payload in _iter_sse(resp):
             event = dict(payload)
             event.setdefault("type", name)
+            if event.get("type") == "steer_ready":
+                # The engine can take messages sent while it works: they are forwarded from now on.
+                if tap is not None:
+                    zone = house_zone(hass)
+
+                    async def forward(item_id: str, text: str) -> bool:
+                        return await _runtime_steer(
+                            http, base, session.id, item_id, stamped_now(text, zone), steer_headers
+                        )
+
+                    tap.forward_ready(forward)
+                continue
             await _ingest_runtime_plan_event(hass, event)
             yield _localized_runtime_error(hass, event, language)
     finally:
+        if steering and current_tap() is not None:
+            current_tap().off()
         resp.release()
+
+
+async def _runtime_steer(
+    http: ClientSession, base: str, session_id: str, item_id: str, text: str, headers: dict[str, str]
+) -> bool:
+    """Hand a steer message to the Runtime's running turn. True only when the engine took it.
+
+    The Runtime remembers each id's answer, so asking again after a dropped connection never
+    delivers it twice. When it cannot be asked at all, the message is queued instead.
+    """
+    for attempt in range(2):
+        try:
+            resp = await http.post(
+                f"{base}/api/sessions/{session_id}/steer",
+                json={"id": item_id, "text": text},
+                headers=headers,
+                timeout=ClientTimeout(total=45),
+            )
+            try:
+                if resp.status == 404 and attempt == 0:
+                    # Older Runtime without steering, or the chat is not known there: queue it.
+                    return False
+                if resp.status >= 400:
+                    raise RuntimeError(f"HTTP {resp.status}")
+                body = await resp.json(content_type=None)
+            finally:
+                resp.release()
+            return str((body or {}).get("state") or "") == "injected"
+        except Exception:
+            logger.debug("runtime steer attempt %s failed session=%s", attempt + 1, session_id, exc_info=True)
+            if attempt == 0:
+                await asyncio.sleep(1)
+    return False
+
+
+def reply_position(parts: list[str], tools: list) -> dict[str, Any]:
+    """How far the running reply is: characters of its text (as stored), tool steps so far, and
+    the last words before that point (so the chat finds the spot in the stored text)."""
+    text = "".join(parts).strip()
+    return {"chars": len(text), "tools": len(tools), "before": text[-STEER_ANCHOR:]}
+
+
+def _turn_position(turn) -> dict[str, Any] | None:
+    getter = getattr(turn, "steer_at", None) if turn is not None else None
+    if not callable(getter):
+        return None
+    try:
+        return getter()
+    except Exception:
+        return None
+
+
+async def _store_steer(hass, store: Store, session_id: str, item, at: dict[str, Any] | None = None) -> None:
+    """The steered message joins the chat history as a user message, marked as steered in."""
+    try:
+        await asyncio.shield(
+            hass.async_add_executor_job(
+                store.add_message,
+                session_id,
+                "user",
+                item.text,
+                json.dumps(steer_stored_events(item, at), ensure_ascii=False),
+            )
+        )
+    except Exception:
+        logger.warning("steered message not stored session=%s", session_id, exc_info=True)
+
+
+async def _tell_turn(turn, event: dict) -> None:
+    """A steer state change to the pages following the turn and to the page that sent it."""
+    if turn is None:
+        return
+    turn.publish(event)
+    direct = getattr(turn, "direct", None)
+    if callable(direct):
+        try:
+            await direct(event)
+        except Exception:
+            logger.debug("steer event not written", exc_info=True)
 
 
 def _format_plan_reset(hass, epoch: object) -> str:
@@ -867,8 +986,12 @@ class UiView(HomeAssistantView):
                 "ui_theme": ui_theme_of(getattr(settings, "ui_theme", "standard")),
                 "default_agent": _default_agent(_hass(request), runtime),
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
+                # Messages sent while a reply runs: "queue" (after the reply) or "steer" (into it).
+                "busy_input": busy_mode_of(getattr(settings, "busy_input", "")),
                 # The chat header shows the active agent as a badge while the fallback list is on.
                 "fallback": bool(_fallback_chain_of(runtime)),
+                # Integration version: an open page with older JS offers a reload.
+                "version": VERSION,
             }
         )
 
@@ -1096,6 +1219,7 @@ class SessionView(HomeAssistantView):
         book = data.get("fallback_book")
         if book is not None:
             book.drop_chat(session_id)
+        forget_steers(hass, session_id)
         base = str((data.get("runtime_url") or "")).rstrip("/")
         if base:
             try:
@@ -1289,12 +1413,20 @@ async def _fallback_events(
     """The turn on ``provider``; on a provider failure the next agent of the list takes over.
 
     A journal of this turn's tool calls goes to the next agent, so it does not repeat side effects.
-    With nobody left the turn pauses and goes on by itself once an agent is back.
+    With nobody left the turn pauses and goes on by itself once an agent is back, at most
+    MAX_RESUME_ATTEMPTS times per kind of failure; then it ends with the real cause.
+    A Runtime session lost mid-stream is first retried once on a fresh session (chat history).
+    An invalid API key or sign-in is not "temporarily unavailable": that agent is skipped for the turn.
+    "X continues" is only said once X really produced something.
     """
     import time
 
     from .fallback import (
         CAP_WORKSPACE,
+        DETAIL_SESSION,
+        KIND_AUTH,
+        MAX_RESUME_ATTEMPTS,
+        RESUME_BACKOFF_SECONDS,
         ChatFallback,
         Failure,
         TurnJournal,
@@ -1306,7 +1438,7 @@ async def _fallback_events(
         wait_for_agent,
     )
     from .fallback_ha import async_load_book, async_probe, available_of, caps_of, fallback_chain, known_reset
-    from .fallback_text import notice_text, switch_text
+    from .fallback_text import agent_notice, notice_text, reason_text, stopped_text, switch_text
 
     book = await async_load_book(hass, data)
     chain = fallback_chain(data)
@@ -1315,13 +1447,24 @@ async def _fallback_events(
     journal = TurnJournal()
     tried: list[str] = []
     shown: list[str] = []
+    skipped: set[str] = set()
+    session_retried: set[str] = set()
+    resumes: dict[str, int] = {}
+    causes: dict[str, str] = {}
+    pending: dict | None = None
     prov = provider
     text, earlier = outbound, prior
+    quiet = {"error", "usage", "plan_usage", "plan_notice", "status", "fallback"}
+
+    def stop(count: int) -> dict:
+        return {"type": "error", "message": stopped_text(language, list(causes.values()), count), "fallback_stopped": True}
+
     while True:
         agent_id = prov.info.id
         name = _agent_name(prov)
         failure: Failure | None = None
         had_error = False
+        produced = False
         try:
             async for event in run_agent(prov, text, earlier):
                 kind = event.get("type")
@@ -1336,11 +1479,12 @@ async def _fallback_events(
                     if found is not None:
                         failure = found
                         logger.info(
-                            "fallback session=%s agent=%s failed (%s): %s",
+                            "fallback session=%s agent=%s failed (%s%s): %s",
                             session.id,
                             agent_id,
                             found.kind,
-                            str(event.get("message") or "")[:200],
+                            f"/{found.detail}" if found.detail else "",
+                            redact(str(event.get("message") or "")[:200], []),
                         )
                         continue
                     had_error = True
@@ -1348,6 +1492,12 @@ async def _fallback_events(
                     journal.note(event, name)
                 elif kind == "text":
                     shown.append(str(event.get("delta") or ""))
+                if not produced and kind not in quiet:
+                    produced = True
+                    if pending is not None:
+                        # Only now does this agent really go on.
+                        yield pending
+                        pending = None
                 yield event
         except asyncio.CancelledError:
             raise
@@ -1355,24 +1505,69 @@ async def _fallback_events(
             found = classify_exception(exc)
             if found is None:
                 raise
-            logger.info("fallback session=%s agent=%s raised (%s): %s", session.id, agent_id, found.kind, exc)
+            logger.info("fallback session=%s agent=%s raised (%s): %s", session.id, agent_id, found.kind, type(exc).__name__)
             failure = found
         if failure is None:
             if not had_error:
                 book.mark_ok(agent_id)
+            if pending is not None:
+                yield pending
             return
         failure = known_reset(hass, prov, failure)
+        reset = _format_plan_reset(hass, failure.reset_at) if failure.reset_at else ""
+        causes[agent_id] = f"{name}: {reason_text(language, failure.kind, failure.detail, reset)}"
+        if pending is not None and not produced:
+            # The agent announced to go on failed before its first event.
+            yield _fallback_event(
+                "failed",
+                agent_notice(language, "failed_takeover", name, failure.kind, failure.detail, reset),
+                reason=failure.kind,
+                **{"from": agent_id},
+            )
+        pending = None
+        if failure.detail == DETAIL_SESSION and agent_id not in session_retried and _is_runtime_provider(prov):
+            # The Runtime (or its session) went away mid-stream: once, a fresh session on the Runtime
+            # that answers now, carried over from the chat history. No loop.
+            session_retried.add(agent_id)
+            yield _fallback_event(
+                "reconnect",
+                agent_notice(language, "reconnect", name, failure.kind, failure.detail),
+                reason=failure.kind,
+                **{"from": agent_id},
+            )
+            if session.agent_id:
+                await hass.async_add_executor_job(store.set_agent_id, session.id, "")
+                session.agent_id = None
+            text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
+            earlier = await transcript_for(prov)
+            continue
         book.mark_failed(agent_id, failure)
         tried.append(agent_id)
+        if failure.kind == KIND_AUTH:
+            # A wrong key or an expired sign-in does not heal by waiting.
+            skipped.add(agent_id)
         wants = set(needs)
         if journal.needs_workspace():
             wants.add(CAP_WORKSPACE)
-        reset = _format_plan_reset(hass, failure.reset_at) if failure.reset_at else ""
-        nxt = next_agent(chain, tried=tried, needs=wants, caps_of=caps, book=book, available=available_of(data))
+        live_chain = [agent for agent in chain if agent not in skipped]
+        nxt = next_agent(
+            live_chain, tried=tried, needs=wants, caps_of=caps, book=book, available=available_of(data)
+        )
         if nxt is not None and nxt in providers:
             yield _fallback_event(
+                "switching",
+                agent_notice(
+                    language, "skipped" if failure.kind == KIND_AUTH else "failed_takeover", name,
+                    failure.kind, failure.detail, reset,
+                ) if failure.kind == KIND_AUTH else switch_text(language, failure.kind, name, "", reset, failure.detail),
+                providers[nxt],
+                reason=failure.kind,
+                reset_at=failure.reset_at,
+                **{"from": agent_id},
+            )
+            pending = _fallback_event(
                 "switch",
-                switch_text(language, failure.kind, name, _agent_name(providers[nxt]), reset),
+                switch_text(language, failure.kind, name, _agent_name(providers[nxt]), reset, failure.detail),
                 providers[nxt],
                 reason=failure.kind,
                 reset_at=failure.reset_at,
@@ -1382,10 +1577,22 @@ async def _fallback_events(
             if not capable(chain, wants, caps):
                 yield {"type": "error", "message": notice_text(language, "none")}
                 return
-            wake_at = min(book.until(agent) for agent in capable(chain, wants, caps))
+            pool = capable(live_chain, wants, caps)
+            if not pool:
+                # Everybody left has a key or sign-in problem: waiting does not help.
+                yield stop(1)
+                return
+            count = resumes.get(failure.kind, 0)
+            if count >= MAX_RESUME_ATTEMPTS:
+                logger.info("fallback session=%s gave up after %s resumes (%s)", session.id, count, failure.kind)
+                yield stop(count)
+                return
+            wake_at = min(book.until(agent) for agent in pool)
+            extra = RESUME_BACKOFF_SECONDS[min(count, len(RESUME_BACKOFF_SECONDS) - 1)]
+            wake_at = max(wake_at, time.time() + extra) if extra else wake_at
             paused = notice_text(language, "paused", reset=_format_plan_reset(hass, int(wake_at)))
             yield _fallback_event("paused", paused, reason=failure.kind, reset_at=int(wake_at), **{"from": agent_id})
-            logger.info("fallback session=%s paused until %s", session.id, int(wake_at))
+            logger.info("fallback session=%s paused until %s (resume %s)", session.id, int(wake_at), count + 1)
 
             async def nap(seconds: float) -> None:
                 # Sleep in slices with a status line, so the open chat and proxies keep the stream.
@@ -1397,8 +1604,11 @@ async def _fallback_events(
                     if keepalive is not None and left > 0:
                         await keepalive({"type": "status", "text": paused})
 
+            if extra:
+                # Each further resume of this turn waits longer, whatever a health check says.
+                await nap(extra)
             nxt = await wait_for_agent(
-                chain,
+                live_chain,
                 needs=wants,
                 caps_of=caps,
                 book=book,
@@ -1409,8 +1619,9 @@ async def _fallback_events(
             if nxt is None or nxt not in providers:
                 yield {"type": "error", "message": notice_text(language, "gave_up")}
                 return
+            resumes[failure.kind] = count + 1
             tried = [agent for agent in tried if agent != nxt]
-            yield _fallback_event(
+            pending = _fallback_event(
                 "resumed", notice_text(language, "resumed", next_agent=_agent_name(providers[nxt])), providers[nxt]
             )
         await _move_chat(hass, store, user_id, session, nxt)
@@ -1459,9 +1670,21 @@ class ChatView(HomeAssistantView):
         if lock.locked():
             raise web.HTTPConflict(text="This chat is already waiting on the agent.")
         await lock.acquire()
+        steer_id = str(body.get("steer_id") or "").strip()
+        claimed = None
+        if steer_id:
+            # A steer message the last reply could not take: sent once, by whichever page is first.
+            box = steer_box(hass, session.id)
+            claimed = box.claim(steer_id) if box is not None else None
+            if claimed is None:
+                _release_lock(data, session.id, lock)
+                raise web.HTTPGone(text="This message was already sent.")
+            tidy_box(hass, session.id)
         try:
             task = await self._start(request, hass, data, settings, store, user_id, admin, session, body, images, files, message, lock)
         except BaseException:
+            if claimed is not None:
+                steer_box(hass, session.id, create=True).put_back(claimed)
             _release_lock(data, session.id, lock)
             raise
         try:
@@ -1738,6 +1961,23 @@ class ChatView(HomeAssistantView):
                     logger.debug("change history turn watch skipped", exc_info=True)
             after_tool = False
             after_pause = False
+            # The turn's one fallback status line (latest state), stored with the reply.
+            fallback_line: dict | None = None
+            # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
+            tap = SteerTap(hass, session.id, live)
+            tap_token = set_tap(tap)
+            # A message the engine takes splits the reply right here (stored with it, see steer.py).
+            live.steer_at = lambda: reply_position(parts, tools)
+
+            async def release_steers() -> None:
+                """What this turn did not take becomes the chat's next message (before "done")."""
+                tap.off()
+                box = steer_box(hass, session.id)
+                if box is None:
+                    return
+                for item in box.release():
+                    await _tell_turn(live, steer_event(item, STEER_QUEUED))
+
             try:
                 try:
                     await response.prepare(request)
@@ -1784,6 +2024,12 @@ class ChatView(HomeAssistantView):
                                     **({"failed": True} if event.get("failed") is True else {}),
                                 }
                             )
+                        elif kind == "fallback":
+                            fallback_line = {
+                                "type": "fallback",
+                                "phase": str(event.get("phase") or ""),
+                                "message": str(event.get("message") or ""),
+                            }
                         elif kind == "plan_notice":
                             await _ingest_runtime_plan_event(hass, event)
                         elif kind == "plan_usage":
@@ -1825,6 +2071,10 @@ class ChatView(HomeAssistantView):
                                 usage=billed,
                                 origin="chat",
                             )
+                        elif kind == "steer":
+                            # Taken by the agent at a tool boundary: now part of the chat.
+                            item = _SteerRow(str(event.get("id") or ""), str(event.get("text") or ""))
+                            await _store_steer(hass, store, session.id, item, reply_position(parts, tools))
                         elif kind == "title":
                             label = accept_generated_title(message, str(event.get("title") or ""))
                             applied = None
@@ -1844,7 +2094,7 @@ class ChatView(HomeAssistantView):
                     answer = merge_reply_text("".join(parts), final)
                     if answer or tools:
                         # Marked, so the chat says the reply was cut off instead of looking finished.
-                        cut = [*tools, {"type": "interrupted"}]
+                        cut = [*tools, *([fallback_line] if fallback_line else []), {"type": "interrupted"}]
                         try:
                             await asyncio.shield(
                                 hass.async_add_executor_job(
@@ -1863,10 +2113,13 @@ class ChatView(HomeAssistantView):
                     await _record_unbilled(hass, store, user_id, session.id, active[0])
                     error = public_error(redact(str(exc), [settings.cursor_api_key, settings.api_key, settings.mcp_token]))
                     await send({"type": "error", "message": error})
+                await release_steers()
                 answer = merge_reply_text("".join(parts), final)
                 if error and not answer:
                     answer = error
                 stored_events = list(tools)
+                if fallback_line:
+                    stored_events.append(fallback_line)
                 if error:
                     stored_events.append({"type": "error", "message": error})
                 if unsent:
@@ -1882,6 +2135,12 @@ class ChatView(HomeAssistantView):
                 if error is None:
                     await send({"type": "done", "answer": answer})
             finally:
+                try:
+                    # Stopped or failed: nothing pending is lost, it waits as the next message.
+                    await release_steers()
+                except Exception:
+                    logger.debug("steer release failed session=%s", session.id, exc_info=True)
+                reset_tap(tap_token)
                 end_turn(hass, session.id, live)
                 if bool(getattr(settings, "change_history", True)):
                     await flush_logical_commit(hass, store, user_id, session.id)
@@ -1957,6 +2216,110 @@ class ChatLiveView(HomeAssistantView):
         finally:
             turn.unfollow(queue)
         return response
+
+
+class _SteerRow:
+    """A delivered steer message as the agent reported it (id and text)."""
+
+    def __init__(self, item_id: str, text: str) -> None:
+        self.id = item_id
+        self.text = text
+
+
+class ChatSteerView(HomeAssistantView):
+    """A message sent while a reply runs, for that reply (setting "Messages while a reply runs").
+
+    POST answers with the message's state: ``queue`` (this reply cannot take messages: the page
+    queues it as before), ``pending`` (waits for the reply's next safe point), ``injected``
+    (the engine has it) or ``queued`` (the reply could not take it: the chat's next message,
+    kept here until a page sends it with ``steer_id``). GET lists what is not delivered yet.
+    """
+
+    url = "/api/ai_workspace/sessions/{session_id}/steer"
+    name = "api:ai_workspace:chat_steer"
+    requires_auth = True
+
+    async def get(self, request: web.Request, session_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        box = steer_box(hass, session.id)
+        turn = live_turn(hass, session.id)
+        return self.json(
+            {
+                "items": box.listing() if box is not None else [],
+                "steerable": bool(turn is not None and turn.steer_kind),
+            }
+        )
+
+    async def post(self, request: web.Request, session_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        body = await _json_body(request)
+        text = str(body.get("message") or "").strip()
+        if not text:
+            raise web.HTTPBadRequest(text="Message is empty.")
+        turn = live_turn(hass, session.id)
+        kind = str(getattr(turn, "steer_kind", "") or "") if turn is not None else ""
+        if not kind or len(text) > STEER_MAX_CHARS:
+            return self.json({"state": "queue"})
+        box = steer_box(hass, session.id, create=True)
+        if kind == KIND_BOUNDARY:
+            item = box.add(text, STEER_PENDING)
+            if item is None:
+                return self.json({"state": "queue"})
+            await _tell_turn(turn, steer_event(item, STEER_PENDING))
+            return self.json({"state": STEER_PENDING, "id": item.id})
+        forward = getattr(turn, "steer_forward", None)
+        if not callable(forward):
+            return self.json({"state": "queue"})
+        item = box.add(text, FORWARDING)
+        if item is None:
+            return self.json({"state": "queue"})
+        # Handed to the Runtime: the chip says so and offers no cancel (DELETE cannot take it back).
+        await _tell_turn(turn, steer_event(item, FORWARDING))
+        try:
+            injected = bool(await forward(item.id, text))
+        except Exception:
+            logger.debug("steer forward failed session=%s", session.id, exc_info=True)
+            injected = False
+        box.settle(item.id, injected)
+        # Everything the page got before this moment is above the message, the rest below it.
+        at = _turn_position(live_turn(hass, session.id)) if injected else None
+        if injected:
+            tidy_box(hass, session.id)
+            # The page splits the reply when this event arrives: told first, nothing in between.
+            await _tell_turn(live_turn(hass, session.id), steer_event(item, "injected"))
+            await _store_steer(hass, store, session.id, item, at)
+            return self.json({"state": "injected", "id": item.id})
+        await _tell_turn(live_turn(hass, session.id), steer_event(item, STEER_QUEUED))
+        return self.json({"state": STEER_QUEUED, "id": item.id})
+
+
+class ChatSteerItemView(HomeAssistantView):
+    """Remove a steer message that was not delivered yet (its chip's cancel button)."""
+
+    url = "/api/ai_workspace/sessions/{session_id}/steer/{steer_id}"
+    name = "api:ai_workspace:chat_steer_item"
+    requires_auth = True
+
+    async def delete(self, request: web.Request, session_id: str, steer_id: str) -> web.Response:
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        session = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if session is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        box = steer_box(hass, session.id)
+        dropped = box.drop(steer_id) if box is not None else None
+        if dropped is not None:
+            tidy_box(hass, session.id)
+            await _tell_turn(live_turn(hass, session.id), steer_event(dropped, "dropped"))
+        return self.json({"ok": dropped is not None})
 
 
 class ChatStopView(HomeAssistantView):
@@ -2560,6 +2923,8 @@ def register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(SessionView)
     hass.http.register_view(ChatView)
     hass.http.register_view(ChatStopView)
+    hass.http.register_view(ChatSteerView)
+    hass.http.register_view(ChatSteerItemView)
     hass.http.register_view(ChatLiveView)
     hass.http.register_view(HouseMapMcpView)
     hass.http.register_view(CatalogMcpView)

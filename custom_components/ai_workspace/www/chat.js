@@ -1,7 +1,7 @@
 const CACHE = new URL(import.meta.url).search;
 const { I18N, stringsFor } = await import(`./i18n.js${CACHE}`);
 const { taskStrings } = await import(`./tasks_i18n.js${CACHE}`);
-const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, MAX_CHARS, clipWatch, unlockOnSend, releaseAudio, speakUiState, speakControlView, speakTapAction } = await import(
+const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, MAX_CHARS, clipWatch, unlockOnSend, releaseAudio, speakUiState, speakControlView, speakTapAction, speakQueued, speakFinished } = await import(
   `./speech.js${CACHE}`
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
@@ -47,7 +47,44 @@ const { replyTimeLabel, replyTimeTitle, haHour12, haTimeZone, replyRows } = awai
   `./reply_meta.js${CACHE}`
 );
 const { isPlaceholderTitle, headerTitle, realTitle } = await import(`./chat_title.js${CACHE}`);
+const { countedTokens, fitUsageLine, formatMoney, formatTokens, headerCost, isPlanItem, newTokens, usageBreakdown, usageLineItems } =
+  await import(
+  `./chat_usage.js${CACHE}`,
+);
+const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
+const {
+  routeSend,
+  nextToDrain,
+  markFailed,
+  clearFailed,
+  frontendVersion,
+  versionMismatch,
+  reloadBlocked,
+  bustedUrl,
+  idbBackend,
+  createQueueStore,
+  mergeRestored,
+} = await import(`./queue_order.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
+const {
+  busyModeOf,
+  shouldSteer,
+  createSteerState,
+  applySteer,
+  restoreSteers,
+  steeredId,
+  canCancelSteer,
+  localSteer,
+  settleLocalSteer,
+  cancelSteer,
+  markDelivered,
+  paintPlan,
+  joinTurnText,
+} = await import(
+  `./steer_state.js${CACHE}`
+);
+const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -960,8 +997,10 @@ export async function mountAiWorkspace(root, options = {}) {
       .replace(/"/g, "&quot;")
       .replace(/</g, "&lt;");
   const composerTag = "div";
+  // Two inputs: images only (Android then offers its photo picker), and images plus text files.
   const fileInputMarkup =
-    `<input class="file-input" type="file" accept="image/*,.yaml,.yml,.json,.txt,.md,.csv,.xml,.toml,.html,.css,.js,.ts,.py,.log,.cfg,.ini,.conf" multiple hidden>`;
+    `<input class="file-input" type="file" accept="${FILE_ACCEPT}" multiple hidden>` +
+    `<input class="image-input" type="file" accept="${IMAGE_ACCEPT}" multiple hidden>`;
   const attachBtnMarkup = `<ha-icon-button class="attach" type="button" label="${htmlAttr(t("attach"))}"><ha-icon icon="mdi:paperclip"></ha-icon></ha-icon-button>`;
   const micBtnMarkup = `<ha-icon-button class="mic" type="button" label="${htmlAttr(t("dictate"))}" hidden><ha-icon icon="mdi:microphone"></ha-icon></ha-icon-button>`;
   const messageMarkup = `<label class="sr" for="ai-message">${t("message")}</label><textarea id="ai-message" class="message" rows="1" enterkeyhint="enter" placeholder="${htmlAttr(t("placeholder"))}"></textarea>`;
@@ -1344,6 +1383,10 @@ export async function mountAiWorkspace(root, options = {}) {
   // Queued prompts belong to their chat; nextTurns is the open chat's own list.
   const chatQueues = createChatQueues();
   let nextTurns = chatQueues.of("");
+  // "queue" (default) or "steer": what a message sent while a reply runs does (/ui busy_input).
+  let busyMode = "queue";
+  // Steer messages of the open chat that wait for its running reply (steer_state.js).
+  let steerState = createSteerState();
   let sendQueued = null;
   // Chat ids whose queued prompts are being sent while another chat is open.
   const backgroundRuns = new Map();
@@ -1975,7 +2018,6 @@ export async function mountAiWorkspace(root, options = {}) {
       line(t("usage_plan_week"), week, planResetDayLabel),
     ];
     if (snap.overage) lines.push(t("usage_plan_overage"));
-    if (costText) lines.push(t("chat_plan_cost", { cost: costText }));
     chip.title = lines.join("\n");
     chip.setAttribute("aria-label", lines.join(". "));
     return chip;
@@ -1984,23 +2026,51 @@ export async function mountAiWorkspace(root, options = {}) {
   // The chat's usage line; for a plan agent the $ part becomes the plan chip (same place, no new row).
   let chatUsageShown = null;
 
-  function setChatUsageLine(prefix, bits, costText, snap) {
+  // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part (no
+  // label; the explanation is the amount's title). bits: { tokens, turns } texts (tokens = new tokens,
+  // no cache reads), breakdown: the title's lines. One line only: fitUsageLine drops turns, then
+  // tokens while it does not fit.
+  function setChatUsageLine(prefix, bits, costText, snap, plan = false, breakdown = []) {
     if (!chatUsageEl) return;
-    chatUsageShown = { prefix, bits, costText };
-    const nodes = [];
-    const text = (value) => document.createTextNode(value);
-    if (prefix) nodes.push(text(`${prefix}: `));
-    const before = bits.before.join(" · ");
-    const after = bits.after.join(" · ");
+    chatUsageShown = { prefix, bits, costText, plan, breakdown };
+    let chip = null;
     if (snap) {
-      if (before) nodes.push(text(`${before} · `));
-      nodes.push(planChip(snap, costText));
-      if (after) nodes.push(text(` · ${after}`));
-    } else {
-      nodes.push(text([...bits.before, ...(costText ? [costText] : []), ...bits.after].join(" · ")));
+      chip = planChip(snap);
+    } else if (plan) {
+      chip = document.createElement("span");
+      chip.className = "chat-plan";
+      chip.textContent = t("chat_plan_label");
     }
+    const items = usageLineItems({
+      prefix,
+      ...bits,
+      cost: costText,
+      plan: Boolean(chip),
+      planText: chip?.textContent || "",
+      costHint: t("chat_cost_api_hint"),
+    });
+    const nodes = items.map((part) => {
+      const span = document.createElement("span");
+      span.className = `chat-usage-item chat-usage-${part.kind}`;
+      span.dataset.drop = String(part.drop);
+      if (part.kind === "plan") span.append(chip);
+      else span.textContent = part.text;
+      if (part.title) {
+        span.title = part.title;
+        span.setAttribute("aria-label", part.title);
+      } else if (part.kind === "tokens" && breakdown.length) {
+        span.title = breakdown.join("\n");
+        span.setAttribute("aria-label", breakdown.join(". "));
+      }
+      return span;
+    });
+    const full = items.map((part) =>
+      part.title && part.kind === "cost" ? `${part.text} (${t("chat_cost_api_hint")})` : part.text,
+    );
     chatUsageEl.replaceChildren(...nodes);
+    chatUsageEl.title = [full.join(" · "), ...breakdown].join("\n");
     chatUsageEl.hidden = false;
+    fitUsageLine(chatUsageEl);
   }
 
   function chatPlanSnap() {
@@ -2010,8 +2080,12 @@ export async function mountAiWorkspace(root, options = {}) {
   // The agent list arrived or the chat's agent changed: $ or plan for the line already shown.
   function rerenderChatUsage() {
     if (!chatUsageShown || !chatUsageEl || chatUsageEl.hidden) return;
-    const { prefix, bits, costText } = chatUsageShown;
-    setChatUsageLine(prefix, bits, costText, chatPlanSnap());
+    if (chatUsageShown.summary) {
+      showChatSummary(chatUsageShown.summary);
+      return;
+    }
+    const { prefix, bits, costText, plan, breakdown } = chatUsageShown;
+    setChatUsageLine(prefix, bits, costText, chatPlanSnap(), plan, breakdown);
   }
 
   function planBar(label, value, resetLabel) {
@@ -2151,16 +2225,11 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   // The agent fallback: who stopped and who goes on, paused or back. The chat now runs on data.to.
-  function applyFallback(data) {
-    const text = String(data?.message || "").trim();
-    if (text && logEl) {
-      const note = document.createElement("p");
-      note.className = "plan-notice fallback-notice";
-      note.dataset.phase = String(data.phase || "");
-      note.textContent = text;
-      logEl.appendChild(note);
-      if (nearBottom()) followBottom();
-    }
+  // One status line per turn, updated in place (paused, resumed, switched, could not take over):
+  // it sits at the top of the turn's reply, live and after a reload (stored as a "fallback" event).
+  // One status line per turn, updated in place (fallback_note.js).
+  function applyFallback(data, bubble) {
+    if (fallbackNote(bubble, data) && nearBottom()) followBottom();
     if (data?.to && knownAgent(data.to)) setChatChoice(data.to, "");
   }
 
@@ -2265,6 +2334,91 @@ export async function mountAiWorkspace(root, options = {}) {
     return { row, read, field, error };
   }
 
+  let approvalBlockSeq = 0;
+
+  // One block of an approval's review: title, code (first lines, expandable), line count, sha256.
+  function approvalBlock(view, cardId) {
+    const box = document.createElement("div");
+    box.className = `approval-block approval-block-${view.kind}`;
+    if (view.kind === "warning" || view.kind === "text") {
+      const text = document.createElement("div");
+      text.className = view.kind === "warning" ? "approval-warning" : "approval-message";
+      if (view.kind === "warning") text.setAttribute("role", "note");
+      text.textContent =
+        view.kind === "warning"
+          ? `⚠ ${view.text || t("approval_undecodable", { encoding: view.encoding || "base64" })}`
+          : view.text;
+      box.append(text);
+      return box;
+    }
+    const head = document.createElement("div");
+    head.className = "approval-label";
+    const title = document.createElement("span");
+    title.textContent = view.label || (view.titleKey ? t(view.titleKey, { ...view.titleParams, bytes: view.bytes }) : "");
+    head.append(title);
+    if (view.badge && view.label) {
+      const badge = document.createElement("span");
+      badge.className = "approval-badge";
+      badge.textContent = t(view.badge, view.titleParams);
+      head.append(badge);
+    }
+    if (title.textContent || head.childElementCount > 1) box.append(head);
+    if (view.kind === "binary") {
+      const hint = document.createElement("div");
+      hint.className = "approval-hint";
+      hint.textContent = [t("approval_binary", { bytes: view.bytes }), view.sha ? `sha256 ${view.sha}…` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      box.append(hint);
+      return box;
+    }
+    const pre = document.createElement("pre");
+    pre.className = "approval-command approval-code";
+    pre.id = `approval-code-${String(cardId || "").replace(/[^\w-]/g, "")}-${++approvalBlockSeq}`;
+    pre.tabIndex = 0;
+    pre.textContent = view.preview.text;
+    box.append(pre);
+    if (view.preview.cut) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "approval-expand";
+      more.setAttribute("aria-controls", pre.id);
+      more.setAttribute("aria-expanded", "false");
+      more.textContent = t("approval_show_all", { count: view.shown });
+      more.addEventListener("click", (event) => {
+        // The card sits in the composer form: this click must not send the message.
+        event.preventDefault();
+        event.stopPropagation();
+        const open = more.getAttribute("aria-expanded") !== "true";
+        pre.textContent = open ? view.code : view.preview.text;
+        pre.classList.toggle("expanded", open);
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? t("approval_show_less") : t("approval_show_all", { count: view.shown });
+      });
+      box.append(more);
+    }
+    const meta = blockMeta(view, t);
+    if (meta) {
+      const line = document.createElement("div");
+      line.className = "approval-hint approval-meta";
+      line.textContent = meta;
+      box.append(line);
+    }
+    if (view.partial && !view.note) {
+      const partial = document.createElement("div");
+      partial.className = "approval-hint";
+      partial.textContent = t("approval_partial", { shown: view.shown, lines: view.lines });
+      box.append(partial);
+    }
+    if (view.note) {
+      const note = document.createElement("div");
+      note.className = "approval-hint";
+      note.textContent = view.note;
+      box.append(note);
+    }
+    return box;
+  }
+
   function approvalCard(data) {
     const card = document.createElement("div");
     card.className = "approval-card";
@@ -2289,22 +2443,44 @@ export async function mountAiWorkspace(root, options = {}) {
     from.textContent = t("approval_from", { server: data.server || "MCP" });
     card.append(head, from);
     const worker = data.kind === "worker" ? data.worker || {} : null;
+    const blocks = reviewBlocks(data);
     if (worker) {
       const what = document.createElement("div");
       what.className = "approval-what";
       what.textContent = `${worker.tool || "ssh"} · ${t("approval_target")} ${approvalTarget(worker)}`;
-      const cmdLabel = document.createElement("div");
-      cmdLabel.className = "approval-label";
-      cmdLabel.textContent = t("approval_command");
-      const cmd = document.createElement("pre");
-      cmd.className = "approval-command";
-      cmd.textContent = worker.command || t("approval_interactive");
-      card.append(what, cmdLabel, cmd);
+      card.append(what);
+      // The command (full from the job API when the worker sent it), then script, nested, decoded.
+      const command = blocks.find((view) => view.kind === "command");
+      if (!command) {
+        const cmdLabel = document.createElement("div");
+        cmdLabel.className = "approval-label";
+        cmdLabel.textContent = t("approval_command");
+        const cmd = document.createElement("pre");
+        cmd.className = "approval-command";
+        cmd.textContent = worker.command || t("approval_interactive");
+        card.append(cmdLabel, cmd);
+      }
+      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
         job.textContent = t("approval_job", { job: worker.job_id });
         card.append(job);
+      }
+    } else if (blocks.length) {
+      // An approval with code (agent-worker: command, script from stdin): blocks, not one long text.
+      if (data.review?.intro) {
+        const message = document.createElement("div");
+        message.className = "approval-message";
+        message.textContent = data.review.intro;
+        card.append(message);
+      }
+      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      if (data.review?.outro) {
+        const outro = document.createElement("div");
+        outro.className = "approval-message";
+        outro.textContent = data.review.outro;
+        card.append(outro);
       }
     } else if (data.message) {
       const message = document.createElement("div");
@@ -2908,13 +3084,23 @@ export async function mountAiWorkspace(root, options = {}) {
     bubble.className = `bubble ${role}`;
     if (isError) bubble.classList.add("error");
     if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    // The part of a reply written before a steered message went in: no row of its own.
+    if (opts.part) bubble.classList.add("reply-part");
     if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
     const pics = addBubbleImages(bubble, events);
     const files = addBubbleFiles(bubble, events);
     const chips = (events || []).filter(
       (event) =>
-        event && event.type !== "image" && event.type !== "file" && event.type !== "error" && event.type !== "interrupted",
+        event &&
+        event.type !== "image" &&
+        event.type !== "file" &&
+        event.type !== "error" &&
+        event.type !== "interrupted" &&
+        event.type !== "fallback" &&
+        event.type !== "steer",
     );
+    const fallback = storedFallback(events);
+    if (fallback && role === "assistant") fallbackNote(bubble, fallback);
     if (chips.length) {
       const tools = document.createElement("div");
       tools.className = "tools";
@@ -2940,6 +3126,18 @@ export async function mountAiWorkspace(root, options = {}) {
       bubble.appendChild(text);
       bubble.classList.add("has-text");
     }
+    const steered = role === "user" ? steeredId(events) : "";
+    if (steered) {
+      // Sent while the reply below ran; the agent read it in the middle of that reply.
+      bubble.classList.add("steered");
+      bubble.dataset.steerId = steered;
+      // Delivered: a replayed event or a stale list never shows it as a chip again.
+      markDelivered(steerState, steered);
+      const note = document.createElement("div");
+      note.className = "steer-note";
+      note.textContent = t("steer_injected");
+      bubble.appendChild(note);
+    }
     const parent = opts.parent || logEl;
     parent.appendChild(bubble);
     retargetHaLinks(bubble);
@@ -2950,14 +3148,41 @@ export async function mountAiWorkspace(root, options = {}) {
     return bubble;
   }
 
+  /** Parts of a reply split by steered messages, and those messages, just above `bubble`. */
+  function turnPartsOf(bubble) {
+    const parts = [];
+    let node = bubble?.previousElementSibling;
+    while (node) {
+      if (node.classList.contains("bubble")) {
+        if (node.classList.contains("reply-part")) parts.unshift(node);
+        else if (!(node.classList.contains("user") && node.classList.contains("steered"))) break;
+      }
+      node = node.previousElementSibling;
+    }
+    return parts;
+  }
+
+  function bubbleText(bubble) {
+    const md = bubble?.querySelector("ha-markdown.text");
+    return String(md?.content || md?.textContent || "");
+  }
+
+  /** The reply text of the whole turn (all parts, without the steered messages). */
+  function turnText(bubble) {
+    if (!bubble?.classList?.contains("assistant")) return bubbleText(bubble);
+    const parts = turnPartsOf(bubble);
+    if (!parts.length) return bubbleText(bubble);
+    return joinTurnText([...parts.map(bubbleText), bubbleText(bubble)]);
+  }
+
   function replyEntries() {
-    return [...logEl.querySelectorAll(".bubble")].map((bubble) => {
-      const md = bubble.querySelector("ha-markdown.text");
+    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
+    return bubbles.map((bubble) => {
       return {
         bubble,
         role: bubble.classList.contains("assistant") ? "assistant" : "user",
-        // The reply markdown only: tool chips, status and "reply cut" notes live outside it.
-        text: String(md?.content || md?.textContent || ""),
+        // The reply markdown only (the whole turn): chips, status and "cut" notes live outside it.
+        text: turnText(bubble),
         streaming: bubble.classList.contains("streaming"),
         error: bubble.classList.contains("error"),
         createdAt: bubble.dataset.createdAt || "",
@@ -3058,7 +3283,9 @@ export async function mountAiWorkspace(root, options = {}) {
   function syncReplySpeakUi() {
     // The one read-aloud control: the speak button of the reply being read (by hand or
     // automatically) shows pause while it plays and resume while it is paused; no
-    // separate stop button.
+    // separate stop button. A read that is over (last clip ended, nothing queued, turn no
+    // longer streaming) goes back to idle here, whatever event got us here.
+    settleSpeech();
     const state = speechState();
     for (const btn of logEl.querySelectorAll(".reply-actions .reply-speak")) {
       const row = btn.closest(".reply-actions");
@@ -3082,8 +3309,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function replyTextOf(bubble) {
-    const md = bubble?.querySelector("ha-markdown.text");
-    return String(md?.content || md?.textContent || "").trim();
+    return turnText(bubble).trim();
   }
 
   async function onReplyAction(event) {
@@ -3171,7 +3397,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const audio = replyAudio;
     const hasClip = Boolean(replyObjectUrl && audio && audio.src === replyObjectUrl);
     return speakUiState({
-      queued: Boolean(speakStarted || speakBusy || speakPending.length > 0 || speakInflight.length > 0),
+      queued: speakQueued(speechWork()),
       hasClip,
       ended: Boolean(hasClip && audio.ended),
       paused: Boolean(hasClip && audio.paused),
@@ -3183,6 +3409,18 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function speechLive() {
     return speechState() !== "idle";
+  }
+
+  // What the read-aloud still has to do; the one source for "playing" vs. "finished".
+  function speechWork() {
+    return {
+      busy: speakBusy,
+      pending: speakPending.length,
+      inflight: speakInflight.length,
+      starting: speakStarting,
+      // Auto read-aloud of a turn that still streams: more text (and clips) will come.
+      awaitingText: Boolean(speakAuto && speakTarget && (streaming || liveStream)),
+    };
   }
 
   // Rollback/history button for the latest turn. It sits in the newest reply's own action
@@ -3446,6 +3684,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let streamBuf = "";
   let streamFull = "";
   let streamPainted = "";
+  // Where the shown part of the running reply starts in streamFull (after a steered message).
+  let streamBase = 0;
   let streamDrainRaf = 0;
   let streamDrainLast = 0;
   let streamWaiters = [];
@@ -3459,15 +3699,87 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function dropQueued(index) {
-    nextTurns.splice(index, 1);
+    const [turn] = nextTurns.splice(index, 1);
+    // A queued steer message waits in Home Assistant too: it must not come back on the next load.
+    if (turn?.steerId) forgetSteer(sessionId, turn.steerId);
     renderNext();
     resizeComposer();
     if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
   }
 
+  // Chips above the composer: steer messages waiting for the running reply, then the queue.
+  function nextEntries() {
+    const entries = steerState.pending.map((item) => ({
+      label: item.text,
+      // Handed over (or still on its way): no X, it can no longer be taken back.
+      hint: t(item.status === "pending" ? "steer_pending" : "steer_sending"),
+      steer: true,
+      remove: canCancelSteer(item) ? () => dropSteer(item) : null,
+    }));
+    nextTurns.forEach((turn, index) => {
+      entries.push({
+        label: turnLabel(turn),
+        hint: turn.failed
+          ? `${t("queued_failed")}${turn.error ? `: ${turn.error}` : ""}`
+          : index === 0
+            ? t("queued_hint")
+            : t("queued_later"),
+        steer: false,
+        failed: Boolean(turn.failed),
+        retry: turn.failed ? () => retryQueued(index) : null,
+        remove: () => dropQueued(index),
+      });
+    });
+    return entries;
+  }
+
+  // Queued prompts (incl. attachments) survive a reload: IndexedDB per user and chat.
+  const queueBackend = idbBackend();
+  const queueStore = createQueueStore(queueBackend, `q:${userId() || ""}`);
+  const draftFileStore = createQueueStore(queueBackend, `draft:${userId() || ""}`);
+  const restoredQueues = new Set();
+
+  function persistQueue(id) {
+    if (id == null) return;
+    void queueStore.save(id, chatQueues.of(id));
+  }
+
+  /** Once per chat and page: prompts queued before a reload come back, in their order. */
+  async function restoreQueue(id) {
+    if (!id || restoredQueues.has(id)) return;
+    restoredQueues.add(id);
+    const stored = await queueStore.load(id);
+    const files = await draftFileStore.load(id);
+    if (files.length && id === sessionId && !pending.length) {
+      pending = files[0].attachments || [];
+      void draftFileStore.clear(id);
+      renderThumbs();
+      syncSendButton();
+    }
+    if (!stored.length) return;
+    const added = mergeRestored(chatQueues.of(id), stored);
+    if (!added) return;
+    if (id === sessionId) {
+      renderNext();
+      resizeComposer();
+      resumeQueue(id);
+    } else sendQueueInBackground(id);
+  }
+
+  function retryQueued(index) {
+    const turn = nextTurns[index];
+    if (!turn) return;
+    clearFailed(turn);
+    renderNext();
+    resizeComposer();
+    if (!streaming) resumeQueue(sessionId);
+  }
+
   function renderNext() {
     if (!nextRow) return;
-    if (!nextTurns.length) {
+    persistQueue(sessionId);
+    const entries = nextEntries();
+    if (!entries.length) {
       nextRow.hidden = true;
       nextRow.replaceChildren();
       return;
@@ -3475,23 +3787,24 @@ export async function mountAiWorkspace(root, options = {}) {
     if (haUi) {
       const set = composerCreate("ha-chip-set", "div");
       set.className = "next-chips";
-      nextTurns.forEach((turn, index) => {
+      entries.forEach((entry) => {
         const chip = composerCreate("ha-input-chip", "div");
-        chip.className = "next-chip";
-        const label = turnLabel(turn);
-        const hint = index === 0 ? t("queued_hint") : t("queued_later");
-        chip.title = hint;
-        chip.setAttribute("title", hint);
+        chip.className = `${entry.steer ? "next-chip steer-chip" : "next-chip"}${entry.failed ? " failed" : ""}`;
+        if (entry.retry) chip.addEventListener("click", () => entry.retry());
+        chip.title = entry.hint;
+        chip.setAttribute("title", entry.hint);
         if (chip.localName === "ha-input-chip") {
-          haChipLabel(chip, label);
-          chip.removable = true;
+          haChipLabel(chip, entry.label);
+          chip.removable = Boolean(entry.remove);
           chip.addEventListener("remove", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            dropQueued(index);
+            if (entry.remove) entry.remove();
           });
         } else {
-          chip.append(queuedChipCopy(label, hint), queuedChipRemove(index));
+          chip.append(queuedChipCopy(entry.label, entry.hint));
+          if (entry.retry) chip.append(queuedChipRetry(entry.retry));
+          if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         }
         set.append(chip);
       });
@@ -3501,12 +3814,12 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     nextRow.replaceChildren(
-      ...nextTurns.map((turn, index) => {
+      ...entries.map((entry) => {
         const chip = document.createElement("div");
-        chip.className = "next-chip";
-        const label = turnLabel(turn);
-        const hint = index === 0 ? t("queued_hint") : t("queued_later");
-        chip.append(queuedChipCopy(label, hint), queuedChipRemove(index));
+        chip.className = `${entry.steer ? "next-chip steer-chip" : "next-chip"}${entry.failed ? " failed" : ""}`;
+        chip.append(queuedChipCopy(entry.label, entry.hint));
+        if (entry.retry) chip.append(queuedChipRetry(entry.retry));
+        if (entry.remove) chip.append(queuedChipRemove(entry.remove));
         return chip;
       }),
     );
@@ -3526,7 +3839,25 @@ export async function mountAiWorkspace(root, options = {}) {
     return copy;
   }
 
-  function queuedChipRemove(index) {
+  function queuedChipRetry(onRetry) {
+    const retry = document.createElement("ha-icon-button");
+    retry.className = "next-retry";
+    retry.type = "button";
+    retry.label = t("queued_retry");
+    retry.setAttribute("label", t("queued_retry"));
+    retry.title = t("queued_retry");
+    const icon = document.createElement("ha-icon");
+    icon.setAttribute("icon", "mdi:refresh");
+    retry.append(icon);
+    retry.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onRetry();
+    });
+    return retry;
+  }
+
+  function queuedChipRemove(onRemove) {
     const remove = document.createElement("ha-icon-button");
     remove.className = "next-remove";
     remove.type = "button";
@@ -3538,9 +3869,196 @@ export async function mountAiWorkspace(root, options = {}) {
     remove.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      dropQueued(index);
+      onRemove();
     });
     return remove;
+  }
+
+  // --- Steering: a message sent while the reply runs goes into that reply (setting "Steer"). ---
+
+  let steerSeq = 0;
+
+  /** Takes a not yet delivered steer message back in Home Assistant (chip removed, Stop). */
+  function forgetSteer(chat, id) {
+    if (!chat || !id || String(id).startsWith("local-")) return;
+    apiFetch(`${API}/sessions/${chat}/steer/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  function dropSteer(item) {
+    // Only a message still pending in Home Assistant is taken back. Tapped in a race after the
+    // handover, the chip just goes away: its bubble (or queue item) follows from the server.
+    const { forget } = cancelSteer(steerState, item);
+    if (forget) forgetSteer(sessionId, forget);
+    renderNext();
+    resizeComposer();
+    if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
+  }
+
+  /**
+   * The steered message as a user bubble where it went in: the running reply splits there.
+   * What it wrote so far (text and tool steps) becomes a part above the message, the reply
+   * goes on below it. Once per message and reply (a replayed event changes nothing).
+   */
+  function paintSteered(id, text) {
+    const key = String(id || "").replace(/[^A-Za-z0-9_-]/g, "");
+    if (!key) return;
+    const live = logEl.querySelector(".bubble.assistant.streaming");
+    let bubble = logEl.querySelector(`.bubble.user[data-steer-id="${key}"]`);
+    if (live && live.parentElement === logEl) {
+      if (!live._steerSplits) live._steerSplits = new Set();
+      if (live._steerSplits.has(key)) return;
+      live._steerSplits.add(key);
+      if (!bubble) bubble = addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+      splitLiveReply(live);
+      live.before(bubble);
+    } else if (!bubble) {
+      addBubble("user", text, [{ type: "steer", id: key }], { follow: false });
+    } else {
+      return;
+    }
+    syncCopyChat();
+    scrollChatToBottom();
+  }
+
+  function splitLiveReply(live) {
+    const ownText = streamNode && streamNode.closest(".bubble") === live;
+    if (ownText) revealAllNow();
+    const text = ownText ? streamFull.slice(streamBase).trim() : "";
+    const tools = live.querySelector(":scope > .tools");
+    const steps = Boolean(tools && tools.childElementCount);
+    if (text || steps) {
+      const part = addBubble("assistant", text, [], {
+        animate: false,
+        follow: false,
+        part: true,
+        parent: document.createDocumentFragment(),
+      });
+      if (steps) {
+        const box = document.createElement("div");
+        box.className = "tools";
+        while (tools.firstChild) box.appendChild(tools.firstChild);
+        part.insertBefore(box, part.querySelector(".text"));
+        syncToolsSummary(box);
+      }
+      live.before(part);
+    }
+    // The reply's own steps box goes back in with its next step (the stream handlers do that).
+    if (tools) tools.remove();
+    if (ownText) {
+      streamBase = streamFull.length;
+      streamPainted = "";
+      setMarkdown(streamNode, "");
+      streamNode.hidden = true;
+      live.classList.remove("has-text");
+    }
+  }
+
+  /** The parts of a finished turn: no tool step of them can still be busy. */
+  function settleTurnParts(bubble) {
+    for (const part of turnPartsOf(bubble)) settleTools(part);
+  }
+
+  /** A steer state from the server (the reply's stream, a live follow, or the POST answer). */
+  function onSteer(data, chat) {
+    if (!chat || chat !== sessionId) return;
+    const result = applySteer(steerState, nextTurns, data || {});
+    if (result.kind === "injected") paintSteered(result.id, result.text);
+    // Already shown (stored message after a reload, or the POST answer came first): the
+    // running reply still splits here, once.
+    else if (data?.state === "injected" && data.id) paintSteered(data.id, data.text);
+    if (!result.changed) return;
+    renderNext();
+    resizeComposer();
+    // The reply already ended: the queued message goes out now, like any queued one.
+    if (result.kind === "queued" && !streaming && !liveStream) flushNext();
+  }
+
+  async function steerTurn(text) {
+    const chat = sessionId;
+    const local = localSteer(steerState, `local-${(steerSeq += 1)}`, text);
+    setComposerText("");
+    dropDraft(chat);
+    // Microphone only — TTS of the current reply keeps going.
+    stopSpeech();
+    renderThumbs();
+    renderNext();
+    resizeComposer();
+    if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
+    let answer = null;
+    try {
+      const response = await apiFetch(`${API}/sessions/${chat}/steer`, {
+        method: "POST",
+        body: JSON.stringify({ message: text }),
+      });
+      if (response?.ok) answer = await response.json().catch(() => null);
+    } catch (_err) {
+      answer = null;
+    }
+    const open = chat === sessionId;
+    const id = String(answer?.id || "");
+    const state = String(answer?.state || "");
+    if (local.dropped) {
+      // Removed while it was on its way: take it back unless the agent already has it.
+      if (open) settleLocalSteer(steerState, nextTurns, local, null);
+      if (id && state !== "injected") forgetSteer(chat, id);
+      else if (open && id) onSteer({ id, text, state }, chat);
+      if (open) {
+        renderNext();
+        resizeComposer();
+      }
+      return;
+    }
+    if (id && state && state !== "queue") {
+      if (open) {
+        // The local chip goes away or becomes the server's chip. Always rendered again: the
+        // stream's event may have come first (then this answer changes nothing in the state).
+        const result = settleLocalSteer(steerState, nextTurns, local, answer);
+        if (result.kind === "injected") paintSteered(result.id, result.text);
+        renderNext();
+        resizeComposer();
+        if (result.kind === "queued" && !streaming && !liveStream) flushNext();
+      } else if (state === "queued") {
+        // The user moved to another chat: it goes out in its own chat, like a queued prompt.
+        chatQueues.of(chat).push({ text, attachments: [], steerId: id });
+        sendQueueInBackground(chat);
+      }
+      return;
+    }
+    // This reply cannot take messages (or Home Assistant was not reached): queued as before.
+    if (open) settleLocalSteer(steerState, nextTurns, local, null);
+    const queue = chatQueues.of(chat);
+    if (queue.length >= MAX_QUEUE) {
+      showNotice(t("queue_full"));
+      if (open && !messageEl.value.trim()) setComposerText(text);
+      if (open) renderNext();
+      return;
+    }
+    queue.push({ text, attachments: [] });
+    if (!open) {
+      sendQueueInBackground(chat);
+      return;
+    }
+    renderNext();
+    resizeComposer();
+    if (!streaming && !liveStream) flushNext();
+  }
+
+  /** After a load or a return to the page: steer messages Home Assistant still holds for this chat. */
+  async function syncSteers(id) {
+    if (!id) return 0;
+    let items = null;
+    try {
+      const response = await apiFetch(`${API}/sessions/${id}/steer`, {}, { timeout: LOAD_TIMEOUT_MS });
+      if (response?.ok) items = (await response.json().catch(() => null))?.items;
+    } catch (_err) {
+      items = null;
+    }
+    if (!Array.isArray(items) || id !== sessionId) return 0;
+    // Home Assistant's list is the truth: delivered messages get no chip back.
+    const added = restoreSteers(steerState, nextTurns, items);
+    renderNext();
+    resizeComposer();
+    return added;
   }
 
   function queueTurn(text, attachments) {
@@ -3561,14 +4079,16 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function flushNext() {
-    if (!nextTurns.length || streaming || sendQueued) return;
+    if (streaming || sendQueued || !nextToDrain(nextTurns)) return;
     sendQueued = nextTurns.shift();
     renderNext();
     form.requestSubmit();
   }
 
   function restoreQueued() {
+    const first = nextTurns[0];
     const pulled = pullQueuedDraft(nextTurns, { draftText: messageEl.value, pending });
+    if (pulled.pulled && first?.steerId) forgetSteer(sessionId, first.steerId);
     if (pulled.pulled) {
       setComposerText(pulled.text);
       pending = pulled.attachments;
@@ -3618,6 +4138,8 @@ export async function mountAiWorkspace(root, options = {}) {
     draftOwner = draftSlot(id);
     nextTurns = chatQueues.of(id);
     sendQueued = null;
+    // Steer chips belong to the chat they were sent in; Home Assistant keeps them (syncSteers).
+    steerState = createSteerState();
     if (!messageEl) return;
     const key = draftKey();
     setComposerText(key ? readDraft(localStorage, key, draftOwner) : draftMemory.get(draftOwner) || "");
@@ -3627,6 +4149,7 @@ export async function mountAiWorkspace(root, options = {}) {
     renderNext();
     resizeComposer();
     syncSendButton();
+    void restoreQueue(id);
     const end = String(messageEl.value || "").length;
     try {
       messageEl.setSelectionRange?.(end, end);
@@ -3709,6 +4232,7 @@ export async function mountAiWorkspace(root, options = {}) {
             language: speechLanguage(),
             images: images.map((img) => ({ name: img.name, mime: img.mime, data: img.data })),
             files: files.map((file) => ({ name: file.name, mime: file.mime, text: file.text })),
+            steer_id: turn.steerId || undefined,
           }),
         },
         { raise: true },
@@ -3717,6 +4241,8 @@ export async function mountAiWorkspace(root, options = {}) {
       return "error";
     }
     if (response?.status === 409) return "busy";
+    // A queued steer message another page already sent: done here.
+    if (response?.status === 410) return "ok";
     if (response?.status === 404) return "gone";
     if (!response?.ok || !response.body) return "error";
     try {
@@ -3740,12 +4266,14 @@ export async function mountAiWorkspace(root, options = {}) {
       send: backgroundSend,
       wait: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
       onSent: (chat) => {
+        persistQueue(chat);
         if (!destroyed) bumpSession(chat);
       },
     })
       .catch(() => "error")
       .then((reason) => {
         backgroundRuns.delete(id);
+        persistQueue(id);
         if (destroyed) return reason;
         // The reply's unread dot comes with the list.
         refreshSessions();
@@ -3757,7 +4285,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   /** The open chat has queued prompts: send the next one once nothing runs there any more. */
   function resumeQueue(id) {
-    if (!id || id !== sessionId || streaming || liveStream || sendQueued || !nextTurns.length) return;
+    if (!id || id !== sessionId || streaming || liveStream || sendQueued || !nextToDrain(nextTurns)) return;
     if (backgroundRuns.has(id)) {
       // It stops on its own now that the chat is open and then calls back here.
       // Until then the reply it sent is followed live.
@@ -3800,6 +4328,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streamBuf = "";
     streamFull = "";
     streamPainted = "";
+    streamBase = 0;
     streamNode = null;
     streamFinal = false;
     if (keepSpeech) resetSpeechTurn();
@@ -3810,6 +4339,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streaming = false;
     liveStream = false;
     if (!keepQueue) {
+      for (const turn of nextTurns) if (turn?.steerId) forgetSteer(sessionId, turn.steerId);
       nextTurns.length = 0;
       sendQueued = null;
     }
@@ -3846,7 +4376,14 @@ export async function mountAiWorkspace(root, options = {}) {
     const chatId = sessionId;
     turnStopping = true;
     // Stop cancels the queue too. The first queued prompt goes back into an empty composer,
-    // so a typed prompt is not lost without a trace.
+    // so a typed prompt is not lost without a trace. Steer messages still waiting count as queued.
+    // One already handed over to the engine cannot be taken back: Home Assistant settles it.
+    const steered = steerState.pending.splice(0).filter((item) => item.status !== "forwarding");
+    for (const item of steered) {
+      if (item.status === "sending") item.dropped = true;
+      else forgetSteer(chatId, item.id);
+    }
+    nextTurns.unshift(...steered.map((item) => ({ text: item.text, attachments: [] })));
     restoreQueued();
     haltStream({ keepQueue: keepQueueOnHalt("stop") });
     const done = (async () => {
@@ -3894,7 +4431,8 @@ export async function mountAiWorkspace(root, options = {}) {
   function writeStreamVisible(force = false) {
     if (!streamNode) return false;
     const done = streamFinal && !streamBuf;
-    const visible = rewriteAssistantLinks(stableStreamMarkdown(streamFull, done), done);
+    const own = streamBase ? streamFull.slice(streamBase).replace(/^\s+/, "") : streamFull;
+    const visible = rewriteAssistantLinks(stableStreamMarkdown(own, done), done);
     if (visible === streamPainted) return false;
     streamPainted = visible;
     setMarkdown(streamNode, visible);
@@ -5110,18 +5648,22 @@ export async function mountAiWorkspace(root, options = {}) {
     if (nextTurns.length) resumeQueue(id);
     else if (session.pending) watchPending(id);
     else markRead(id, session.messages);
+    // Steer messages Home Assistant still holds (sent before a reload or from another device).
+    syncSteers(id).then((added) => {
+      if (added && id === sessionId) resumeQueue(id);
+    });
     refreshChatUsage();
   }
 
   function prependOlder(messages, count) {
     if (!count) return;
     const head = document.createDocumentFragment();
-    for (let i = 0; i < count; i += 1) {
-      const message = messages[i];
+    for (const message of paintPlan(messages.slice(0, count))) {
       addBubble(message.role, message.content, message.events, {
         animate: false,
         follow: false,
-        createdAt: message.created_at,
+        createdAt: message.createdAt,
+        part: message.part,
         parent: head,
       });
     }
@@ -5160,12 +5702,13 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     setWelcome(false, false);
     const paintRange = (from, to, parent) => {
-      for (let i = from; i < to; i += 1) {
-        const message = messages[i];
+      // Replies split by steered messages paint as parts around them (steer_state.js).
+      for (const message of paintPlan(messages.slice(from, to))) {
         addBubble(message.role, message.content, message.events, {
           animate: false,
           follow: false,
-          createdAt: message.created_at,
+          createdAt: message.createdAt,
+          part: message.part,
           parent,
         });
       }
@@ -5206,13 +5749,13 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function needsPaint(session) {
     const messages = session.messages || [];
-    const bubbles = [...logEl.querySelectorAll(".bubble")];
+    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
     if (bubbles.length !== messages.length) return true;
     if (!messages.length) return false;
     const lastBubble = bubbles[bubbles.length - 1];
     if (lastBubble.classList.contains("streaming") || lastBubble.classList.contains("error")) return true;
-    const node = lastBubble.querySelector(".text");
-    const shown = String(node?.content || node?.textContent || "").trim();
+    // A reply split by steered messages: all its parts together are the stored text.
+    const shown = turnText(lastBubble).trim();
     const stored = String(messages[messages.length - 1].content || "").trim();
     if (!stored) return Boolean(shown);
     return shown.length + 8 < stored.length;
@@ -5260,13 +5803,17 @@ export async function mountAiWorkspace(root, options = {}) {
       abort.abort();
       return false;
     }
-    // The stream starts from the beginning of the reply, so the bubble does too.
+    // The stream starts from the beginning of the reply, so the bubble does too (and its
+    // parts split off by steered messages: the replay splits it again).
+    for (const part of turnPartsOf(bubble)) part.remove();
+    bubble._steerSplits = new Set();
     bubble.querySelector(".tools")?.remove();
     const tools = document.createElement("div");
     tools.className = "tools";
     streamFull = "";
     streamBuf = "";
     streamPainted = "";
+    streamBase = 0;
     streamFinal = false;
     streamNode = textNode;
     setMarkdown(textNode, "");
@@ -5302,13 +5849,16 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "plan_notice") {
           appendPlanNotice(data);
         } else if (name === "fallback") {
-          applyFallback(data);
+          applyFallback(data, bubble);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "steer") {
+          onSteer(data, id);
         } else if (name === "title" && data.title) {
           applySessionTitle(id, data.title);
         } else if (name === "done" || name === "error") {
           settleTools(bubble);
+          settleTurnParts(bubble);
         }
         if (caughtUp) scrollChatToBottom();
       });
@@ -5375,6 +5925,12 @@ export async function mountAiWorkspace(root, options = {}) {
       bumpSession(id, session.title, session.pinned);
       writeChatCache(localStorage, chatCacheSlot(), session);
       markRead(id, session.messages);
+      if (sawPending) {
+        // A reply that ended while the page was away may have left a steer message queued.
+        syncSteers(id).then((added) => {
+          if (added && id === sessionId) resumeQueue(id);
+        });
+      }
       if (sawPending && voice.speak && voice.tts) {
         const leftover = speechTail(speakRaw, lastAssistantText());
         if (leftover) {
@@ -5648,7 +6204,7 @@ export async function mountAiWorkspace(root, options = {}) {
       .filter(Boolean);
   }
 
-  form.querySelectorAll(".file-input").forEach((input) => {
+  form.querySelectorAll(".file-input, .image-input").forEach((input) => {
     input.addEventListener("change", async () => {
       const slots = MAX_ATTACH - pending.length;
       const picked = input.files?.length || 0;
@@ -5832,6 +6388,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let speakPausedAt = 0;
   // The user paused the read-aloud: the current clip stays paused and the next one waits.
   let speakHold = false;
+  // speakReply() picked the reply but is still unlocking the output (nothing queued yet).
+  let speakStarting = false;
   let speakHideTimer = 0;
   const speakPending = [];
   const speakInflight = [];
@@ -6105,7 +6663,8 @@ export async function mountAiWorkspace(root, options = {}) {
     const clipWaits = ownClip() && replyAudio.paused && !replyAudio.ended && !replyAudio.error;
     if (!clipWaits) {
       // Paused between clips: the queue goes on with the next clip once it is ready.
-      const queued = Boolean(speakBusy || speakPending.length || speakInflight.length);
+      // (Or auto read-aloud waits for more text of the running turn.)
+      const queued = speakQueued(speechWork());
       speakHold = false;
       speakUserPaused = false;
       if (queued) setSpeakUi();
@@ -6126,6 +6685,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakTarget = null;
     speakAuto = false;
     speakUserPaused = false;
+    speakStarting = false;
     speakPausedAt = 0;
     speakHold = false;
     speakHeld = "";
@@ -6145,6 +6705,36 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     releaseAudio(replyAudio);
     setSpeakUi("idle");
+  }
+
+  // Drop the played clip so the OS gives audio focus back (other apps are no longer ducked).
+  function releaseClip() {
+    if (replyObjectUrl) {
+      URL.revokeObjectURL(replyObjectUrl);
+      replyObjectUrl = "";
+    }
+    releaseAudio(replyAudio);
+  }
+
+  // Read-aloud is over: the reply's button goes back to the speaker.
+  function finishSpeech() {
+    releaseClip();
+    speakTarget = null;
+    speakAuto = false;
+    speakUserPaused = false;
+    speakPausedAt = 0;
+    speakHold = false;
+    speakFromUser = false;
+    speakStarting = false;
+    releaseMediaSession();
+  }
+
+  // Finish when nothing is left to play; true if it did.
+  function settleSpeech() {
+    if (!speakTarget && !speakHold && !ownClip()) return false;
+    if (!speakFinished(speechWork())) return false;
+    finishSpeech();
+    return true;
   }
 
   function resetSpeechTurn() {
@@ -6359,8 +6949,10 @@ export async function mountAiWorkspace(root, options = {}) {
     speakBusy = true;
     const gen = speakGen;
     const fromUser = speakFromUser;
+    // Outside the async body: the finally below reads it (it used to be scoped inside, so
+    // the finally threw and the button stayed on pause after the last clip).
+    let played = false;
     (async () => {
-      let played = false;
       while (gen === speakGen && (speakInflight.length || speakPending.length)) {
         fillSpeakAhead();
         if (!speakInflight.length) break;
@@ -6372,28 +6964,20 @@ export async function mountAiWorkspace(root, options = {}) {
       }
       if (gen === speakGen && fromUser && !played) showSpeakHelp();
     })()
+      .catch(() => {
+        /* a failed clip must not keep the control on pause */
+      })
       .finally(() => {
         speakBusy = false;
-        if (speakPending.length || speakInflight.length) kickSpeak();
-        else if (gen === speakGen && played && replyAudio) {
-          // Read-aloud finished: give audio focus back so other apps are no longer ducked.
-          if (replyObjectUrl) {
-            URL.revokeObjectURL(replyObjectUrl);
-            replyObjectUrl = "";
-          }
-          releaseAudio(replyAudio);
-          speakTarget = null;
-          speakAuto = false;
-          speakUserPaused = false;
-          speakHold = false;
-          releaseMediaSession();
-          setSpeakUi();
-        } else if (gen === speakGen && speakTarget) {
-          // Nothing could be played for this reply: its button goes back to "read aloud".
-          speakTarget = null;
-          speakAuto = false;
-          setSpeakUi();
+        if (speakPending.length || speakInflight.length) {
+          kickSpeak();
+          return;
         }
+        if (gen !== speakGen) return;
+        // Queue drained. Done unless auto read-aloud waits for more streamed text; then only
+        // the played clip goes, so other apps get audio focus back meanwhile.
+        if (!settleSpeech() && played) releaseClip();
+        setSpeakUi();
       });
   }
 
@@ -6404,6 +6988,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakTarget = target || lastAssistantBubble();
     speakAuto = false;
     speakFromUser = fromUser;
+    speakStarting = true;
     const gen = speakGen;
     if (fromUser) await unlockOutput();
     // Another reply was started (or this one stopped) while the output unlocked.
@@ -6411,6 +6996,7 @@ export async function mountAiWorkspace(root, options = {}) {
     speakFlush = true;
     const taken = takeSpeech(String(text), false, true, { heavy: voice.ttsHeavy });
     for (const piece of taken.pieces) queueSpeech(piece);
+    speakStarting = false;
     // Show pause at once, not only when the first clip starts playing.
     if (target) syncCopyChat();
   }
@@ -6487,6 +7073,62 @@ export async function mountAiWorkspace(root, options = {}) {
   let usageTracking = true;
   let showChatUsage = true;
 
+  // --- Version check: this page's JS vs the integration Home Assistant runs now. ---
+  const FRONTEND_VERSION = frontendVersion(CACHE);
+  let versionBannerEl = null;
+
+  function checkVersion(backend) {
+    if (!versionMismatch(FRONTEND_VERSION, backend) || versionBannerEl || !form) return;
+    // Non-blocking: a bar above the composer; never reloads by itself.
+    const bar = document.createElement("div");
+    bar.className = "version-banner";
+    bar.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.className = "version-text";
+    text.textContent = t("new_version");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "version-reload";
+    button.textContent = t("new_version_reload");
+    button.addEventListener("click", () => void reloadForVersion(backend, button));
+    bar.append(text, button);
+    form.prepend(bar);
+    versionBannerEl = bar;
+  }
+
+  async function reloadForVersion(backend, button) {
+    if (reloadBlocked({ streaming: streaming || liveStream })) {
+      // A reply is running: wait until it is done, then the button works.
+      showNotice(t("new_version_wait"));
+      return;
+    }
+    button.disabled = true;
+    saveDraft();
+    const saves = [];
+    if (pending.length) saves.push(draftFileStore.save(sessionId, [{ text: "", attachments: pending }]));
+    for (const id of new Set([sessionId, ...chatQueues.ids()])) saves.push(queueStore.save(id, chatQueues.of(id)));
+    await Promise.all(saves).catch(() => null);
+    reloadingForVersion = true;
+    window.location.replace(bustedUrl(window.location.href, backend));
+  }
+
+  let reloadingForVersion = false;
+  // Queued prompts that could not be stored would be lost by a reload or close: warn first.
+  function warnUnsaved(event) {
+    if (reloadingForVersion || !queueStore.unsaved()) return;
+    if (![...chatQueues.ids(), sessionId].some((id) => chatQueues.of(id).length)) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  // The stream's done event can be missed (old page, dropped connection): the server's turn
+  // state decides. Idempotent: resumeQueue does nothing while something is on its way.
+  function reconcileQueue() {
+    if (destroyed || !sessionId || document.hidden) return;
+    if (streaming || liveStream || sendQueued || !nextToDrain(nextTurns)) return;
+    resumeQueue(sessionId);
+  }
+
   async function loadDictate() {
     // Stay hidden until /ui explicitly allows the mic (also covers the overlay drawer).
     let show = false;
@@ -6502,6 +7144,8 @@ export async function mountAiWorkspace(root, options = {}) {
         headerUsageOn = body.show_chat_usage !== false;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
+        busyMode = busyModeOf(body.busy_input);
+        checkVersion(body.version);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
           defaultAgentId = nextDefault;
           modelSwitcher = nextSwitcher;
@@ -6561,16 +7205,27 @@ export async function mountAiWorkspace(root, options = {}) {
     } else {
       text = messageEl.value.trim();
       attachments = pending.slice();
-      if (streaming) {
-        if (!text && !attachments.length) return;
-        clipToBottom();
-        queueTurn(text, attachments);
-        stickToBottom();
-        return;
-      }
+      if (text || attachments.length) {
+        // Strict FIFO: while prompts wait, a new one goes to the end of the line, never ahead.
+        // Steering only applies while a turn runs.
+        const route = routeSend({
+          busy: streaming,
+          queueLength: nextTurns.length,
+          steer: shouldSteer({ mode: busyMode, streaming, chatId: sessionId, text, attachments }),
+        });
+        if (route !== "send") {
+          clipToBottom();
+          if (route === "steer") steerTurn(text);
+          else queueTurn(text, attachments);
+          stickToBottom();
+          if (route === "queue" && !streaming) resumeQueue(sessionId);
+          return;
+        }
+      } else if (streaming) return;
       if (!text && !attachments.length) {
         if (!nextTurns.length) return;
-        const turn = nextTurns.shift();
+        // Empty composer + send: the head of the queue goes out (also a retry of a failed one).
+        const turn = clearFailed(nextTurns.shift());
         queuedFrom = sessionId;
         queuedTurn = turn;
         text = turn.text;
@@ -6586,6 +7241,16 @@ export async function mountAiWorkspace(root, options = {}) {
       queuedTurn = null;
       if (queuedFrom === sessionId) renderNext();
       else if (queuedFrom) sendQueueInBackground(queuedFrom);
+    };
+    const failQueued = (message) => {
+      if (!queuedTurn) return;
+      markFailed(chatQueues.of(queuedFrom), queuedTurn, message);
+      queuedTurn = null;
+      if (queuedFrom === sessionId) {
+        renderNext();
+        resizeComposer();
+      }
+      persistQueue(queuedFrom);
     };
     const images = attachments.filter((item) => item.kind === "image");
     const files = attachments.filter((item) => item.kind === "file");
@@ -6642,6 +7307,7 @@ export async function mountAiWorkspace(root, options = {}) {
     streamFull = "";
     streamBuf = "";
     streamPainted = "";
+    streamBase = 0;
     const tools = document.createElement("div");
     tools.className = "tools";
     ensureActivitySlot(assistant);
@@ -6671,6 +7337,8 @@ export async function mountAiWorkspace(root, options = {}) {
           files: files.map((file) => ({ name: file.name, mime: file.mime, text: file.text })),
           agent: selectedAgent(),
           model: modelSwitcher ? chatModel : undefined,
+          // A steer message the last reply could not take: Home Assistant sends it only once.
+          steer_id: queuedTurn?.steerId || undefined,
         });
       let response = await apiFetch(
         `${API}/sessions/${chatId}/chat`,
@@ -6689,6 +7357,12 @@ export async function mountAiWorkspace(root, options = {}) {
         busyRetry = true;
         return;
       }
+      if (response?.status === 410) {
+        // This queued steer message already went out (another page sent it): nothing to send.
+        for (const bubble of [userBubble, assistant]) bubble?.remove();
+        queuedTurn = null;
+        return;
+      }
       if (response?.status === 404) {
         // Deleted, most likely on another device. Hand the message back for a new chat.
         for (const bubble of [userBubble, assistant]) bubble?.remove();
@@ -6696,6 +7370,13 @@ export async function mountAiWorkspace(root, options = {}) {
         return;
       }
       if (!response?.ok || !response.body) {
+        if (queuedTurn) {
+          // A queued prompt that failed keeps its place (with the error) and stops the queue.
+          const message = await errorText(response);
+          for (const bubble of [userBubble, assistant]) bubble?.remove();
+          failQueued(message);
+          return;
+        }
         const node = assistant.querySelector(".text");
         setMarkdown(node, await errorText(response));
         node.hidden = !node.content;
@@ -6729,9 +7410,11 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "plan_notice") {
           appendPlanNotice(data);
         } else if (name === "fallback") {
-          applyFallback(data);
+          applyFallback(data, assistant);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "steer") {
+          onSteer(data, chatId);
         } else if (name === "error" && data.connection && !streamFull) {
           // Nothing was sent: the header says why, the prompt gets the message back.
           drainSpeech(true);
@@ -6754,6 +7437,7 @@ export async function mountAiWorkspace(root, options = {}) {
             assistant.classList.add("has-text");
           }
           settleTools(assistant);
+          settleTurnParts(assistant);
           setActivity(assistant, "");
           if (sessionId === chatId) markRead(chatId);
         } else if (name === "done") {
@@ -6768,6 +7452,7 @@ export async function mountAiWorkspace(root, options = {}) {
           if (voice.speak) syncSpeechTo(String(data.answer || lastAssistantText() || ""));
           drainSpeech(true);
           settleTools(assistant);
+          settleTurnParts(assistant);
           streaming = false;
           assistant.classList.remove("streaming");
           stampReply(assistant);
@@ -6803,6 +7488,9 @@ export async function mountAiWorkspace(root, options = {}) {
         recover = true;
         assistant.classList.remove("error");
         setActivity(assistant, t("thinking"));
+      } else if (queuedTurn && !streamFull && !sawDone) {
+        for (const bubble of [userBubble, assistant]) bubble?.remove();
+        failQueued(shownError(error?.message || error) || t("error"));
       } else {
         revealAllNow();
         assistant.classList.add("error");
@@ -6813,6 +7501,7 @@ export async function mountAiWorkspace(root, options = {}) {
           assistant.classList.add("has-text");
         }
         settleTools(assistant);
+        settleTurnParts(assistant);
         setActivity(assistant, "");
       }
     } finally {
@@ -6828,6 +7517,7 @@ export async function mountAiWorkspace(root, options = {}) {
           assistant.classList.remove("streaming");
           stampReply(assistant);
           settleTools(assistant);
+          settleTurnParts(assistant);
           setActivity(assistant, "");
           if (!streamFull) {
             assistant.classList.add("error");
@@ -6847,6 +7537,7 @@ export async function mountAiWorkspace(root, options = {}) {
       } else {
         streaming = false;
         settleTools(assistant);
+        settleTurnParts(assistant);
         assistant.classList.remove("streaming");
         stampReply(assistant);
         setActivity(assistant, "");
@@ -6990,13 +7681,92 @@ export async function mountAiWorkspace(root, options = {}) {
     event.preventDefault();
     form.requestSubmit();
   }, { capture: true });
+  // --- Attach menu (touch screens) ---
+  let attachMenu = null;
+
+  function closeAttachMenu(focusButton = false) {
+    if (!attachMenu) return;
+    const { menu, button } = attachMenu;
+    attachMenu = null;
+    menu.remove();
+    button.setAttribute("aria-expanded", "false");
+    if (focusButton) button.focus?.();
+  }
+
+  function openAttachInput(button, selector) {
+    closeAttachMenu();
+    if (pending.length >= MAX_ATTACH) return;
+    button.closest(".composer-row, .input")?.querySelector(selector)?.click();
+  }
+
+  function toggleAttachMenu(button) {
+    if (attachMenu) {
+      const same = attachMenu.button === button;
+      closeAttachMenu(same);
+      if (same) return;
+    }
+    const menu = document.createElement("div");
+    menu.className = "attach-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", t("attach_menu"));
+    const items = ATTACH_ITEMS.map((spec) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = `attach-menu-item attach-menu-${spec.id}`;
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+      const icon = document.createElement("ha-icon");
+      icon.setAttribute("icon", spec.icon);
+      const label = document.createElement("span");
+      label.textContent = t(spec.label);
+      item.append(icon, label);
+      item.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openAttachInput(button, spec.input);
+      });
+      return item;
+    });
+    menu.append(...items);
+    menu.addEventListener("keydown", (event) => {
+      const next = menuKey(event.key, items.indexOf(event.target), items.length);
+      if (next === null) return;
+      event.stopPropagation();
+      if (next === "close") {
+        if (event.key === "Escape") event.preventDefault();
+        closeAttachMenu(event.key === "Escape");
+        return;
+      }
+      event.preventDefault();
+      items[next].focus();
+    });
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "true");
+    button.parentElement?.append(menu);
+    attachMenu = { menu, button };
+    items[0].focus();
+  }
+
+  // A tap anywhere else, or Escape, closes the menu.
+  listen(window, "pointerdown", (event) => {
+    if (!attachMenu) return;
+    const path = event.composedPath?.() || [];
+    if (path.includes(attachMenu.menu) || path.includes(attachMenu.button)) return;
+    closeAttachMenu();
+  }, true);
+  listen(window, "keydown", (event) => {
+    if (attachMenu && event.key === "Escape") closeAttachMenu(true);
+  });
+
   form.addEventListener("click", (event) => {
     const attach = event.target.closest?.(".attach");
     if (attach?.closest?.(".composer")) {
       event.preventDefault();
       event.stopPropagation();
       if (pending.length >= MAX_ATTACH) return;
-      attach.closest(".composer-row, .input")?.querySelector(".file-input")?.click();
+      // Touch screens: a menu Images / Files (the photo picker needs an images-only input).
+      if (wantsAttachMenu(window.matchMedia?.bind(window))) toggleAttachMenu(attach);
+      else attach.closest(".composer-row, .input")?.querySelector(".file-input")?.click();
       return;
     }
     const send = event.target.closest?.(".send");
@@ -7069,6 +7839,17 @@ export async function mountAiWorkspace(root, options = {}) {
   const usageRangeEl = root.querySelector(".usage-range");
   const usageFiltersEl = root.querySelector(".usage-filters");
   const chatUsageEl = root.querySelector(".chat-usage");
+  // The header's usage line stays one line: refit when the header gets narrower or wider.
+  let usageFitWidth = 0;
+  const usageLineWatch = new ResizeObserver(() => {
+    if (!chatUsageEl || chatUsageEl.hidden) return;
+    const width = chatUsageEl.clientWidth;
+    if (width === usageFitWidth) return;
+    usageFitWidth = width;
+    fitUsageLine(chatUsageEl);
+  });
+  if (chatUsageEl) usageLineWatch.observe(chatUsageEl);
+  teardown.push(() => usageLineWatch.disconnect());
   let usageRange = "month";
   let usageAgent = "";
   let usageModel = "";
@@ -7324,15 +8105,31 @@ export async function mountAiWorkspace(root, options = {}) {
     return Number(count) === 1 ? t("usage_turn") : t("usage_turns");
   }
 
-  function cachedTokens(summary) {
-    return Number(summary?.cache_read_tokens || 0) + Number(summary?.cache_write_tokens || 0);
+  // Usage page token text: new tokens, plus the total incl. cache reads when the cache was read.
+  function tokenBits(summary) {
+    const bits = [`${tokenLabel(newTokens(summary))} ${t("usage_tokens")} ${t("usage_new")}`];
+    if (Number(summary?.cache_read_tokens || 0) > 0) {
+      bits.push(`${tokenLabel(countedTokens(summary))} ${t("usage_total_cached")}`);
+    }
+    return bits;
+  }
+
+  // Labels for the header's breakdown title.
+  function breakdownLabels() {
+    return {
+      new: t("usage_tip_new"),
+      total: t("usage_tip_total"),
+      cacheRead: t("usage_tip_cache_read"),
+      cacheWrite: t("usage_tip_cache_write"),
+      input: t("usage_tip_input"),
+      output: t("usage_tip_output"),
+      turns: t("usage_turns"),
+    };
   }
 
   // A summary's line in parts: before the cost, the cost, after it (the chat header swaps the cost).
   function usageParts(summary) {
-    const before = [`${tokenLabel(summary.total_tokens || 0)} ${t("usage_tokens")}`];
-    const cached = cachedTokens(summary);
-    if (cached) before.push(`${tokenLabel(cached)} ${t("usage_cached")}`);
+    const before = tokenBits(summary);
     let cost = "";
     if (summary.cost_usd != null) cost = money(summary.cost_usd);
     else if (summary.missing_cost) cost = t("usage_unknown_cost");
@@ -7350,16 +8147,43 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!data || !usageTracking) return;
     // A worker job's usage is stored on its own; the "last" line stays this turn's.
     if (chatUsageEl && showChatUsage && !data.worker) {
-      const cost = data.cost_usd == null ? t("usage_unknown_cost") : money(data.cost_usd);
+      const plan = isPlanItem(providerItems.find((item) => item.id === (data.agent_id || selectedAgent())));
+      // A plan turn has no $ in the header (its API-price estimate stays on the Usage page).
+      const cost = plan ? "" : data.cost_usd == null ? t("usage_unknown_cost") : formatMoney(data.cost_usd);
       setChatUsageLine(
         t("usage_last"),
-        { before: [tokenLabel(data.total_tokens || 0)], after: [] },
+        { tokens: formatTokens(newTokens(data)) },
         cost,
-        chatPlanSnap(),
+        plan ? chatPlanSnap() : null,
+        plan,
+        usageBreakdown(data, breakdownLabels()),
       );
     }
     refreshChatUsage();
     if (usageIsVisible()) loadUsage();
+  }
+
+  // The whole chat: new tokens (no cache reads) with units, then plan limits and/or the API-billed $
+  // (2 decimals), turns. The full breakdown is the line's title.
+  function showChatSummary(summary) {
+    const bits = {
+      tokens: `${formatTokens(newTokens(summary))} ${t("usage_tokens")}`,
+      turns: summary.turns ? `${summary.turns} ${turnWord(summary.turns)}` : "",
+    };
+    const current = providerItems.find((item) => item.id === selectedAgent());
+    const slot = headerCost(summary, providerItems, current);
+    let cost = slot.cost == null ? "" : formatMoney(slot.cost);
+    if (slot.missing && !slot.cost) cost = t("usage_unknown_cost");
+    let snap = slot.plan ? chatPlanSnap() : null;
+    if (slot.plan && !snap) {
+      // The chat's plan turns ran on another plan agent than the one picked now.
+      for (const row of summary.by_agent || []) {
+        snap = planSnapForAgent(providerItems.find((item) => item.id === row.agent_id), lastPlanQuota);
+        if (snap) break;
+      }
+    }
+    setChatUsageLine("", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
+    chatUsageShown.summary = summary;
   }
 
   async function refreshChatUsage() {
@@ -7385,8 +8209,7 @@ export async function mountAiWorkspace(root, options = {}) {
         chatUsageEl.hidden = true;
         return;
       }
-      const { before, cost, after } = usageParts(summary);
-      setChatUsageLine("", { before, after }, cost, chatPlanSnap());
+      showChatSummary(summary);
     } catch (_err) {
       /* keep last */
     }
@@ -7406,9 +8229,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (kind === "tts") {
       meta.textContent = `${tokenLabel(summary?.characters || 0)} ${t("usage_characters")} · ${summary?.turns || 0} ${t("usage_reads")}`;
     } else {
-      const cached = cachedTokens(summary);
-      const bits = [`${tokenLabel(summary?.total_tokens || 0)} ${t("usage_tokens")}`];
-      if (cached) bits.push(`${tokenLabel(cached)} ${t("usage_cached")}`);
+      const bits = tokenBits(summary || {});
       bits.push(`${summary?.turns || 0} ${turnWord(summary?.turns || 0)}`);
       meta.textContent = bits.join(" · ");
     }
@@ -7510,7 +8331,7 @@ export async function mountAiWorkspace(root, options = {}) {
     for (const label of [
       t("usage_model"),
       t("usage_turns"),
-      t("usage_tokens"),
+      `${t("usage_tokens")} (${t("usage_total_cached")})`,
       t("usage_cost"),
       t("usage_tokens_per_turn"),
       t("usage_cost_per_turn"),
@@ -7986,7 +8807,7 @@ export async function mountAiWorkspace(root, options = {}) {
       charts.className = "usage-charts";
       charts.append(
         usageChart(t("usage_chart_cost"), days, "cost_usd", (value) => money(value)),
-        usageChart(t("usage_chart_tokens"), days, "total_tokens", (value) => tokenLabel(value)),
+        usageChart(`${t("usage_chart_tokens")} (${t("usage_total_cached")})`, days, "total_tokens", (value) => tokenLabel(value)),
       );
       frag.appendChild(charts);
     }
@@ -8263,8 +9084,13 @@ export async function mountAiWorkspace(root, options = {}) {
   }
   listen(window, "location-changed", loadDictate);
   listen(window, "focus", loadDictate);
+  listen(window, "beforeunload", warnUnsaved);
+  listen(window, "online", reconcileQueue);
+  const reconcileTimer = window.setInterval(reconcileQueue, 10000);
+  teardown.push(() => window.clearInterval(reconcileTimer));
   listen(document, "visibilitychange", () => {
     loadDictate();
+    reconcileQueue();
     // Back on the page: a reply that finished meanwhile gets its dot, or is read when its chat is open.
     if (!document.hidden) void refreshSessions();
     if (sessionId && chatVisible()) watchPending(sessionId);

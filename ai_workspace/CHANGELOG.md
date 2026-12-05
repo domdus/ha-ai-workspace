@@ -1,5 +1,129 @@
 # Changelog
 
+## 1.6.3
+
+Everything from 1.6.3b1 to 1.6.3b9. Nothing needs to be changed in your setup.
+
+- **Update the runtime (App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.3`) together with this release.** Steering on Claude, Codex and Cursor agents, the retry after a lost Runtime session and the script view for worker job approvals need it. An older runtime keeps working (its messages are queued); the chat shows a hint when the runtime is older than 1.6.3.
+
+**Steering: send a message into a running reply**
+- New setting **Messages while a reply runs** (AI Workspace → Configure → Chat, YAML `busy_input`): **Queue** (default, as before) or **Steer**.
+- **Steer:** the message goes into the running reply after the agent's current step, before its next model call. A running tool call is never cut off; nothing of the reply is stopped, restarted or thrown away. If the reply ends first, the message is sent once as the next queued message.
+- The steered message shows inline where the agent took it: what was written before stays above, the reply continues below. It is still one turn (usage, history, title and the action row appear once at the end), and reloads, chat switches and other devices show the same order.
+- A chip above the message box shows a message waiting for the next step; remove it to take the message back. Once delivered, the chip goes away and the chat bubble is its only trace. The waiting message is kept in Home Assistant, so a reload or a locked phone does not lose it.
+- Works with cloud agents (OpenAI, Claude API, Gemini, OpenRouter, Ollama, Azure, compatible APIs), Claude SDK, Codex and Cursor. Text only: messages with attachments are queued. Panel and floating chat.
+
+**Queue**
+- Strict order: while prompts wait, a new message joins the end of the queue and never overtakes. Steering only applies while a reply runs.
+- A queued prompt that fails stays in place with the error and a retry button; later prompts wait for it.
+- The queue drains after the reply ends even if the page missed the end of the stream (checks again on return to the tab, on reconnect and every 10 s; never sends twice).
+- Queued prompts, including attachments, survive a reload. If they can't be stored, the page warns before reload or close.
+
+**Fallback and errors**
+- **No more loops:** a paused turn resumes by itself at most 3 times per kind of failure (with growing backoff), then stops with the real cause (e.g. "Runtime session lost", "Runtime not reachable", "API key invalid at OpenAI"). A health check saying "available" no longer restarts the same failing run every 5 minutes.
+- A Runtime session lost mid-stream is retried once on a fresh session from the chat history.
+- An invalid API key or expired sign-in skips that agent for the turn and names it; the key is never shown.
+- One status line per turn, updated in place, also after a reload. "X continues" only appears once X actually answered.
+
+**Chat header and usage**
+- The token figure shows **new tokens** only (input not read from cache + cache writes + output), e.g. `0.4M Tokens` instead of `32.2M`; the cost still prices cache reads. Hover/tap the line for the full breakdown.
+- Plan agents (Claude plan, ChatGPT plan, Cursor plan) show plan limits instead of an API-price estimate; mixed chats show plan limits plus the API-billed amount. Cost always with 2 decimals.
+- The line never wraps: when space is short, turns drop first, then tokens; plan limits and cost stay.
+- Usage page: cards and agent rows show new tokens and the total incl. cache reads, both labelled. Defined in docs/cost.md.
+
+**Approvals**
+- Approval cards show what an SSH call really runs: for commands that read a script from stdin (`bash -s`, `python3 -`, heredoc …) the script appears under **Command** as a code block with line count and short sha256; long scripts expand. Content decoded from Base64, hex or gzip is marked, and the worker's warnings are shown. Needs agent-worker 0.7.3 or later.
+- Works for MCP elicitation through the Runtime, cloud agents and worker jobs waiting for an approval. Allowing a worker job sends its digest, so it only applies to exactly the call shown.
+
+**Other fixes**
+- **Read-aloud:** the button returns to the speaker once the reply has been read, and audio focus is given back, so other apps on Android are no longer ducked afterwards.
+- **Phones and tablets:** the paperclip opens a small menu **Images** (photo picker) and **Files**.
+- **New version banner:** if the page runs an older AI Workspace than Home Assistant has installed, a banner offers "Reload". It saves the draft and queue first and never reloads on its own.
+- HA components theme: queue chips match the HA text field, the remove "X" on attachments is centred with a larger touch target, and approval cards keep the chat's side spacing.
+
+## 1.6.3b9
+
+**Queue keeps its order; new-version banner; UI fixes.**
+
+- Strict FIFO: while prompts wait, a new message joins the end of the queue and never overtakes. Steering only applies while a reply runs.
+- A queued prompt that fails stays in place, marked with the error and a retry button; later prompts wait for it.
+- The queue drains after the server's turn ends even if the page missed the stream's end (checks again on return to the tab, on reconnect and every 10 s; never sends twice).
+- Queued prompts, including attachments, survive a reload (IndexedDB). If they can't be stored, the page warns before reload or close.
+- If the page runs an older AI Workspace than Home Assistant has installed, a banner offers "Reload". It saves the draft and queue first and never reloads on its own. `/api/ai_workspace/ui` now reports `version`.
+- HA components theme: queue chips are rectangular like the HA text field. The remove "X" on attachments is centred, with a 32px touch target. Approval/question cards keep the chat column's side spacing.
+
+## 1.6.3b8
+
+**Chat header shows new tokens, not cache reads.**
+
+- The header's token figure is now **new tokens** only: input not read from cache + cache writes + output (e.g. `0.4M Tokens` instead of `32.2M`). Cache reads, ~99% of a Claude agent's tokens, are left out; the cost still prices them.
+- The "cached" item is gone from the header. Hover/tap the line for the breakdown: new, total incl. cache reads, cache reads, cache writes, input, output, turns.
+- One line as before; when space is short turns drop first, then tokens; plan limits and cost stay.
+- Usage page: cards and agent rows show new tokens and the total incl. cache reads, both labelled; charts and the model table say "total incl. cache reads". Usage summaries carry `new_tokens`. Defined in docs/cost.md.
+
+## 1.6.3b7
+
+**Chat header usage line stays on one line.**
+
+- Mixed chats show plan limits plus just the amount (e.g. `5h 0% · W 7% · $14.49`); the "API-billed" label is gone. Its explanation (API-billed cost of this chat, plan turns not included) is in the amount's tooltip.
+- The line never wraps: when space is short it drops the cache count first, then turns, then tokens; plan limits and cost stay, an ellipsis is the last resort. Hover/tap shows the full line; all details stay on the Usage page. Panel and floating chat.
+
+## 1.6.3b6
+
+**Fallback no longer loops; honest chat cost header.**
+
+- A paused turn resumes by itself at most 3 times per kind of failure (with growing backoff), then stops with the real cause (e.g. "Runtime session lost", "Runtime not reachable", "API key invalid at OpenAI") – send the message again to retry. A health check saying "available" no longer restarts the same failing run every 5 minutes.
+- A Runtime session lost mid-stream (Runtime stopped or moved, `Response payload is not completed`) is retried once on a fresh session from the chat history, on the Runtime that answers now.
+- An invalid API key or expired sign-in is not "temporarily unavailable": that agent is skipped for the turn and named; the key is never shown.
+- One status line per turn, updated in place (switched, could not take over, paused, resumed), also after a reload. "X continues" only appears once X actually answered; otherwise "X could not take over (reason)".
+- Chat header: cost always with 2 decimals, tokens with units. Plan agents (Claude plan, ChatGPT plan, Cursor plan) show plan limits instead of an API-price estimate; mixed chats show plan limits plus only the API-billed cost.
+
+## 1.6.3b5
+
+**Steered messages appear where they went into the reply.**
+
+- A message steered into a running reply now shows inline at the point the agent took it: text and tool steps written before stay above it, the reply continues below it. Several steers split the reply several times, in order.
+- It is still one turn: usage, history, plan quota, title and the action row (copy, read aloud, time) appear once at the end; copy and read aloud cover the whole reply.
+- The position is stored with the message, so reloads, chat switches and other devices show the same order. Older chats look as before. Cloud agents and Runtime engines (Claude SDK, Codex, Cursor); panel and floating chat.
+
+## 1.6.3b4
+
+**Approval cards show the script; photo picker on phones.**
+
+- Approval cards now show what an SSH call really runs: for commands that read a script from stdin (`bash -s`, `sh`, `python3 -`, heredoc …) the script appears under **Command** as a code block, with line count and short sha256. Long scripts show the first 15 lines and expand to all. Content decoded from Base64 (or hex, gzip …) is marked as such; warnings from the worker are shown. Needs agent-worker 0.7.3 or later.
+- Works on every path: MCP elicitation through the Runtime, cloud agents' elicitation, and worker jobs waiting for an approval (the Runtime reads the full script from the worker's job API). A message that cannot be split into parts is shown in full instead of a cut command.
+- Allowing a worker job's approval now sends its digest, so it only applies to exactly the call shown.
+- Phones and tablets: the paperclip opens a small menu **Images** (opens the photo picker / gallery) and **Files**. On desktop it opens the file dialog directly, as before. Panel and floating chat.
+
+## 1.6.3b3
+
+**Steering: the chip goes away once the message is delivered.**
+
+- Fixed: after a message was steered into a running reply, its chip above the message box could stay on **Sending into this reply…** with a cancel button, although the chat already showed it as **Steered into the reply** (mostly Claude SDK, Codex and Cursor agents; also cloud agents). The chip now disappears as soon as the message is delivered; the chat bubble is its only trace.
+- The cancel button is only shown while the message still waits for the next step. Once handed to the Runtime it can no longer be taken back, so the chip shows no cancel button. A cancel tapped in a race just removes the chip.
+- If the reply ends first, the chip turns into the normal queued message, as before.
+- After a reload or a chat switch the chips follow Home Assistant's list; delivered messages never come back as a chip.
+
+## 1.6.3b2
+
+**Steering: send a message into a reply that is still running.**
+
+- New setting **Messages while a reply runs** (AI Workspace → Configure → Chat, YAML `busy_input`): **Queue** (default, as before) or **Steer**.
+- **Steer:** the message goes into the running reply after the agent's current step, before its next model call. A running tool call is never cut off; nothing of the reply is stopped, restarted or thrown away.
+- If the reply ends before the agent could take it, the message becomes the next queued message and is sent once after the reply.
+- The waiting message is kept in Home Assistant, so a reload or a locked phone does not lose it. A chip above the message box shows it (**Goes into this reply at the next step**); once delivered it shows in the chat as **Steered into the reply**. Remove the chip to take it back. Panel and floating chat.
+- Works with cloud agents (OpenAI, Claude API, Gemini, OpenRouter, Ollama, Azure, compatible APIs; at each tool step), Claude SDK (Claude Code streaming input), Codex (`turn/steer`) and Cursor (run steering). Text only: messages with attachments are queued. Assist agents and older Runtimes queue as before.
+- **Update the Runtime to 1.6.3b2** for steering on Claude, Codex and Cursor agents. An older Runtime keeps working; its messages are queued.
+
+## 1.6.3b1
+
+**Read-aloud button goes back to the speaker when the reply is done.**
+
+- Fixed (since 1.6.2b6): after the last part of a reply was read, its button stayed on pause. It now returns to the speaker once nothing is left to play, by hand and with automatic read-aloud (there it shows pause until the turn has finished streaming).
+- Audio focus is given back after reading again, so other apps on Android are no longer ducked afterwards.
+- One button as before: speaker starts, pause pauses, play resumes. Panel and floating chat.
+- No Runtime update needed.
+
 ## 1.6.2
 
 Everything from 1.6.2b1 to 1.6.2b9, plus a Stop fix in the Runtime's MCP proxy. Nothing needs to be changed in your setup.

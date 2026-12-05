@@ -45,6 +45,14 @@ PROMOTION_LOCK_SECONDS = 600
 PAUSE_MIN_SECONDS = 30
 PAUSE_MAX_SECONDS = 3600
 PAUSE_GIVE_UP_SECONDS = 24 * 3600
+# A paused turn resumes by itself at most this often for the same kind of failure; then it stops
+# with the real cause. A probe that says "available" means little when the run keeps failing.
+MAX_RESUME_ATTEMPTS = 3
+# Extra wait before the 2nd and 3rd automatic resume of a turn (on top of the agent's own backoff).
+RESUME_BACKOFF_SECONDS = (0, 300, 900)
+# What a failure is about, when the kind alone is not precise enough.
+DETAIL_API_KEY = "api_key"
+DETAIL_SESSION = "session"
 
 CAP_CHAT = "chat"
 CAP_WORKSPACE = "workspace"
@@ -59,6 +67,7 @@ class Failure:
     reset_at: int | None = None
     engine: str = ""
     window: str = ""
+    detail: str = ""
 
 
 # --- Classifier -------------------------------------------------------------------------------
@@ -93,6 +102,14 @@ _TIMEOUT_TEXT = re.compile(
 _OVERLOADED_TEXT = re.compile(
     r"overloaded|\b5(?:00|02|03|29)\b|service unavailable|internal server error|bad gateway"
     r"|server error|temporarily unavailable|capacity|try again later",
+    re.IGNORECASE,
+)
+_API_KEY_TEXT = re.compile(
+    r"(?:invalid|incorrect|wrong|missing)[\s_-]*(?:x-)?api[\s_-]*key|api[\s_-]*key (?:is )?(?:invalid|not valid)",
+    re.IGNORECASE,
+)
+_SESSION_TEXT = re.compile(
+    r"payload is not completed|session (?:sync failed|lost|not found|is gone)|runtime session",
     re.IGNORECASE,
 )
 _CONNECTION_TEXT = re.compile(
@@ -142,6 +159,16 @@ def classify_text(text: object) -> str | None:
     return None
 
 
+def failure_detail(kind: str | None, text: object) -> str:
+    """The finer cause: an invalid API key (not a sign-in to renew), or a lost Runtime session."""
+    raw = str(text or "")
+    if kind == KIND_AUTH and _API_KEY_TEXT.search(raw):
+        return DETAIL_API_KEY
+    if kind in (KIND_CONNECTION, KIND_TIMEOUT, None) and _SESSION_TEXT.search(raw):
+        return DETAIL_SESSION
+    return ""
+
+
 def classify_failure(event: Mapping[str, Any] | None) -> Failure | None:
     """A chat error event -> the provider failure behind it, or None when no other agent should try."""
     if not isinstance(event, Mapping) or event.get("type") != "error":
@@ -153,28 +180,40 @@ def classify_failure(event: Mapping[str, Any] | None) -> Failure | None:
     reset = _int(event.get("reset_at"))
     if code.endswith("_plan_rejected"):
         return Failure(KIND_LIMIT, reset, engine or code.split("_", 1)[0], str(event.get("window") or ""))
+    message = event.get("message")
     if code in _AUTH_CODES:
-        return Failure(KIND_AUTH, None, engine or code.split("_", 1)[0])
+        return Failure(KIND_AUTH, None, engine or code.split("_", 1)[0], detail=failure_detail(KIND_AUTH, message))
+    if event.get("session_lost"):
+        return Failure(KIND_CONNECTION, None, engine, detail=DETAIL_SESSION)
     if event.get("status") not in (None, ""):
         # The HTTP status is the provider's own answer: a 400 or 404 is the request, not the provider.
         kind = classify_status(event.get("status"))
-        return Failure(kind, reset, engine) if kind else None
+        return Failure(kind, reset, engine, detail=failure_detail(kind, message)) if kind else None
     if event.get("timeout"):
         return Failure(KIND_TIMEOUT, None, engine)
     if event.get("connection"):
-        return Failure(KIND_CONNECTION, None, engine)
-    kind = classify_text(event.get("message"))
-    return Failure(kind, reset if kind == KIND_LIMIT else None, engine) if kind else None
+        return Failure(KIND_CONNECTION, None, engine, detail=failure_detail(KIND_CONNECTION, message))
+    kind = classify_text(message)
+    if kind is None and _SESSION_TEXT.search(str(message or "")):
+        return Failure(KIND_CONNECTION, None, engine, detail=DETAIL_SESSION)
+    return Failure(kind, reset if kind == KIND_LIMIT else None, engine, detail=failure_detail(kind, message)) if kind else None
 
 
 def classify_exception(exc: BaseException) -> Failure | None:
     """An exception out of an agent's turn. A cancelled turn is never a failure."""
     if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, GeneratorExit)):
         return None
+    try:
+        from aiohttp import ClientPayloadError
+    except ImportError:  # pragma: no cover - aiohttp ships with Home Assistant
+        ClientPayloadError = ()  # type: ignore[assignment]
+    if (ClientPayloadError and isinstance(exc, ClientPayloadError)) or _SESSION_TEXT.search(str(exc)):
+        # The stream broke off mid-turn: the Runtime (or its session) went away.
+        return Failure(KIND_CONNECTION, detail=DETAIL_SESSION)
     status = getattr(exc, "status", None)
     if status is not None:
         kind = classify_status(status)
-        return Failure(kind) if kind else None
+        return Failure(kind, detail=failure_detail(kind, exc)) if kind else None
     if isinstance(exc, TimeoutError):
         return Failure(KIND_TIMEOUT)
     try:
@@ -186,7 +225,7 @@ def classify_exception(exc: BaseException) -> Failure | None:
     if (ClientConnectionError and isinstance(exc, ClientConnectionError)) or isinstance(exc, ConnectionError):
         return Failure(KIND_CONNECTION)
     kind = classify_text(str(exc))
-    return Failure(kind) if kind else None
+    return Failure(kind, detail=failure_detail(kind, exc)) if kind else None
 
 
 # --- Capabilities -----------------------------------------------------------------------------

@@ -36,6 +36,7 @@
             "data": {
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
+              "busy_input": "Zprávy během odpovědi",
               "enable_sidebar": "Zobrazit AI Workspace v postranním panelu",
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
@@ -47,6 +48,7 @@
             "data_description": {
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
+              "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
               "enable_sidebar": "Přidá AI Workspace do postranního panelu Home Assistant. Vypnuto: správci mohou /ai-workspace stále otevřít přímo.",
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
@@ -151,6 +153,7 @@
             "data": {
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
+              "busy_input": "Zprávy během odpovědi",
               "enable_sidebar": "Zobrazit AI Workspace v postranním panelu",
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
@@ -162,6 +165,7 @@
             "data_description": {
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
+              "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
               "enable_sidebar": "Přidá AI Workspace do postranního panelu Home Assistant. Vypnuto: správci mohou /ai-workspace stále otevřít přímo.",
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
@@ -702,6 +706,12 @@
         "off": "Vypnuto",
         "new_message": "Při nové zprávě",
         "after_reset": "Po obnovení nebo čekání"
+      }
+    },
+    "busy_input": {
+      "options": {
+        "queue": "Fronta",
+        "steer": "Řízení"
       }
     },
     "task_chat": {

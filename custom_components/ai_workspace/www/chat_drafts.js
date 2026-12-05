@@ -146,6 +146,8 @@ export async function drainQueue(id, queues, deps, { pollMs = 2000, maxPolls = 1
       continue;
     }
     const list = queues.of(id);
+    // A failed prompt keeps its place: nothing behind it may go first.
+    if (list[0]?.failed) return "error";
     const turn = list.shift();
     if (!turn) return "empty";
     const result = await send(id, turn);
@@ -161,7 +163,8 @@ export async function drainQueue(id, queues, deps, { pollMs = 2000, maxPolls = 1
       return "gone";
     }
     if (result !== "ok") {
-      // Nothing is lost: the prompt goes back and waits until the chat is opened again.
+      // Nothing is lost: the prompt goes back, marked, and waits for a retry in its chat.
+      turn.failed = true;
       list.unshift(turn);
       return "error";
     }

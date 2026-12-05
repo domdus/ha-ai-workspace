@@ -217,3 +217,43 @@ def test_dashboard_chat_filter_scopes_totals(tmp_path) -> None:
     assert {row["id"] for row in filtered["filters"]["chats"]} == {kitchen.id, other.id}
     assert everyone["totals"]["all"]["turns"] == 2
     store.close()
+
+
+def test_new_tokens_leave_out_cache_reads(tmp_path) -> None:
+    store = Store(tmp_path / "usage.sqlite")
+    # Claude style: cache apart from input, stored total without cache.
+    store.add_usage(
+        user_id="user-1",
+        session_id="s1",
+        agent_id="claude-1",
+        agent="Claude",
+        provider="claude",
+        prompt_tokens=300,
+        completion_tokens=900,
+        cache_read_tokens=120_000,
+        cache_write_tokens=2_000,
+        total_tokens=1_200,
+        cost_usd=0.1,
+    )
+    # OpenAI style: cache inside prompt.
+    store.add_usage(
+        user_id="user-1",
+        session_id="s1",
+        agent_id="gpt-1",
+        agent="OpenAI",
+        provider="openai",
+        prompt_tokens=10_000,
+        completion_tokens=500,
+        cache_read_tokens=8_000,
+        total_tokens=10_500,
+        cost_usd=0.01,
+    )
+    summary = store.summarize_usage(session_id="s1")
+    assert summary["total_tokens"] == 123_200 + 10_500
+    assert summary["new_tokens"] == 3_200 + 2_500
+    by_agent = {row["agent_id"]: row for row in store.usage_by_agent(session_id="s1")}
+    assert by_agent["claude-1"]["new_tokens"] == 3_200
+    assert by_agent["gpt-1"]["new_tokens"] == 2_500
+    models = store.usage_by_model(session_id="s1")
+    assert sum(row["new_tokens"] for row in models) == 5_700
+    assert store.last_usage(session_id="s1")["new_tokens"] == 2_500

@@ -36,6 +36,7 @@
             "data": {
               "default_agent": "Defaŭlta agento",
               "model_switcher": "Montri modelelektilon",
+              "busy_input": "Mesaĝoj dum respondo",
               "enable_sidebar": "Montri AI Workspace en la flanka strio",
               "enable_overlay": "Montri ŝveban AI-butonon",
               "enable_dictate": "Montri diktan butonon",
@@ -47,6 +48,7 @@
             "data_description": {
               "default_agent": "Agento, per kiu nova babilo komenciĝas. Ĉiu babilo memoras la agenton (kaj modelon) lastfoje uzitan. Laste uzita: la agento, kiun vi plej lastatempe elektis en ĉi tiu retumilo. Kiam la rezerva agento estas ŝaltita, ĝia agentolisto decidas anstataŭe.",
               "model_switcher": "Defaŭlte malŝaltita. Aldonas modelelektilon apud la agentelektilo, por ke babilo povu uzi alian modelon de la sama agento. La propra modelo de la agento restas la defaŭlta.",
+              "busy_input": "Vico (defaŭlte): mesaĝo sendita dum la agento ankoraŭ respondas foriras kiam la respondo finiĝis. Stiri: ĝi eniras la kurantan respondon post la nuna paŝo de la agento (kuranta ilvoko neniam estas interrompita, nenio de la respondo perdiĝas). Se la respondo finiĝas antaŭe, la mesaĝo estas envicigita kaj sendita unufoje poste.",
               "enable_sidebar": "Aldonas AI Workspace al la flanka strio de Home Assistant. Malŝalte, administrantoj ankoraŭ povas malfermi /ai-workspace rekte.",
               "enable_overlay": "Ronda AI-butono en la angulo de ĉiu paĝo de Home Assistant, por ke vi povu demandi sen forlasi la paĝon. Ĉe paĝoj de Agordoj ĝi sidas pli alte por ne kovri aliajn butonojn.",
               "enable_dictate": "Mikrofona butono en la mesaĝa kampo. Kaŝu ĝin se vi neniam diktas.",
@@ -151,6 +153,7 @@
             "data": {
               "default_agent": "Defaŭlta agento",
               "model_switcher": "Montri modelelektilon",
+              "busy_input": "Mesaĝoj dum respondo",
               "enable_sidebar": "Montri AI Workspace en la flanka strio",
               "enable_overlay": "Montri ŝveban AI-butonon",
               "enable_dictate": "Montri diktan butonon",
@@ -162,6 +165,7 @@
             "data_description": {
               "default_agent": "Agento, per kiu nova babilo komenciĝas. Ĉiu babilo memoras la agenton (kaj modelon) lastfoje uzitan. Laste uzita: la agento, kiun vi plej lastatempe elektis en ĉi tiu retumilo. Kiam la rezerva agento estas ŝaltita, ĝia agentolisto decidas anstataŭe.",
               "model_switcher": "Defaŭlte malŝaltita. Aldonas modelelektilon apud la agentelektilo, por ke babilo povu uzi alian modelon de la sama agento. La propra modelo de la agento restas la defaŭlta.",
+              "busy_input": "Vico (defaŭlte): mesaĝo sendita dum la agento ankoraŭ respondas foriras kiam la respondo finiĝis. Stiri: ĝi eniras la kurantan respondon post la nuna paŝo de la agento (kuranta ilvoko neniam estas interrompita, nenio de la respondo perdiĝas). Se la respondo finiĝas antaŭe, la mesaĝo estas envicigita kaj sendita unufoje poste.",
               "enable_sidebar": "Aldonas AI Workspace al la flanka strio de Home Assistant. Malŝalte, administrantoj ankoraŭ povas malfermi /ai-workspace rekte.",
               "enable_overlay": "Ronda AI-butono en la angulo de ĉiu paĝo de Home Assistant, por ke vi povu demandi sen forlasi la paĝon. Ĉe paĝoj de Agordoj ĝi sidas pli alte por ne kovri aliajn butonojn.",
               "enable_dictate": "Mikrofona butono en la mesaĝa kampo. Kaŝu ĝin se vi neniam diktas.",
@@ -702,6 +706,12 @@
         "off": "Malŝaltita",
         "new_message": "Ĉe nova mesaĝo",
         "after_reset": "Post restarigo aŭ atendo"
+      }
+    },
+    "busy_input": {
+      "options": {
+        "queue": "Vico",
+        "steer": "Stiri"
       }
     },
     "task_chat": {

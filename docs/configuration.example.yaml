@@ -24,6 +24,7 @@ ai_workspace:
   cross_chat: false
   default_agent: "" # agent title or id; empty = last used in the browser
   model_switcher: false
+  busy_input: queue # queue | steer — messages sent while a reply runs
   keep_chats: 30
   stt_engine: browser
   tts_engine: off

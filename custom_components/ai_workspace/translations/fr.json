@@ -36,6 +36,7 @@
             "data": {
               "default_agent": "Agent par défaut",
               "model_switcher": "Afficher le sélecteur de modèle",
+              "busy_input": "Messages pendant une réponse",
               "enable_sidebar": "Afficher AI Workspace dans la barre latérale",
               "enable_overlay": "Afficher le bouton IA flottant",
               "enable_dictate": "Afficher le bouton de dictée",
@@ -47,6 +48,7 @@
             "data_description": {
               "default_agent": "Agent utilisé par une nouvelle discussion. Chaque discussion retient l'agent (et le modèle) utilisé en dernier. Dernier utilisé : l'agent choisi le plus récemment dans ce navigateur. Quand le secours est activé, c'est sa liste d'agents qui décide.",
               "model_switcher": "Désactivé par défaut. Ajoute un sélecteur de modèle à côté du sélecteur d'agent, pour qu'une discussion utilise un autre modèle du même agent. Le modèle de l'agent reste celui par défaut.",
+              "busy_input": "File d'attente (par défaut) : un message envoyé pendant que l'agent répond encore part quand la réponse est terminée. Orienter : il entre dans la réponse en cours après l'étape actuelle de l'agent (un appel d'outil en cours n'est jamais interrompu, rien de la réponse n'est perdu). Si la réponse se termine avant, le message est mis en file et envoyé une fois après.",
               "enable_sidebar": "Ajoute AI Workspace à la barre latérale de Home Assistant. Désactivé : les administrateurs peuvent toujours ouvrir /ai-workspace directement.",
               "enable_overlay": "Un bouton IA rond dans le coin de chaque page Home Assistant, pour poser une question sans quitter la page. Sur les pages Paramètres, il est placé plus haut pour ne pas cacher d’autres boutons.",
               "enable_dictate": "Bouton micro dans le champ de message. Masquez-le si vous ne dictez jamais.",
@@ -151,6 +153,7 @@
             "data": {
               "default_agent": "Agent par défaut",
               "model_switcher": "Afficher le sélecteur de modèle",
+              "busy_input": "Messages pendant une réponse",
               "enable_sidebar": "Afficher AI Workspace dans la barre latérale",
               "enable_overlay": "Afficher le bouton IA flottant",
               "enable_dictate": "Afficher le bouton de dictée",
@@ -162,6 +165,7 @@
             "data_description": {
               "default_agent": "Agent utilisé par une nouvelle discussion. Chaque discussion retient l'agent (et le modèle) utilisé en dernier. Dernier utilisé : l'agent choisi le plus récemment dans ce navigateur. Quand le secours est activé, c'est sa liste d'agents qui décide.",
               "model_switcher": "Désactivé par défaut. Ajoute un sélecteur de modèle à côté du sélecteur d'agent, pour qu'une discussion utilise un autre modèle du même agent. Le modèle de l'agent reste celui par défaut.",
+              "busy_input": "File d'attente (par défaut) : un message envoyé pendant que l'agent répond encore part quand la réponse est terminée. Orienter : il entre dans la réponse en cours après l'étape actuelle de l'agent (un appel d'outil en cours n'est jamais interrompu, rien de la réponse n'est perdu). Si la réponse se termine avant, le message est mis en file et envoyé une fois après.",
               "enable_sidebar": "Ajoute AI Workspace à la barre latérale de Home Assistant. Désactivé : les administrateurs peuvent toujours ouvrir /ai-workspace directement.",
               "enable_overlay": "Un bouton IA rond dans le coin de chaque page Home Assistant, pour poser une question sans quitter la page. Sur les pages Paramètres, il est placé plus haut pour ne pas cacher d’autres boutons.",
               "enable_dictate": "Bouton micro dans le champ de message. Masquez-le si vous ne dictez jamais.",
@@ -702,6 +706,12 @@
         "off": "Désactivé",
         "new_message": "À chaque nouveau message",
         "after_reset": "Après réinitialisation ou délai"
+      }
+    },
+    "busy_input": {
+      "options": {
+        "queue": "File d'attente",
+        "steer": "Orienter"
       }
     },
     "task_chat": {

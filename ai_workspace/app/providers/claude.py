@@ -8,6 +8,7 @@ how Claude Code signs in.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -35,6 +36,7 @@ from app.providers.cursor import CursorRuntime, _take_worker_usage, apply_handof
 from app.redact import redact
 from app.settings import Settings
 from app.small_talk import wants_house_tools
+from app.steer import STEER_READY, steer_hub
 from app.store import Session
 from app.titles import clean_title, title_prompt
 
@@ -254,7 +256,64 @@ def user_content(message: str, images: list[dict] | None) -> str | list[dict[str
 
 
 async def _stream_prompt(content: list[dict[str, Any]]):
-    yield {"type": "user", "message": {"role": "user", "content": content}, "parent_tool_use_id": None}
+    yield _user_frame(content)
+
+
+def _user_frame(content: str | list[dict[str, Any]]) -> dict[str, Any]:
+    return {"type": "user", "message": {"role": "user", "content": content}, "parent_tool_use_id": None}
+
+
+class SteerInput:
+    """The turn's prompt as streaming input that stays open while the turn runs (steering).
+
+    A message steered in is written to Claude Code's stdin while it works; Claude Code takes it
+    at its next step (after the running tool call), without interrupting the turn. After the
+    first result no more messages are taken (``steer`` answers False: Home Assistant queues it),
+    and the input ends, so Claude Code finishes once what it already has is done.
+    """
+
+    def __init__(self, first: str | list[dict[str, Any]]) -> None:
+        self.first = first
+        self._queue: asyncio.Queue = asyncio.Queue()
+        self.open = True
+        self.sent = 0
+
+    async def messages(self):
+        yield _user_frame(self.first)
+        while True:
+            text = await self._queue.get()
+            if text is None:
+                return
+            yield _user_frame(str(text))
+
+    async def steer(self, text: str) -> bool:
+        if not self.open or not str(text or "").strip():
+            return False
+        self._queue.put_nowait(str(text))
+        self.sent += 1
+        return True
+
+    def close(self) -> None:
+        if self.open:
+            self.open = False
+            self._queue.put_nowait(None)
+
+
+_USAGE_SUMS = ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_write_tokens", "total_tokens")
+
+
+def add_usage(total: dict[str, Any] | None, more: dict[str, Any]) -> dict[str, Any]:
+    """One usage event for a turn that, after a steered message, ran more than one Claude Code turn."""
+    if total is None:
+        return dict(more)
+    out = dict(total)
+    for key in _USAGE_SUMS:
+        out[key] = _int_usage(out.get(key)) + _int_usage(more.get(key))
+    costs = [value for value in (out.get("cost_usd"), more.get("cost_usd")) if isinstance(value, (int, float))]
+    out["cost_usd"] = sum(costs) if costs else None
+    out["model"] = out.get("model") or more.get("model") or ""
+    out["run_id"] = out.get("run_id") or more.get("run_id") or ""
+    return out
 
 
 def is_auth_failure(*texts: object, api_error: str = "", status: object = None) -> bool:
@@ -456,6 +515,7 @@ class ClaudeProvider:
         allow_internet: bool = False,
         fresh: bool = False,
         no_tools: bool = False,
+        steer: bool = False,
         **_kwargs,
     ) -> AsyncIterator[dict]:
         credential = resolve_credential(self.settings, api_key)
@@ -521,14 +581,28 @@ class ClaudeProvider:
         finished = False
         plan_seen = False
         api_error = ""
+        hub = steer_hub(self.runtime) if steer else None
+        steering = SteerInput(content) if hub is not None else None
+        steerer = steering.steer if steering is not None else None
+        # A steered turn can end with more than one result: one usage event for all of them.
+        held_usage: dict[str, Any] | None = None
         try:
             self.settings.workspace_dir.mkdir(parents=True, exist_ok=True)
             options = ClaudeAgentOptions(**options_kwargs)
-            stream = query(prompt=content if isinstance(content, str) else _stream_prompt(content), options=options)
+            if steering is not None:
+                prompt_in: Any = steering.messages()
+            else:
+                prompt_in = content if isinstance(content, str) else _stream_prompt(content)
+            stream = query(prompt=prompt_in, options=options)
+            if hub is not None and steerer is not None:
+                hub.open(session.id, steerer)
+                yield dict(STEER_READY)
             # Read the stream to its end: leaving it early closes the SDK's generator from the wrong task.
             book = self.runtime.plan_quota
             async for sdk_message in stream:
-                if finished:
+                # A message steered in may still run as a turn of its own after the first result:
+                # its reply belongs to this one, nothing of it is dropped.
+                if finished and not (steering is not None and steering.sent):
                     continue
                 for notice in plan_events_from_sdk(book, "claude", sdk_message, credential_id(credential)):
                     plan_seen = True
@@ -541,6 +615,11 @@ class ClaudeProvider:
                         self._context[session.id] = size
                 if isinstance(sdk_message, ResultMessage):
                     finished = True
+                    if steering is not None:
+                        # Messages from now on are queued in Home Assistant; the input ends.
+                        steering.close()
+                        if hub is not None:
+                            hub.close(session.id, steerer)
                     sid = str(sdk_message.session_id or "")
                     if sid:
                         on_agent_id(sid)
@@ -550,6 +629,9 @@ class ClaudeProvider:
                         event = plan_rejection_error("claude", snap)
                         if not event.get("message"):
                             event["message"] = API_ERRORS.get("rate_limit", "")
+                    if steering is not None and event.get("type") == "usage":
+                        held_usage = add_usage(held_usage, event)
+                        continue
                     yield event
                 # Worker jobs (agent_run / agent_job) this chat finished over the MCP proxy.
                 for worker in _take_worker_usage(self.runtime, session.id):
@@ -567,6 +649,13 @@ class ClaudeProvider:
             else:
                 logger.warning("claude turn failed session=%s: %s", session.id, text)
                 yield error_event(text)
+        finally:
+            if steering is not None:
+                steering.close()
+            if hub is not None:
+                hub.close(session.id, steerer)
+        if held_usage is not None:
+            yield held_usage
         # Worker jobs that finished after the last streamed message, or before a failed turn, still count.
         for worker in _take_worker_usage(self.runtime, session.id):
             yield worker
