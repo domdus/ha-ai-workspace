@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.4b2
+
+- **HA components theme:** queued and steer chips above the message box have one shape again – same fill and corner radius as HA's message field (rounded top, square bottom), no extra pill outline. The text starts at the same left edge as the message text, the remove (×) button sits centred on the right. Standard theme unchanged.
+
 ## 1.6.4b1
 
 **Pending approvals no longer depend on the chat turn.**
