@@ -19,6 +19,29 @@ _SKIP = frozenset({"usage"})
 _QUEUE_MAX = 2000
 
 
+def settled_replay(events: list[dict[str, Any]], dismissed: Any = ()) -> list[dict[str, Any]]:
+    """The events a page that comes back gets: no card for an approval that is already settled.
+
+    An approval shows up as an "approval" event when it opens and again when it is answered,
+    expires or goes. Replaying both rebuilt an answered card ("Allowed.") on every chat switch;
+    only approvals still open (and not dismissed by the user) are replayed.
+    """
+    done = set(dismissed or ())
+    for event in events:
+        card = event.get("approval") if event.get("type") == "approval" else None
+        if isinstance(card, dict) and card.get("id") and (card.get("status") or "pending") != "pending":
+            done.add(str(card["id"]))
+    if not done:
+        return events
+    out = []
+    for event in events:
+        card = event.get("approval") if event.get("type") == "approval" else None
+        if isinstance(card, dict) and str(card.get("id") or "") in done:
+            continue
+        out.append(event)
+    return out
+
+
 class LiveTurn:
     def __init__(self) -> None:
         self.events: list[dict[str, Any]] = []

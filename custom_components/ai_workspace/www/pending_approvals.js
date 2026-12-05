@@ -69,3 +69,51 @@ export function originLabel(card, t) {
 export function pendingUrl(api, visible) {
   return `${api}/pending_approvals${visible ? "?visible=1" : ""}`;
 }
+
+// --- settled cards and the X (1.6.4b3) ---------------------------------------------------------
+// An approval that was answered, expired or went away is settled: it is never built as a card
+// again (chat switch, replay of a running reply, a poll that still lists the job as waiting).
+
+export function isSettled(card) {
+  return !!card?.status && card.status !== "pending";
+}
+
+// Remember a settled approval by id; one the user answered (allow/deny) also by its keys, so a
+// twin (same digest, e.g. the polled card of a job that still lists it a moment) is not shown.
+// An elicitation that closed with its tool call ("cancel"/"ended") hands over to the polled card.
+export const ANSWERED = new Set(["accept", "decline"]);
+
+export function rememberSettled(settled, card) {
+  if (!settled || !card) return;
+  if (card.id) settled.add(`i:${card.id}`);
+  if (ANSWERED.has(card.status)) approvalKeys(card).forEach((key) => settled.add(key));
+}
+
+// Whether a card from any path (elicitation event, live replay, session list, pending poll) may
+// be built: not settled, not dismissed by the user, not a twin of an answered approval.
+export function mayShow(card, settled, dismissed) {
+  if (!card?.id || isSettled(card)) return false;
+  if (dismissed?.has(card.id)) return false;
+  if (settled?.has(`i:${card.id}`)) return false;
+  return !approvalKeys(card).some((key) => settled?.has(key));
+}
+
+// What the X does: an open card is only hidden here (it stays behind the badge, nothing is
+// answered); an answered or stale card goes for good (and is remembered on the server).
+export function closeAction(entry) {
+  return entry?.closed || isSettled(entry?.data) ? "remove" : "hide";
+}
+
+// The badge counts open cards of other chats and the open cards hidden with the X.
+export function badgeCount(entries) {
+  let count = 0;
+  for (const entry of entries || []) {
+    if (!entry || entry.closed) continue;
+    if (entry.where === "elsewhere" || entry.parked) count += 1;
+  }
+  return count;
+}
+
+export function dismissUrl(api, id) {
+  return `${api}/approvals/${encodeURIComponent(id)}/dismiss`;
+}

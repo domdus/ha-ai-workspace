@@ -84,7 +84,21 @@ const {
   `./steer_state.js${CACHE}`
 );
 const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
-const { PENDING_POLL_MS, sameApproval, placeApprovals, allowOptions, answerBody, originLabel, pendingUrl } = await import(
+const {
+  PENDING_POLL_MS,
+  sameApproval,
+  placeApprovals,
+  allowOptions,
+  answerBody,
+  originLabel,
+  pendingUrl,
+  isSettled,
+  rememberSettled,
+  mayShow,
+  closeAction,
+  badgeCount,
+  dismissUrl,
+} = await import(
   `./pending_approvals.js${CACHE}`
 );
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
@@ -2260,6 +2274,10 @@ export async function mountAiWorkspace(root, options = {}) {
   let approvalPoll = 0;
   let pendingPoll = 0;
   let pendingShown = false;
+  // Answered/expired/gone approvals (by id and digest) and the ones the user removed with the X:
+  // no path (live replay, session list, pending poll, elicitation event) builds them again.
+  const settledApprovals = new Set();
+  const dismissedApprovals = new Set();
 
   function approvalTarget(worker) {
     const host = worker.user ? `${worker.user}@${worker.host}` : worker.host || "";
@@ -2556,7 +2574,8 @@ export async function mountAiWorkspace(root, options = {}) {
       card.querySelector(".approval-from")?.after(origin);
     }
     card.append(status, actions);
-    const entry = { data, card, inputs, status, timerEl, buttons: [allow, deny, close, ...scoped], busy: false };
+    // The X is not among the buttons that a closed or busy card disables: it always works.
+    const entry = { data, card, inputs, status, timerEl, close, buttons: [allow, deny, ...scoped], busy: false };
     // The cards sit in the composer form: no click or Enter here may send the chat message.
     const click = (action) => (event) => {
       event.preventDefault();
@@ -2572,7 +2591,11 @@ export async function mountAiWorkspace(root, options = {}) {
       });
     });
     deny.addEventListener("click", click("decline"));
-    close.addEventListener("click", click("cancel"));
+    close.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dismissApproval(entry);
+    });
     card.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.target?.localName !== "input") return;
       event.preventDefault();
@@ -2584,7 +2607,7 @@ export async function mountAiWorkspace(root, options = {}) {
   function syncApprovalsShown() {
     if (!approvalsEl) return;
     approvalsEl.hidden = !approvalsEl.childElementCount;
-    const elsewhere = [...approvalCards.values()].filter((entry) => entry.where === "elsewhere" && !entry.closed).length;
+    const elsewhere = badgeCount([...approvalCards.values()]);
     if (pendingOpen) {
       pendingOpen.hidden = !elsewhere;
       pendingOpen.setAttribute("aria-expanded", String(pendingShown && !!elsewhere));
@@ -2650,13 +2673,24 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function showApproval(data, where = "here") {
     if (!data?.id || !approvalsEl) return;
-    if (where === "here" && data.session_id && sessionId && data.session_id !== sessionId) return;
-    if (where === "here" && !data.session_id && data.kind === "pending") return;
-    if (data.status && data.status !== "pending") {
+    if (isSettled(data)) {
+      // Answered, expired or gone: an open card shows that; nothing is built for it again.
+      if (data.status !== "merged") rememberSettled(settledApprovals, data);
       closeApprovalCard(data.id, data.status);
       return;
     }
+    if (where === "here" && data.session_id && sessionId && data.session_id !== sessionId) return;
+    if (where === "here" && !data.session_id && data.kind === "pending") return;
     const known = approvalCards.get(data.id);
+    if (!known && !mayShow(data, settledApprovals, dismissedApprovals)) return;
+    if (known?.parked) {
+      // Hidden with the X: it stays behind the badge until answered there.
+      if (!known.closed) {
+        known.data = { ...known.data, ...data };
+        syncApprovalTimer(known);
+      }
+      return;
+    }
     if (known && !known.closed && known.where !== where) {
       // The chat it belongs to was opened or left: it moves between this chat and the global list.
       approvalCards.delete(data.id);
@@ -2693,6 +2727,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     entry.closed = true;
+    rememberSettled(settledApprovals, { ...entry.data, status });
     entry.buttons.forEach((button) => {
       button.disabled = true;
     });
@@ -2709,21 +2744,39 @@ export async function mountAiWorkspace(root, options = {}) {
       entry.card.remove();
       syncApprovalsShown();
     };
-    if (status === "timeout" || status === "ended") {
-      const ok = document.createElement("button");
-      ok.type = "button";
-      ok.className = "approval-dismiss";
-      ok.setAttribute("aria-label", t("approval_dismiss"));
-      ok.textContent = "×";
-      ok.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        remove();
-      });
-      entry.card.querySelector(".approval-head .approval-dismiss")?.replaceWith(ok);
-    } else {
-      window.setTimeout(remove, 6000);
+    if (entry.close) entry.close.disabled = false;
+    if (status !== "timeout" && status !== "ended") window.setTimeout(remove, 6000);
+    syncApprovalsShown();
+  }
+
+  // The X of a card, whichever path built it. Open card: hidden here, kept behind the badge,
+  // nothing answered. Answered or stale card: removed for good, on every device.
+  function dismissApproval(entry) {
+    const id = entry?.data?.id;
+    if (!id || approvalCards.get(id) !== entry) {
+      entry?.card?.remove();
+      syncApprovalsShown();
+      return;
     }
+    if (closeAction(entry) === "remove") {
+      approvalCards.delete(id);
+      entry.card.remove();
+      dismissedApprovals.add(id);
+      rememberSettled(settledApprovals, entry.data);
+      apiFetch(dismissUrl(API, id), { method: "POST" }).catch(() => null);
+      syncApprovalsShown();
+      return;
+    }
+    if (entry.parked) {
+      // Already behind the badge: the X folds the list away.
+      pendingShown = false;
+      syncApprovalsShown();
+      return;
+    }
+    entry.parked = true;
+    entry.where = "elsewhere";
+    if (pendingEl) pendingEl.append(entry.card);
+    else entry.card.hidden = true;
     syncApprovalsShown();
   }
 
@@ -2735,7 +2788,7 @@ export async function mountAiWorkspace(root, options = {}) {
       // Answered on another device or timed out there: this page catches up.
       if (!entry.closed && !entry.busy && !open.has(key)) closeApprovalCard(key, "gone");
     });
-    (list || []).forEach(showApproval);
+    (list || []).forEach((item) => showApproval(item, "here"));
     syncApprovalsShown();
   }
 

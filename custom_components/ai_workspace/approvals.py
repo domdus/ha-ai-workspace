@@ -365,7 +365,34 @@ class SessionApprovalsView(HomeAssistantView):
         session = await hass.async_add_executor_job(store.get_session, user_id, session_id)
         if session is None:
             raise web.HTTPNotFound()
-        return self.json(await hass.async_add_executor_job(open_cards, store, session.id))
+        cards = await hass.async_add_executor_job(open_cards, store, session.id)
+        dismissed = await hass.async_add_executor_job(store.dismissed_approvals, user_id)
+        return self.json([card for card in cards if card["id"] not in dismissed])
+
+
+class ApprovalDismissView(HomeAssistantView):
+    """The user closed an answered or stale card: never show it again, on any device.
+
+    An open card is only hidden on the page (it stays behind the badge); this never answers.
+    """
+
+    url = "/api/ai_workspace/approvals/{item_id}/dismiss"
+    name = "api:ai_workspace:approval:dismiss"
+    requires_auth = True
+
+    async def post(self, request: web.Request, item_id: str) -> web.Response:
+        hass = _hass(request)
+        store = _data(hass)["store"]
+        user_id = _user_id(request)
+        item_id = str(item_id or "")[:120]
+        if not item_id:
+            raise web.HTTPBadRequest()
+        row = await hass.async_add_executor_job(store.get_approval, item_id)
+        if row is not None and row.get("status") == "pending":
+            # Still open: dismissing it for good would lose it; the page hides it locally instead.
+            return self.json({"status": "open"})
+        await hass.async_add_executor_job(store.dismiss_approval, user_id, item_id)
+        return self.json({"status": "dismissed"})
 
 
 async def answer_runtime(hass: HomeAssistant, user_id: str, item_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -508,7 +535,8 @@ class PendingApprovalsView(HomeAssistantView):
         rows = await hass.async_add_executor_job(store.open_approvals)
         now = time.time()
         out = []
-        mine = placed(rows, user_id, admin)
+        dismissed = await hass.async_add_executor_job(store.dismissed_approvals, user_id)
+        mine = [row for row in placed(rows, user_id, admin) if row["id"] not in dismissed]
         titles = await hass.async_add_executor_job(
             store.session_titles, sorted({row["session_id"] for row in mine if row.get("session_id")})
         )
@@ -529,3 +557,4 @@ def register_approval_views(hass: HomeAssistant) -> None:
     hass.http.register_view(ApprovalCallbackView)
     hass.http.register_view(SessionApprovalsView)
     hass.http.register_view(ApprovalAnswerView)
+    hass.http.register_view(ApprovalDismissView)

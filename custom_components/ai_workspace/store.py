@@ -239,6 +239,12 @@ class Store:
                 closed_at TEXT
             );
             CREATE INDEX IF NOT EXISTS approvals_session ON approvals(session_id, status);
+            CREATE TABLE IF NOT EXISTS approval_dismissals (
+                user_id TEXT NOT NULL,
+                approval_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, approval_id)
+            );
             """
         )
         cols = {row[1] for row in self._conn.execute("PRAGMA table_info(sessions)")}
@@ -1283,6 +1289,37 @@ class Store:
         with self._lock:
             row = self._conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
         return str(row[0]) if row else ""
+
+    def settled_approvals(self) -> list[dict]:
+        """Cards the user answered (allow/deny): a job still listed as waiting is not new.
+
+        Not "cancel"/"ended": an elicitation that closed with its tool call hands over to a polled card.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM approvals WHERE status IN ('accept', 'decline') ORDER BY created_at DESC LIMIT 500"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def dismiss_approval(self, user_id: str, item_id: str) -> None:
+        """The user closed an answered or stale card: it is not shown again on any device."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO approval_dismissals (user_id, approval_id, created_at) VALUES (?, ?, ?)",
+                (_text(user_id), _text(item_id), _now()),
+            )
+            self._conn.execute(
+                "DELETE FROM approval_dismissals WHERE rowid NOT IN "
+                "(SELECT rowid FROM approval_dismissals ORDER BY created_at DESC LIMIT 1000)"
+            )
+            self._conn.commit()
+
+    def dismissed_approvals(self, user_id: str) -> set[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT approval_id FROM approval_dismissals WHERE user_id = ?", (_text(user_id),)
+            ).fetchall()
+        return {str(row[0]) for row in rows}
 
     def close_approval(self, item_id: str, status: str) -> bool:
         """Mark an open card answered, expired or gone. False when it was not open any more."""

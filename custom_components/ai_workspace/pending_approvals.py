@@ -23,6 +23,7 @@ import json
 import logging
 import re
 import time
+from datetime import datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -226,6 +227,25 @@ def twins(rows: list[dict[str, Any]], card: dict[str, Any], skip: str = "") -> l
     return [row for row in rows if row.get("id") != skip and approval_keys(_card(row)) & keys]
 
 
+# A job without a digest is only known by its id; a later approval of the same job is new.
+_JOB_ONLY_GRACE = 120.0
+
+
+def answered_before(settled: list[dict[str, Any]], card: dict[str, Any], now: float) -> bool:
+    """True when this approval was answered already (same digest, or same job just now)."""
+    for row in twins(settled, card):
+        keys = approval_keys(_card(row))
+        if any(key.startswith("d:") for key in keys):
+            return True
+        try:
+            closed = datetime.fromisoformat(str(row.get("closed_at") or "")).timestamp()
+        except ValueError:
+            continue
+        if now - closed < _JOB_ONLY_GRACE:
+            return True
+    return False
+
+
 def placed(rows: list[dict[str, Any]], user_id: str, admin: bool) -> list[dict[str, Any]]:
     """Open cards a user sees: of the user's chats, and the ones of no chat for administrators."""
     out = []
@@ -245,6 +265,8 @@ def sync_jobs(store, server: str, jobs: list[dict[str, Any]], scopes: list[str],
     """
     stamp = time.time() if now is None else now
     rows = store.open_approvals()
+    settled_of = getattr(store, "settled_approvals", None)
+    settled = settled_of() if callable(settled_of) else []
     fresh: list[str] = []
     wanted: set[str] = set()
     for job in jobs:
@@ -256,6 +278,9 @@ def sync_jobs(store, server: str, jobs: list[dict[str, Any]], scopes: list[str],
             continue
         if twins(rows, card):
             # The same approval is already shown (elicitation on an open call): one card only.
+            continue
+        if answered_before(settled, card, stamp):
+            # Already answered (the job lists it as waiting a moment longer): no new card.
             continue
         conversation = _short(job.get("conversation_id") or (job.get("approval") or {}).get("conversation_id"), 80)
         owner = store.session_owner(conversation) if conversation else ""

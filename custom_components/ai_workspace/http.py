@@ -43,7 +43,7 @@ from .mcp_observe import last_mcp_result, note_mcp_result
 from .mcp_resolve import for_runtime, ha_hosts, hass_mcp_server_url
 from .approvals import open_cards, register_approval_views
 from .callback_keys import Caller
-from .live_turn import end_turn, live_turn, start_turn
+from .live_turn import end_turn, live_turn, settled_replay, start_turn
 from .local_time import house_zone, stamped_now, time_rule
 from .callback_keys import caller as callback_caller
 from .callback_keys import issue as issue_callback_key
@@ -2189,6 +2189,9 @@ class ChatLiveView(HomeAssistantView):
         if turn is None:
             return web.Response(status=204)
         so_far, queue = turn.follow()
+        dismissed_of = getattr(store, "dismissed_approvals", None)
+        dismissed = await hass.async_add_executor_job(dismissed_of, _user_id(request)) if callable(dismissed_of) else set()
+        so_far = settled_replay(so_far, dismissed)
         response = web.StreamResponse(
             status=200,
             headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

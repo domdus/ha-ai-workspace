@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4b3
+
+- **Approval cards:** answered, expired or no longer waiting approvals no longer come back as cards when switching chats or reloading (the live replay of a running reply skips settled approvals; a job that still lists an allowed/denied approval for a moment gets no new card; one card per approval id/digest).
+- **The × on approval cards always works:** on an open card it hides the card here – it stays behind the pending approvals badge and is not declined; on an answered or stale card it removes it for good, remembered per user on the server so it does not return on other devices. Larger tap target (36 px) with an accessible label.
+
 ## 1.6.4b2
 
 - **HA components theme:** queued and steer chips above the message box have one shape again – same fill and corner radius as HA's message field (rounded top, square bottom), no extra pill outline. The text starts at the same left edge as the message text, the remove (×) button sits centred on the right. Standard theme unchanged.
