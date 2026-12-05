@@ -12,6 +12,7 @@ from .store import Session
 # so it gets the current seed. An edited AGENTS.md is left alone.
 _OLD_SEED_SHA256 = frozenset(
     {
+        "d01a3749ea623d8968a36de626c8d98736e517f62e5218e26966aa82ce743d70",
         "0c90ff77d90b754e29f68e36df7cf0fe310588822542e68ca3d6b3167127f0f6",
         "170f2a05d99019e8283fc0d05fe7320f1a5a7db267587f10939cb6c35708d71c",
         "2ea00c0d45fbe89987f40452b53cc99634730d980a61766e990b795a1bc03d9c",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4b4
+
+- **Links in bold:** a bare URL written in bold or italic (`**https://example.com**`) now opens the right address. Trailing `*`, `_`, `~`, `.`, `,`, `:`, `;`, `!`, `?`, quotes and an unbalanced `)` are no longer part of the link (GFM rules), so no more `…%2A%2A/` links; an address with an invalid host stays plain text. URLs in code stay untouched; Home Assistant links are rewritten as before.
+- **Prompt:** agents are told to write external URLs as Markdown links `[label](url)` and not to put bare URLs inside bold/italic (unedited AGENTS.md and rule files are updated automatically).
+
 ## 1.6.4b3
 
 - **Approval cards:** answered, expired or no longer waiting approvals no longer come back as cards when switching chats or reloading (the live replay of a running reply skips settled approvals; a job that still lists an allowed/denied approval for a moment gets no new card; one card per approval id/digest).

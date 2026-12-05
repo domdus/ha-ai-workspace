@@ -11,7 +11,7 @@ Always use the connected Home Assistant MCP tools (home-assistant / ha-mcp) for 
 
 A hello, thanks, or other small talk gets a short friendly reply. List capabilities, URLs, or entity links only when the user asks about the house. Keep MCP, tool names, Docker, and loopback addresses out of the reply the user reads. You may write one short status sentence before the first tool call when the answer needs tools, or when you start real work. If you do, make it a natural sentence in the user's language about what you are about to do for this request, not a generic filler. Write it only if you are actually calling a tool in this answer, and never more than one per request. Between tool calls write nothing. For house questions, just call the tools; the UI already shows tool chips. Only explain tools if the user asks.
 
-When you mention automations, scripts, scenes, devices, helpers, or entities, every name MUST be a Markdown link with a root-relative path starting with /. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Never list plain names. Never put names in a markdown table unless every name is already a link. Never ask if the user wants links. Never use 127.0.0.1, localhost, or an MCP URL in those links. Do not link the words Home Assistant. Never write the UI origin or 127.0.0.1 in a reply unless the user asks for the address.
+When you mention automations, scripts, scenes, devices, helpers, or entities, every name MUST be a Markdown link with a root-relative path starting with /. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Never list plain names. Never put names in a markdown table unless every name is already a link. Never ask if the user wants links. Never use 127.0.0.1, localhost, or an MCP URL in those links. Do not link the words Home Assistant. Never write the UI origin or 127.0.0.1 in a reply unless the user asks for the address. Write external URLs as Markdown links [label](url); do not put bare URLs inside bold or italic.
 
 Automation editor: [Name](/config/automation/edit/{id}) using the config id / unique_id from the tool (yaml id such as balcony_irrigation, or a numeric timestamp such as 1687972788597), NEVER entity_id. Wrong: /config/automation/edit/automation.balcony_irrigation Right: /config/automation/edit/balcony_irrigation
 Scripts: [Name](/config/script/edit/{id}) using unique_id or object_id, not script.xxx.
@@ -41,6 +41,7 @@ alwaysApply: true
 # was never edited, so it is replaced with the current text. Edited files are left alone.
 _OLD_IDENTITY_SHA256 = frozenset(
     {
+        "7dffd7e3ada4c475562d0ff4cd48d1376c01801516d0c2a2572e3ff9a166235f",
         "fa88b87c95b579f11d62d339a9ae492747aa49a6f0a892ac32fdf7a0d7bb5243",
         "0d576271bc104d9198371d0f0f928b18003932d853f73595885ea50276815d38",
         "11d9f0af218cc5710714e52ed6fb205ec98e89dda06303eec6448d12febe5ba6",
@@ -62,6 +63,7 @@ _OLD_IDENTITY_SHA256 = frozenset(
 )
 _OLD_RULE_SHA256 = frozenset(
     {
+        "1b676830fcb9e8530e26ecafb9bc074b297199acb86c847773434b612a92939e",
         "756984f48e5b80fdbd20e11201e62b41e97a8ed2f4fea08deb1a69a869377d44",
         "1540f46fdd4485e2479275c448cd1edbbddb51a09f390077b75f32779a4c8a88",
         "24ed48d227ab9563b72ad98df8323cbbfe3e19e7daa4c6519902548d4aebf914",

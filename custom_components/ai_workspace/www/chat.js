@@ -715,9 +715,87 @@ function rewriteHaPath(pathname) {
   return path;
 }
 
+// GFM extended autolinks: trailing punctuation and Markdown delimiters are not part of the URL,
+// and a host ends at the first character a host cannot contain (`**https://a.b**/`).
+const URL_TRAILING = new Set(["?", "!", ".", ",", ":", ";", "*", "_", "~", "'", '"']);
+
+function splitBareUrl(raw) {
+  let url = String(raw || "");
+  let tail = "";
+  let invalid = false;
+  const scheme = url.match(/^[a-z][a-z0-9+.-]*:\/\//i);
+  if (scheme) {
+    const start = scheme[0].length;
+    const bad = url.slice(start).search(/[^\w.\-:@%[\]¡-￿/?#]/);
+    const end = url.slice(start).search(/[/?#]/);
+    if (bad >= 0 && (end < 0 || bad < end)) {
+      tail = url.slice(start + bad);
+      url = url.slice(0, start + bad);
+      // `a.b**/` ends the host; `a**b.c` is no host at all.
+      invalid = !/^[?!.,:;*_~'")]*(?:[/?#\s]|$)/.test(tail);
+    }
+  }
+  for (;;) {
+    const last = url.slice(-1);
+    if (!last) break;
+    if (URL_TRAILING.has(last)) {
+      // `&amp;` style entity at the end goes with the punctuation, as in GFM.
+      const entity = last === ";" ? url.match(/&[a-z0-9]+;$/i) : null;
+      const cut = entity ? entity[0].length : 1;
+      tail = url.slice(-cut) + tail;
+      url = url.slice(0, -cut);
+      continue;
+    }
+    if (last === ")" && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) {
+      tail = last + tail;
+      url = url.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return { url, tail, invalid };
+}
+
+const HOST_LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}_-]*[\\p{L}\\p{N}])?";
+const VALID_HOST = new RegExp(`^(?:\\[[0-9a-f:.]+\\]|${HOST_LABEL}(?:\\.${HOST_LABEL})*\\.?)$`, "iu");
+
+function validUrlHost(raw) {
+  const match = String(raw || "").match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#]*@)?([^/?#]*)/i);
+  if (!match) return true;
+  const host = match[1].replace(/:\d*$/, "");
+  return VALID_HOST.test(host);
+}
+
+// Rendered anchor safety net: an autolink whose href/text picked up `**`, `.` etc. (also as %2A)
+// gets the clean href and the characters moved behind the link; an invalid host is unlinked.
+// Returns false when the anchor was replaced by plain text.
+function cleanAutolink(anchor) {
+  const href = anchor.getAttribute("href") || "";
+  if (!/^https?:\/\//i.test(href)) return true;
+  const text = anchor.textContent || "";
+  const autolink = /^\s*https?:\/\//i.test(text);
+  const decoded = href.replace(/%2A/gi, "*").replace(/%7E/gi, "~").replace(/%22/g, '"').replace(/%27/g, "'");
+  const { url, invalid } = splitBareUrl(decoded);
+  if (invalid || !validUrlHost(url) || !/^https?:\/\/[^/?#]/i.test(url)) {
+    if (!autolink || !anchor.parentNode) return true;
+    anchor.replaceWith(anchor.ownerDocument.createTextNode(text));
+    return false;
+  }
+  if (url !== decoded) anchor.setAttribute("href", url);
+  if (autolink) {
+    const split = splitBareUrl(text);
+    if (split.tail && anchor.parentNode) {
+      anchor.textContent = split.url;
+      anchor.after(anchor.ownerDocument.createTextNode(split.tail));
+    }
+  }
+  return true;
+}
+
 function rewriteHaHref(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed || trimmed.startsWith("#")) return trimmed;
+  if (!validUrlHost(trimmed)) return trimmed;
   let url;
   try {
     url = new URL(trimmed, window.location.origin);
@@ -734,7 +812,29 @@ function rewriteHaHref(raw) {
   ) {
     return suffix.startsWith("/") ? suffix : `/${suffix}`;
   }
+  // External link the HA rewrite leaves alone: keep it as written (no encoding, no added `/`).
+  if (path === url.pathname) return trimmed;
   return `${url.origin}${suffix}`;
+}
+
+// Bare http(s) URLs in reply Markdown, outside code: trim GFM trailing characters, then rewrite.
+function rewriteBareUrls(text) {
+  const held = [];
+  const hold = (chunk) => {
+    held.push(chunk);
+    return `\u0000BU${held.length - 1}\u0000`;
+  };
+  let out = String(text || "");
+  out = out.replace(/```[\s\S]*?```/g, hold);
+  out = out.replace(/`[^`\n]+`/g, hold);
+  out = out.replace(/\]\(([^)\s]+)\)/g, (_m, url) => hold(`](${rewriteHaHref(url)})`));
+  out = out.replace(/<(https?:\/\/[^\s<>]+)>/gi, (whole, url) => (validUrlHost(url) ? hold(`<${rewriteHaHref(url)}>`) : hold(whole)));
+  out = out.replace(/(^|[^A-Za-z0-9])(https?:\/\/[^\s<>]+)/gi, (whole, lead, raw) => {
+    const { url, tail, invalid } = splitBareUrl(raw);
+    if (invalid || !/^https?:\/\/[^/?#]/i.test(url) || !validUrlHost(url)) return whole;
+    return `${lead}${rewriteHaHref(url)}${tail}`;
+  });
+  return out.replace(/\u0000BU(\d+)\u0000/g, (_m, index) => held[Number(index)] ?? "");
 }
 
 function haAppPath(path) {
@@ -2872,8 +2972,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(here)) {
       text = text.replace(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/gi, here);
     }
-    text = text.replace(/\]\(([^)]+)\)/g, (_m, url) => `](${rewriteHaHref(url)})`);
-    text = text.replace(/(^|[^(])(https?:\/\/[^\s)<]+)/g, (_m, lead, url) => `${lead}${rewriteHaHref(url)}`);
+    text = rewriteBareUrls(text);
     return linkifyHaMentions(text, mentions);
   }
 
@@ -3651,6 +3750,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function retargetLink(anchor) {
     if (!anchor || anchor.tagName !== "A") return;
+    if (!cleanAutolink(anchor)) return;
     const href = anchor.getAttribute("href") || "";
     if (!href || href.startsWith("#") || href.startsWith("mailto:")) return;
     const path = haLinkPath(href);
