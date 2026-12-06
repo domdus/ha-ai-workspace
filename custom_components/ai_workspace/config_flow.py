@@ -37,6 +37,7 @@ from .const import (
     CONF_MODEL_SWITCHER,
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
+    CONF_JOB_FOLLOWUP,
     CONF_ENABLE_DICTATE,
     CONF_ENABLE_OVERLAY,
     CONF_ENABLE_SIDEBAR,
@@ -125,6 +126,7 @@ _SHARED_KEYS = (
     CONF_MODEL_SWITCHER,
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
+    CONF_JOB_FOLLOWUP,
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_AGENTS,
     CONF_FALLBACK_RETURN,
@@ -273,6 +275,7 @@ def _chat_schema(current: dict, agents: list | None = None) -> vol.Schema:
             vol.Optional(CONF_APPROVAL_NOTIFY, default=notify_mode_of(current.get(CONF_APPROVAL_NOTIFY))): SelectSelector(
                 SelectSelectorConfig(options=list(NOTIFY_MODES), mode="dropdown", translation_key="approval_notify")
             ),
+            vol.Optional(CONF_JOB_FOLLOWUP, default=bool(current.get(CONF_JOB_FOLLOWUP, True))): cv.boolean,
             vol.Optional(CONF_ENABLE_SIDEBAR, default=current.get(CONF_ENABLE_SIDEBAR, True)): cv.boolean,
             vol.Optional(CONF_ENABLE_OVERLAY, default=current.get(CONF_ENABLE_OVERLAY, True)): cv.boolean,
             vol.Optional(CONF_ENABLE_DICTATE, default=current.get(CONF_ENABLE_DICTATE, True)): cv.boolean,

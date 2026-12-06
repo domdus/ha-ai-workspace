@@ -311,6 +311,7 @@ CONF_MODEL_SWITCHER = "model_switcher"
 CONF_BUSY_INPUT = "busy_input"
 # New worker approvals while no AI Workspace page is visible: off, notification, push.
 CONF_APPROVAL_NOTIFY = "approval_notify"
+CONF_JOB_FOLLOWUP = "job_followup"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"
@@ -932,6 +933,15 @@ TASK_RULES = (
     "the optional notify field sends the result as a short text message. "
     "AI Workspace adds the label ai_workspace to new task automations itself; check it and add it only if missing."
 )
+# Background worker jobs report back by themselves (job_followup.py); the agent must not ask for "Status".
+WORKER_JOB_RULES = (
+    "Background worker jobs: when you start a job with background=true, AI Workspace watches it for this chat. "
+    "When it finishes, fails, is cancelled or waits for a new approval, this chat gets an automatic notice "
+    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. Approval cards appear by themselves. "
+    "So do not tell the user to write 'Status' or to ask again; say briefly what the job does and that the result "
+    "will follow here. An automatic notice is not written by the user: answer it briefly in the language of the "
+    "user's earlier messages, fetch the result with the job tools if needed, and never approve anything yourself."
+)
 STATUS_LINE_INSTRUCTIONS = (
     "You may write one short status sentence before the first tool call when the "
     "answer needs tools, or when you start real work (a change or a write). "
@@ -1125,6 +1135,8 @@ def workspace_system_prompt(settings, *, admin: bool = True) -> str:
     parts = [base, HOUSE_RULES, LOVELACE_DASHBOARD_RULES, BPS_KEY_INSTRUCTIONS, WRITE_RULES]
     if admin:
         parts.append(TASK_RULES)
+        if getattr(settings, "job_followup", True):
+            parts.append(WORKER_JOB_RULES)
     parts.append(STATUS_LINE_INSTRUCTIONS)
     if admin and getattr(settings, "house_map", False):
         from .house_map import CATALOG_INSTRUCTIONS

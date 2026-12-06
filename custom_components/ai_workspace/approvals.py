@@ -553,7 +553,17 @@ class PendingApprovalsView(HomeAssistantView):
             card = public(row, now)
             card["session_title"] = titles.get(row.get("session_id") or "", "") if row.get("session_id") else ""
             out.append(card)
-        return self.json(out)
+        response = self.json(out)
+        # Chats of this user with a reply running now (also one Home Assistant started by itself,
+        # job_followup.py): an open chat that is idle follows it.
+        locks = _data(hass).get("locks") or {}
+        running = sorted(sid for sid, lock in locks.items() if getattr(lock, "locked", lambda: False)())
+        if running:
+            owners = await hass.async_add_executor_job(lambda: {sid: store.session_owner(sid) for sid in running})
+            mine_busy = [sid for sid in running if owners.get(sid) == user_id]
+            if mine_busy:
+                response.headers["X-AI-Workspace-Busy"] = ",".join(mine_busy[:50])
+        return response
 
 
 def register_approval_views(hass: HomeAssistant) -> None:

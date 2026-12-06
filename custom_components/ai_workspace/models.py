@@ -116,6 +116,8 @@ class Settings:
     model_switcher: bool = False
     busy_input: str = "queue"
     approval_notify: str = "off"
+    # Background worker jobs of a chat report back by themselves (job_followup.py).
+    job_followup: bool = True
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

@@ -124,7 +124,7 @@ def end_turn(hass, session_id: str, turn: LiveTurn) -> None:
         from .pending_approvals import turn_ended
     except ImportError:  # pragma: no cover
         return
-    turn_ended(hass)
+    turn_ended(hass, session_id)
 
 
 def live_turn(hass, session_id: str) -> LiveTurn | None:

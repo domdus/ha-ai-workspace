@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.4b7
+
+- **Worker jobs report back by themselves:** a worker job a chat started in the background (`agent_run` with `background=true`) no longer needs "Status". When it finishes, fails, is cancelled or waits for a new approval, Home Assistant posts a short automatic notice in that chat (for example `[Worker-Job 115cc5e5 abgeschlossen: …]`) and the agent reports on its own – also with no page open. A reply that is running is never interrupted: the notice waits until it is done (and a few seconds more, so a message you queued goes first). One notice per job and state or approval request; an approval you answer on the card right away needs none; nothing is replayed after a restart; only jobs of that very chat.
+- **In the chat:** the notice shows as a small system chip ("Worker-Job fertig", "Worker-Job wartet auf Freigabe"), not as your message; an open chat follows the automatic reply live. Approval cards work as before.
+- **Prompt:** agents are told that background job results arrive automatically and no longer ask you to write "Status" (unedited AGENTS.md and rule files are updated automatically).
+- **Option:** Settings → AI Workspace → Chat → "Worker jobs report back" (on by default).
+
 ## 1.6.4b6
 
 - **Several approvals of one job:** a worker job that asks again after an approval was answered (new command/digest, or the same command later) now gets a new card within one poll – in its chat, or behind the pending approvals badge – without writing into the chat. Every card stands for one request (job, digest, `requested_at`): what was answered or dismissed with × applies to that request only, never to later ones of the same job.

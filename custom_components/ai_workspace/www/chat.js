@@ -102,6 +102,7 @@ const {
   `./pending_approvals.js${CACHE}`
 );
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
+const { noticeOf, noticeRows, noticeSignature, busyIds, shouldFollow } = await import(`./job_notice.js${CACHE}`);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -2758,6 +2759,9 @@ export async function mountAiWorkspace(root, options = {}) {
     const seq = ++pendingSeq;
     const response = await apiFetch(pendingUrl(API, !document.hidden)).catch(() => null);
     if (!response?.ok || seq !== pendingSeq) return;
+    // A reply Home Assistant started by itself in this chat (a worker job reported back): follow it.
+    const busy = busyIds(response.headers?.get?.("X-AI-Workspace-Busy"));
+    if (shouldFollow({ busy, sessionId, streaming, liveStream })) watchPending(sessionId);
     let list = null;
     try {
       list = await response.json();
@@ -3339,10 +3343,48 @@ export async function mountAiWorkspace(root, options = {}) {
     bubble.appendChild(note);
   }
 
+  // An automatic notice of a background worker job (job_notice.js): a small system chip, not a user bubble.
+  // It stays a .bubble, so the chat still has one element per stored message.
+  function noticeBubble(notice, opts = {}) {
+    const bubble = document.createElement("div");
+    bubble.className = "bubble user job-notice";
+    bubble.dataset.notice = noticeSignature(notice);
+    if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
+    for (const row of noticeRows(notice)) {
+      const chip = document.createElement("div");
+      chip.className = `job-notice-chip state-${row.state || "other"}`;
+      chip.title = row.title;
+      chip.setAttribute("role", "note");
+      const icon = document.createElement("ha-icon");
+      icon.className = "job-notice-icon";
+      icon.icon = row.state === "input_required" ? "mdi:shield-key-outline" : row.state === "completed" ? "mdi:check-circle-outline" : "mdi:information-outline";
+      const label = document.createElement("span");
+      label.className = "job-notice-label";
+      label.textContent = row.job ? `${t(row.label)} · ${row.job}` : t(row.label);
+      chip.append(icon, label);
+      if (row.detail) {
+        const detail = document.createElement("span");
+        detail.className = "job-notice-detail";
+        detail.textContent = row.detail;
+        chip.appendChild(detail);
+      }
+      bubble.appendChild(chip);
+    }
+    return bubble;
+  }
+
   function addBubble(role, content, events, opts = {}) {
     const empty = logEl.querySelector(".empty");
     if (empty) empty.remove();
     setWelcome(false, opts.animate !== false);
+    const notice = role === "user" ? noticeOf(events) : null;
+    if (notice) {
+      const bubble = noticeBubble(notice, opts);
+      (opts.parent || logEl).appendChild(bubble);
+      if (!opts.parent && opts.follow !== false) scrollChatToBottom(opts.smooth !== false);
+      return bubble;
+    }
     const isError = (events || []).some((event) => event && event.type === "error");
     if (isError && role === "assistant") content = shownError(content);
     const bubble = document.createElement("div");
@@ -6118,6 +6160,12 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data, bubble);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "job_notice") {
+          // The automatic notice this reply answers: its chip goes right above the reply.
+          const prev = bubble.previousElementSibling;
+          if (!prev?.classList?.contains("job-notice") || prev.dataset.notice !== noticeSignature(data)) {
+            logEl.insertBefore(noticeBubble(data, { animate: caughtUp }), bubble);
+          }
         } else if (name === "steer") {
           onSteer(data, id);
         } else if (name === "title" && data.title) {

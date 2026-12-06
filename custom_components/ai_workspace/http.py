@@ -1695,7 +1695,7 @@ class ChatView(HomeAssistantView):
 
     async def _start(
         self,
-        request: web.Request,
+        request: web.Request | None,
         hass: HomeAssistant,
         data: dict[str, Any],
         settings,
@@ -1753,21 +1753,31 @@ class ChatView(HomeAssistantView):
             provider = _with_model(provider, session.model)
         token_mode = provider_token_mode(provider)
         extras = token_mode_allows_extras(token_mode)
-        origin = _frontend_origin(request, body)
+        # An automatic notice (job_followup.py) has no page: Home Assistant's own address.
+        notice = body.get("notice") if request is None and isinstance(body.get("notice"), dict) else None
+        if request is not None:
+            origin = _frontend_origin(request, body)
+        else:
+            origin = str(hass.config.external_url or hass.config.internal_url or "").rstrip("/")
         page_note = format_ui_page(parse_ui_page(body.get("page")))
-        cross = bool(getattr(settings, "cross_chat", False))
+        cross = bool(getattr(settings, "cross_chat", False)) and notice is None
         # In every token mode: the save modes only get a smaller excerpt.
         note, note_chats = await hass.async_add_executor_job(
             other_chat_context, store, user_id, session.id, message, cross, cross_chat_budget(token_mode)
         )
         user_events = image_events(images) + file_events(files)
+        if notice is not None:
+            # Drawn as a small system chip, never as the user's bubble.
+            user_events.append(notice)
         if note:
             # Kept with the message, so a resumed, restarted or switched agent gets it again.
             user_events.append(cross_chat_event(note, note_chats))
         events_json = json.dumps(user_events, ensure_ascii=False)
         sent = await hass.async_add_executor_job(store.add_message, session.id, "user", message, events_json)
-        first_title = await hass.async_add_executor_job(
-            store.rename_if_default, session.id, title_from_prompt(message)
+        first_title = (
+            None
+            if notice is not None
+            else await hass.async_add_executor_job(store.rename_if_default, session.id, title_from_prompt(message))
         )
         count = await hass.async_add_executor_job(lambda: len(store.list_messages(session.id)))
         first_turn_title = bool(extras and count <= 1 and needs_title_summary(message))
@@ -1805,8 +1815,14 @@ class ChatView(HomeAssistantView):
         handoff = ""
         if assist or _is_runtime_provider(provider):
             handoff = await transcript_for(provider)
-        access_token = _bearer(request)
-        runtime_headers = _runtime_headers(request)
+        if request is not None:
+            access_token = _bearer(request)
+            runtime_headers = _runtime_headers(request)
+        else:
+            from .conversation import _login_token
+
+            access_token = await _login_token(hass, user_id) or ""
+            runtime_headers = None
 
         def on_agent_id(agent_id: str) -> None:
             if session.agent_id != agent_id:
@@ -1907,7 +1923,7 @@ class ChatView(HomeAssistantView):
                 "X-Accel-Buffering": "no",
             },
         )
-        client_gone = False
+        client_gone = request is None
         live = start_turn(hass, session.id)
 
         async def write_direct(event: dict) -> None:
@@ -1979,10 +1995,14 @@ class ChatView(HomeAssistantView):
                     await _tell_turn(live, steer_event(item, STEER_QUEUED))
 
             try:
-                try:
-                    await response.prepare(request)
-                except Exception:
-                    client_gone = True
+                if request is not None:
+                    try:
+                        await response.prepare(request)
+                    except Exception:
+                        client_gone = True
+                if notice is not None:
+                    # Pages that follow this chat show the chip before the reply.
+                    await send(notice)
                 if first_title:
                     # The chat just got its first title: the open header shows it now, not "New chat".
                     await send({"type": "title", "title": first_title})
@@ -2165,6 +2185,42 @@ class ChatView(HomeAssistantView):
         jobs.add(task)
         task.add_done_callback(jobs.discard)
         return task
+
+
+async def start_notice_turn(hass: HomeAssistant, session_id: str, message: str, notice: dict) -> bool | None:
+    """Start a turn in a chat with an automatic notice (job_followup.py), without a page.
+
+    True: the turn runs (pages follow it via /live). False: the chat is busy or AI Workspace is
+    not ready; try again later. None: the chat no longer exists.
+    """
+    data = hass.data.get(DOMAIN)
+    if not data or "store" not in data or "settings" not in data:
+        return False
+    store: Store = data["store"]
+    user_id = await hass.async_add_executor_job(store.session_owner, session_id)
+    if not user_id:
+        return None
+    session = await hass.async_add_executor_job(store.get_session, user_id, session_id)
+    if session is None:
+        return None
+    lock: asyncio.Lock = data.setdefault("locks", {}).setdefault(session.id, asyncio.Lock())
+    if lock.locked() or live_turn(hass, session.id) is not None:
+        return False
+    await lock.acquire()
+    user = await hass.auth.async_get_user(user_id)
+    if user is None or not user.is_active:
+        _release_lock(data, session.id, lock)
+        return None
+    body = {"language": str(hass.config.language or ""), "notice": dict(notice)}
+    try:
+        await ChatView()._start(
+            None, hass, data, data["settings"], store, user_id, bool(user.is_admin), session, body, [], [], message, lock
+        )
+    except BaseException:
+        _release_lock(data, session.id, lock)
+        raise
+    logger.info("automatic turn started in chat %s (%s)", session.id, notice.get("type"))
+    return True
 
 
 class ChatLiveView(HomeAssistantView):

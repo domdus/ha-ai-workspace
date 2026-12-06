@@ -429,8 +429,12 @@ class PendingApprovals:
         now = time.monotonic()
         return any(now - at < VISIBLE_FRESH for at in self._visible.values())
 
-    def turn_ended(self) -> None:
+    def turn_ended(self, session_id: str = "") -> None:
         self._turn_ended = time.monotonic()
+        if session_id:
+            from .job_followup import followups
+
+            followups(self.hass).turn_ended(session_id)
         self.kick(force=True)
 
     def active(self) -> bool:
@@ -452,6 +456,20 @@ class PendingApprovals:
                 self.kick()
 
         self._unsub = async_track_time_interval(self.hass, _tick, timedelta(seconds=SCAN_SECONDS))
+        self.hass.async_create_background_task(self._resume(), f"{DOMAIN} job follow-ups")
+
+    async def _resume(self) -> None:
+        """After a restart: keep polling while a tracked background job had not ended."""
+        from .job_followup import followups
+
+        found = followups(self.hass)
+        try:
+            await found.load()
+        except Exception:  # noqa: BLE001
+            logger.debug("job follow-ups not loaded", exc_info=True)
+            return
+        if found.has_live():
+            self._live_seen = time.monotonic()
 
     def stop(self) -> None:
         if self._unsub:
@@ -535,6 +553,24 @@ class PendingApprovals:
             self._live_now = True
         fresh, closed = await self.hass.async_add_executor_job(sync_jobs, store, name, jobs, scopes)
         await self._shown(store, fresh, closed)
+        await self._follow_up(store, name, data)
+
+    async def _follow_up(self, store, name: str, data: Any) -> None:
+        """Background jobs of our chats that ended or ask anew: a notice turn in their chat."""
+        from .job_followup import followups
+
+        found = followups(self.hass)
+        try:
+            if await found.observe(name, _jobs_of(data), store.session_owner):
+                self._live_now = True
+            await found.deliver()
+            if found.pending:
+                # Notices wait for a busy chat: keep looking until they went out.
+                self._live_now = True
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - follow-ups never break the approval cards
+            logger.warning("worker job follow-up failed", exc_info=True)
 
     async def _shown(self, store, fresh: list[str], closed: list[tuple[str, str]]) -> None:
         from .approvals import _announce, publish
@@ -619,10 +655,10 @@ def stop(hass: HomeAssistant) -> None:
         found.stop()
 
 
-def turn_ended(hass: HomeAssistant) -> None:
+def turn_ended(hass: HomeAssistant, session_id: str = "") -> None:
     found = poller(hass)
     if found is not None:
         try:
-            found.turn_ended()
+            found.turn_ended(session_id)
         except Exception:  # noqa: BLE001 - never breaks the end of a turn
             logger.debug("pending approvals poll after turn end not started", exc_info=True)
