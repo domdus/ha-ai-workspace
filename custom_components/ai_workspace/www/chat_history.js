@@ -65,7 +65,7 @@ export function mergeHistoryTail(state, page) {
 }
 
 /** Keep scroll position stable when rows are inserted above the viewport. */
-export function anchorPrepend(logEl, chatEl, fn) {
+export async function anchorPrepend(logEl, chatEl, fn) {
   const anchor = logEl.querySelector(".bubble:not(.history-load-more)");
   const scrollTop = chatEl.scrollTop;
   const beforeTop = anchor ? anchor.offsetTop : 0;
@@ -75,11 +75,16 @@ export function anchorPrepend(logEl, chatEl, fn) {
     chatEl.scrollTop = scrollTop + (anchor.offsetTop - beforeTop);
   };
   const raf = typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame.bind(globalThis) : (fn) => setTimeout(fn, 0);
+  const wait = (fn) =>
+    new Promise((resolve) => {
+      raf(() => {
+        fn();
+        resolve();
+      });
+    });
   adjust();
-  raf(() => {
-    adjust();
-    raf(adjust);
-  });
+  await wait(adjust);
+  await wait(adjust);
 }
 
 /** Mark finished bubbles for content-visibility except the live tail and streaming row. */

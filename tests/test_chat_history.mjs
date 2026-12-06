@@ -85,14 +85,14 @@ anchor.className = "bubble";
 anchor._top = 400;
 log.appendChild(anchor);
 
-anchorPrepend(log, chat, () => {
+await anchorPrepend(log, chat, () => {
   const older = new El("motion");
   older.className = "bubble";
   older._top = 0;
   log.insertBefore(older, anchor);
   anchor._top = 800;
 });
-assert.ok(chat.scrollTop > 100, "scroll adjusts when content is prepended above");
+assert.equal(chat.scrollTop, 500, "scroll adjusts when content is prepended above");
 
 assert.match(chatSrc, /sessionMessagesUrl\(API, id\)/);
 assert.match(chatSrc, /loadOlderHistory/);
