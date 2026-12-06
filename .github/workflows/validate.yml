@@ -56,5 +56,6 @@ jobs:
           node tests/test_tasks_page.mjs
           node tests/test_tool_progress.mjs
           node tests/test_composer_layout.mjs
+          node tests/test_approval_layout.mjs
           node tests/test_i18n_complete.mjs
           node tests/test_steer_state.mjs

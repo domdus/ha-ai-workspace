@@ -1226,8 +1226,10 @@ export async function mountAiWorkspace(root, options = {}) {
           <div class="log"><p class="empty">${t("empty")}</p></div>
           <form class="composer">
             ${scrollBottomMarkup}
-            <div class="pending-elsewhere" hidden aria-live="polite"><div class="pending-elsewhere-head">${t("pending_approvals")}</div></div>
-            <div class="approvals" hidden aria-live="polite"></div>
+            <div class="approval-stack">
+              <div class="pending-elsewhere" hidden aria-live="polite"><div class="pending-elsewhere-head">${t("pending_approvals")}</div></div>
+              <div class="approvals" hidden aria-live="polite"></div>
+            </div>
             ${haUi ? `<${composerTag} class="composer-box">
               <div class="next-row" hidden></div>
               <div class="attach-row" hidden></div>
@@ -2572,14 +2574,21 @@ export async function mountAiWorkspace(root, options = {}) {
     const from = document.createElement("div");
     from.className = "approval-from";
     from.textContent = t("approval_from", { server: data.server || "MCP" });
-    card.append(head, from);
+    // Header (title, X, origin, target) and footer (status, timer, buttons) stay in view; only the
+    // body in between scrolls, so a long script never pushes Allow/Deny off the screen.
+    const top = document.createElement("div");
+    top.className = "approval-top";
+    top.append(head, from);
+    const body = document.createElement("div");
+    body.className = "approval-body";
+    card.append(top, body);
     const worker = data.kind === "worker" ? data.worker || {} : null;
     const blocks = reviewBlocks(data);
     if (worker) {
       const what = document.createElement("div");
       what.className = "approval-what";
       what.textContent = `${worker.tool || "ssh"} · ${t("approval_target")} ${approvalTarget(worker)}`;
-      card.append(what);
+      top.append(what);
       // The command (full from the job API when the worker sent it), then script, nested, decoded.
       const command = blocks.find((view) => view.kind === "command");
       if (!command) {
@@ -2589,14 +2598,14 @@ export async function mountAiWorkspace(root, options = {}) {
         const cmd = document.createElement("pre");
         cmd.className = "approval-command";
         cmd.textContent = worker.command || t("approval_interactive");
-        card.append(cmdLabel, cmd);
+        body.append(cmdLabel, cmd);
       }
-      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
         job.textContent = t("approval_job", { job: worker.job_id });
-        card.append(job);
+        body.append(job);
       }
     } else if (blocks.length) {
       // An approval with code (agent-worker: command, script from stdin): blocks, not one long text.
@@ -2604,20 +2613,20 @@ export async function mountAiWorkspace(root, options = {}) {
         const message = document.createElement("div");
         message.className = "approval-message";
         message.textContent = data.review.intro;
-        card.append(message);
+        body.append(message);
       }
-      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
       if (data.review?.outro) {
         const outro = document.createElement("div");
         outro.className = "approval-message";
         outro.textContent = data.review.outro;
-        card.append(outro);
+        body.append(outro);
       }
     } else if (data.message) {
       const message = document.createElement("div");
       message.className = "approval-message";
       message.textContent = data.message;
-      card.append(message);
+      body.append(message);
     }
     // MCP URL mode: the full link, opened only by the user's own click.
     const link = !worker && /^https?:\/\/\S+$/i.test(String(data.url || "")) ? String(data.url) : "";
@@ -2628,7 +2637,7 @@ export async function mountAiWorkspace(root, options = {}) {
       anchor.target = "_blank";
       anchor.rel = "noopener noreferrer";
       anchor.textContent = link;
-      card.append(anchor);
+      body.append(anchor);
     }
     const flag = data.approval_field || "";
     const inputs = (data.fields || []).filter((field) => field.name !== flag).map(approvalField);
@@ -2636,7 +2645,7 @@ export async function mountAiWorkspace(root, options = {}) {
       const form = document.createElement("div");
       form.className = "approval-form";
       inputs.forEach((item) => form.append(item.row));
-      card.append(form);
+      body.append(form);
     }
     const status = document.createElement("div");
     status.className = "approval-status";
@@ -2673,6 +2682,7 @@ export async function mountAiWorkspace(root, options = {}) {
       origin.textContent = data._origin;
       card.querySelector(".approval-from")?.after(origin);
     }
+    body.hidden = !body.childElementCount;
     card.append(status, actions);
     // The X is not among the buttons that a closed or busy card disables: it always works.
     const entry = { data, card, inputs, status, timerEl, close, buttons: [allow, deny, ...scoped], busy: false };

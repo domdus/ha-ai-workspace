@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4b5
+
+- **Approval cards on phones:** the pending approvals list and the approval cards keep the same side inset as the message field – no more cards touching the screen edge, the "Pending approvals" heading no longer sits flush at the left edge.
+- **Allow/Deny always reachable:** the approval area is capped to the space between the chat header and the message box and scrolls by itself, the page no longer has to be scrolled. Each card keeps its header (title, target host, ×) and its footer (time left, Deny, Allow) in view; only the part in between (command, script from stdin, decoded content) scrolls inside the card. With several pending approvals the list scrolls. Desktop looks as before.
+
 ## 1.6.4b4
 
 - **Links in bold:** a bare URL written in bold or italic (`**https://example.com**`) now opens the right address. Trailing `*`, `_`, `~`, `.`, `,`, `:`, `;`, `!`, `?`, quotes and an unbalanced `)` are no longer part of the link (GFM rules), so no more `…%2A%2A/` links; an address with an invalid host stays plain text. URLs in code stay untouched; Home Assistant links are rewritten as before.

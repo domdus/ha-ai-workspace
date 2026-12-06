@@ -304,8 +304,9 @@
   box-shadow: inset 0 -2px 0 var(--error-color, #db4437);
 }
 
-/* Floating chat and the full-bleed HA composer: approval cards keep the field's inline inset. */
-.composer-ha .approvals {
+/* Floating chat and the full-bleed HA composer: the approval lists (cards and the "pending
+   approvals" heading) keep the field's inline inset, never the screen edge. */
+.composer-ha .approval-stack {
   padding-inline: var(--ha-space-3, 12px);
 }
 
@@ -316,6 +317,12 @@
   }
 
   .composer-ha .composer-box {
+    width: 100%;
+    max-width: 100%;
+    padding-inline: max(var(--ha-space-3, 12px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+
+  .composer-ha .approval-stack {
     width: 100%;
     max-width: 100%;
     padding-inline: max(var(--ha-space-3, 12px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
