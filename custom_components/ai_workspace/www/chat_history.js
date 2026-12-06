@@ -74,10 +74,11 @@ export function anchorPrepend(logEl, chatEl, fn) {
     if (!anchor) return;
     chatEl.scrollTop = scrollTop + (anchor.offsetTop - beforeTop);
   };
+  const raf = typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame.bind(globalThis) : (fn) => setTimeout(fn, 0);
   adjust();
-  requestAnimationFrame(() => {
+  raf(() => {
     adjust();
-    requestAnimationFrame(adjust);
+    raf(adjust);
   });
 }
 
