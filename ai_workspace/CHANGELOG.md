@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4b13
+
+- **New chat suggested when it matters:** when a message has nothing to do with the chat's topic (judged by the chat title and recent messages; a long chat of 100+ turns makes it a strong signal) and the agent's answer offers follow-up work on it – set up an integration, build an automation or dashboard, investigate something – the agent now suggests a new chat in the same turn. The answer stays short; the offered work goes into the brief. A pure one-off fact ("what time is it in Tokyo") still gets no suggestion.
+- **Honest wording:** the agent no longer claims the new chat already exists or already has the information; it points in one short sentence to the hint below the answer ("Unten kannst du dafür einen eigenen Chat starten"). Asking for a new chat yourself always makes it call `suggest_new_chat`. The anti-spam limits are unchanged.
+
 ## 1.6.4b12
 
 - **Cross chat is precise:** the automatic excerpt from another chat comes only on a strong match – the whole title of that chat, a rare name from its title (an acronym like "SRM", a word with a digit like "M5", an entity_id or file name), or, in a longer message, several distinctive title words that its recent messages share too. A single common word is never enough.

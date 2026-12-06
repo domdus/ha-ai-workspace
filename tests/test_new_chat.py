@@ -157,6 +157,41 @@ def test_runtime_agents_md_has_the_rule() -> None:
     assert "while you were still working" in prompt.CURSOR_IDENTITY
 
 
+def _shift_rules(text: str) -> None:
+    """The 1.6.4b13 rules: unrelated topic + offered follow-up work, title and length, wording, explicit request."""
+    assert "same turn as your answer" in text
+    assert "chat title and the recent" in text and "100+ turns" in text
+    assert "offers or leads to follow-up work" in text and "set up an integration" in text
+    assert "into the brief" in text
+    assert "pure one-off fact with no follow-up" in text and "Tokyo" in text
+    assert "asks for a new chat, always call it" in text
+    assert "hint below" in text
+    assert "already exists" in text and "was started" in text
+    assert "Never for a small side question" not in text
+
+
+def test_topic_shift_rules_in_every_prompt() -> None:
+    from app import prompt
+
+    _shift_rules(NEW_CHAT_RULES)
+    _shift_rules(prompt.CURSOR_IDENTITY)
+    assert "Unten kannst du dafür einen eigenen Chat starten." in NEW_CHAT_RULES
+    assert "Unten kannst du dafür einen eigenen Chat starten." in prompt.CURSOR_IDENTITY
+    # The old rule told the agent to keep quiet about the suggestion.
+    assert "do not mention the suggestion" not in NEW_CHAT_RULES
+    assert "do not mention the suggestion" not in prompt.CURSOR_IDENTITY
+
+
+def test_tool_description_and_answer_follow_the_rules() -> None:
+    description = new_chat.tool_definition()["description"]
+    _shift_rules(description.replace("Always call it when the user asks for a new chat", "asks for a new chat, always call it"))
+    assert "Always call it when the user asks for a new chat" in description
+    assert "follow-up work your answer offered" in new_chat.tool_definition()["inputSchema"]["properties"]["brief"]["description"]
+    answer = new_chat.TOOL_ANSWER
+    assert "hint" in answer and "nothing is created until they click" in answer
+    assert "already exists" in answer and "Do not mention the link" not in answer
+
+
 # --- turn end and continue (http.py) ------------------------------------------------------------
 
 http = pytest.importorskip("custom_components.ai_workspace.http")

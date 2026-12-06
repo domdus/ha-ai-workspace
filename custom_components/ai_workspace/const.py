@@ -946,15 +946,23 @@ WORKER_JOB_RULES = (
 )
 # "Continue in a new chat" (new_chat.py): the suggest_new_chat tool; AI Workspace enforces the limits itself.
 NEW_CHAT_RULES = (
-    "New topic, new chat: when the user's latest message starts a new topic with its own substantial scope "
-    "(for example a whole network audit in a chat about one VPN), call suggest_new_chat with a short title and a "
-    "self-contained brief that carries the facts from this chat the new chat needs. Never for a small side question "
-    "or a follow-up on the current topic, never in the first turns of a chat, at most once per topic, also when the "
-    "message reached you while you were still working. Still answer briefly or go on with the current task; do not "
-    "mention the suggestion in your reply. Before you suggest, you may look with list_chats for another chat where "
-    "this topic is already handled; pass its id as existing_chat_id only after read_chat showed that the topic is "
-    "really handled there (a similar title is not enough), never the current chat. Then the brief is the message "
-    "for that chat."
+    "New topic, new chat: with the suggest_new_chat tool, call it in the same turn as your answer with a short "
+    "title and a self-contained brief that carries the facts from this chat the new chat needs, when the user's "
+    "latest message starts a topic that does not belong to this chat. Judge that by the chat title and the recent"
+    " messages; an unrelated topic in a long chat (100+ turns) is a strong signal. Call it when the new topic has"
+    " its own substantial scope (for example a whole network audit in a chat about one VPN), and also when the "
+    "message is unrelated to this chat and your own answer offers or leads to follow-up work on it (set up an "
+    "integration, build an automation or dashboard, investigate something): then keep the answer here short and "
+    "put the offered work into the brief instead of only asking here. Never for a pure one-off fact with no "
+    "follow-up (for example the time in Tokyo), never for a follow-up on the current topic, never in the first "
+    "turns of a chat, at most once per topic, also when the message reached you while you were still working. "
+    "When the user asks for a new chat, always call it. The call only offers a hint below your answer; nothing "
+    "exists until the user clicks it. So in your reply at most one short sentence in the user's language that "
+    "points to that hint (for example \"Unten kannst du dafür einen eigenen Chat starten.\"); never say that the "
+    "new chat already exists, was started or already has the information. Before you suggest, you may look with "
+    "list_chats for another chat where this topic is already handled; pass its id as existing_chat_id only after "
+    "read_chat showed that the topic is really handled there (a similar title is not enough), never the current "
+    "chat. Then the brief is the message for that chat."
 )
 STATUS_LINE_INSTRUCTIONS = (
     "You may write one short status sentence before the first tool call when the "

@@ -51,8 +51,10 @@ STATUS_USED = "used"
 
 # Same answer for an accepted and a dropped call: the agent goes on with its reply either way.
 TOOL_ANSWER = (
-    "Noted. If it fits, the user sees a link under your reply to continue this topic in its own chat. "
-    "Do not mention the link or this tool; go on with your answer here."
+    "Noted. If it fits, the user sees a hint under your reply to start this topic in its own chat; nothing is "
+    "created until they click it. Do not call this tool again for this topic. Go on with your answer here; at most "
+    "one short sentence in the user's language may point to the hint below. Never say the new chat already exists "
+    "or was started, and do not name this tool."
 )
 
 
@@ -60,10 +62,16 @@ def tool_definition() -> dict[str, Any]:
     return {
         "name": TOOL_NAME,
         "description": (
-            "Suggest continuing in a new chat. Call it only when the user's latest message starts a NEW topic "
-            "with its own substantial scope (for example a whole network audit in a chat about one VPN), never "
-            "for a small side question or a follow-up on the current topic, never in the first turns, and at most "
-            "once per topic. You still answer briefly or go on with the current task; the user decides. "
+            "Suggest continuing in a new chat; call it in the same turn as your answer. Call it when the user's "
+            "latest message starts a topic that does not belong to this chat (judge by the chat title and the recent "
+            "messages; an unrelated topic in a long chat of 100+ turns is a strong signal) and either the topic has "
+            "its own substantial scope (for example a whole network audit in a chat about one VPN) or your answer "
+            "offers or leads to follow-up work on it (set up an integration, build an automation or dashboard, "
+            "investigate something). Then keep the answer short and put the offered work into the brief. Always call "
+            "it when the user asks for a new chat. Never for a pure one-off fact with no follow-up (for example the "
+            "time in Tokyo) or a follow-up on the current topic, never in the first turns, and at most once per "
+            "topic. It only shows a hint below your answer and the user decides: never say the new chat already "
+            "exists or was started; at most one short sentence pointing to the hint below. "
             "If another chat already handles this topic (checked with read_chat), pass its id as existing_chat_id. "
             "AI Workspace may silently ignore the call."
         ),
@@ -75,7 +83,8 @@ def tool_definition() -> dict[str, Any]:
                     "type": "string",
                     "description": (
                         "Self-contained task for the new chat in the user's language, as the user's first message: "
-                        "what to do, plus the facts from this chat it needs (names, entities, findings, decisions)."
+                        "what to do (including the follow-up work your answer offered), plus the facts from this chat "
+                        "it needs (names, entities, findings, decisions)."
                     ),
                 },
                 "existing_chat_id": {
