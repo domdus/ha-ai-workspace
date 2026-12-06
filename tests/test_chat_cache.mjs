@@ -186,7 +186,10 @@ assert.equal((chatSrc.match(/`\$\{API\}\/ui`/g) || []).length, 1);
 assert.match(chatSrc, /sessionLoad\.then\(\(\) => whenIdle\(startDeferred\)\)/);
 assert.ok(!/\n  loadProviders\(\);\n  loadDictate\(\);\n/.test(chatSrc));
 assert.match(chatSrc, /readChatCache\(localStorage, chatCacheSlot\(\), id\)/);
-assert.match(chatSrc, /if \(!cached \|\| !sameChat\(cached, session\)\) paintSession\(session, gen\);/);
+assert.match(
+  chatSrc,
+  /if \(!cached \|\| !sameChat\(cached, session\)\) paintSession\(\{ \.\.\.session, messages: chatHistory\.messages \}, gen\);/,
+);
 assert.match(chatSrc, /prependOlder\(session\.messages, olderCount\(cached, session\)\)/);
 assert.match(chatSrc, /clearChatCache\(localStorage, chatCacheSlot\(\), \{ id: session\.id \}\)/);
 
