@@ -190,7 +190,7 @@ assert.match(
   chatSrc,
   /if \(!cached \|\| !sameChat\(cached, session\)\) paintSession\(\{ \.\.\.session, messages: chatHistory\.messages \}, gen\);/,
 );
-assert.match(chatSrc, /prependOlder\(session\.messages, olderCount\(cached, session\)\)/);
+assert.match(chatSrc, /prependOlder\(chatHistory\.messages, olderCount\(cached, session\)\)/);
 assert.match(chatSrc, /clearChatCache\(localStorage, chatCacheSlot\(\), \{ id: session\.id \}\)/);
 
 // Unread dot: on rows, on the chat list buttons, live from the list poll, read when opened and visible.
