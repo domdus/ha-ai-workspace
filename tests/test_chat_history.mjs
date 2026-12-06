@@ -70,7 +70,7 @@ class El {
     else this.children.splice(i, 0, c);
   }
   querySelector(sel) {
-    if (sel === ".bubble") return this.children.find((c) => c.className.includes("bubble")) || null;
+    if (String(sel).includes("bubble")) return this.children.find((c) => c.className.includes("bubble")) || null;
     return null;
   }
   get offsetTop() {
