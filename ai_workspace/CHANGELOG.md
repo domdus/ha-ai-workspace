@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.4b12
+
+- **Cross chat is precise:** the automatic excerpt from another chat comes only on a strong match – the whole title of that chat, a rare name from its title (an acronym like "SRM", a word with a digit like "M5", an entity_id or file name), or, in a longer message, several distinctive title words that its recent messages share too. A single common word is never enough.
+- **Generic words don't count:** words of the chat UI and of AI Workspace itself (chat, agent, worker, status, question, please, AI, workspace, Home Assistant, beta, message, …) and everyday words are ignored, in German, English and the other UI languages.
+- **No excerpt when it can't help:** not for short follow-ups ("Status?", "ja bitte"), not when the current chat already covers the topic as well as the other one, not for a chat whose excerpt already came within the last 10 turns, and not on a tie between two chats. "In the other chat it also only goes on with status" is a remark, not a request to read it – "What was in the other chat?" still reads the last one.
+- **At most one excerpt per message;** a chat you name ("im Chat Eigene Domain") wins over any other title in the message. The chip under your message still shows which chat was used.
+
 ## 1.6.4b11
 
 - **Continue in an existing chat:** when the agent suggests continuing a new topic elsewhere, it may first look with `list_chats` for a chat where that topic is already handled and point the suggestion at it – only after `read_chat` showed that the topic really is handled there (a similar title is not enough), never the current chat. `suggest_new_chat` gets an optional `existing_chat_id`; AI Workspace checks it (a chat of the same user, not the current one, not deleted) and silently drops an invalid one – the suggestion then stays a plain new-chat one. Same limits as before, no new option.

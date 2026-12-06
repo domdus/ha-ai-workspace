@@ -9,8 +9,13 @@ from difflib import SequenceMatcher
 from .const import (
     CROSS_CHAT_BUDGET,
     CROSS_CHAT_MESSAGE_CAP,
-    CROSS_CHAT_MIN_SCORE,
+    CROSS_CHAT_AUTO_MIN_SCORE,
+    CROSS_CHAT_BODY_CHARS,
+    CROSS_CHAT_BODY_ROWS,
+    CROSS_CHAT_NAMED_MIN_SCORE,
+    CROSS_CHAT_REPEAT_TURNS,
     CROSS_CHAT_REPLY_CAP,
+    CROSS_CHAT_SHORT_WORDS,
     CROSS_CHAT_SUMMARY_CHARS,
     TOKEN_MODE_OFF,
 )
@@ -176,7 +181,65 @@ _STOP = frozenset(
         "zur",
         "thread",
         "talk",
+        # "im anderen Chat" names no chat: never a title word next to the cue.
+        "ander",
+        "andere",
+        "anderen",
+        "anderer",
+        "anderes",
+        "eigentlich",
     }
+)
+# Automatic excerpts (Cross chat) ignore these as well: words of the chat UI, of AI Workspace itself
+# and everyday words that say nothing about a topic. Folded (umlauts as ae/oe/ue/ss).
+_GENERIC = frozenset(
+    """
+    chat chats chatten agent agents agenten worker workers status stati frage fragen question questions
+    bitte please danke thanks thank ai ki workspace home assistant assistent assistenten ha beta alpha
+    version versionen release update updates nachricht nachrichten message messages antwort antworten
+    answer answers reply replies problem probleme problems fehler error errors issue issues test tests
+    testen tested laeuft laufen lief running runs run works work working funktioniert funktionieren
+    geht gehen ging machen macht gemacht immer wieder weiter jetzt schon gerade heute gestern morgen
+    today yesterday tomorrow ganz ganze gut gute guter good better besser beste neu alt old andere
+    vorschlag vorschlaege idee ideen idea ideas suggestion suggest sehen siehe schau schauen look check
+    checken pruefen pruef glaube glaub denke denk think meinte meine meinst meinen meint mean meant
+    sollte sollten should would wuerde wuerden koennte koennten could wird werden will haben sein
+    oder wenn weil aber nur sehr viel viele vielen lang lange langen langer kurz kurze gross grosse
+    groesse klein kleine setup config konfig konfiguration einstellung einstellungen settings setting
+    option optionen options sache sachen ding dinge teil teile weniger liste list tool tools model
+    models modell modelle seite page browser button panel sidebar verlauf unterhaltung zusammen plan
+    beispiel example user nutzer benutzer system prompt prompts turn turns runde runden okay prima
+    super klar genau stimmt richtig falsch einfach direkt sofort nochmal mehrmals warum wieso weshalb
+    why because yes nein sowie bzw etwa eben halt doch einfach wohl selbst schreiben schreibt
+    zeigen zeigt sagen sagt sagte said says tell erklaer erklaeren explain hilfe help brauche brauchen
+    need needs want wollen moechte gerne kannst koennen can cant cannot dont does dies dieses diesem
+    those these some many much more most also auch even still again here hier dort there where wo
+    which welche welcher welches dass weiss wissen know known sure sicher vielleicht maybe perhaps
+    passt passen mehr thing things stuff etwas nichts alles something nothing everything
+    discuter question bonjour merci salut svp statut pregunta gracias hola estado domanda grazie
+    stato ciao vraag dank bedankt alsjeblieft vraagje fraga tack hej pytanie dziekuje prosze dotaz
+    prosim dekuji stav
+    """.split()
+) | {"чат", "статус", "вопрос", "пожалуиста", "спасибо", "сообщение", "агент"}
+# Acronyms and names that say nothing about which chat is meant.
+_GENERIC_IDENTS = frozenset(
+    "ai ki ha ui ux api url urls http https json yaml html css js llm llms mcp pc ok tts stt id ids "
+    "faq pdf png jpg gpu cpu ram ssd usb wlan wifi lan".split()
+)
+# Read words that make "im anderen Chat" a request to read it ("Was stand im anderen Chat?").
+_READ_WORDS = frozenset(
+    """
+    stand steht stehen standen war waren besprochen gesagt geschrieben zusammen zusammenfassen
+    zusammenfassung fass lies lese lesen nachlesen said discussed wrote written read summarize
+    summarise summary
+    """.split()
+)
+# An entity_id, a file or tool name, an automation name, an acronym written in capitals, a word
+# with a digit ("M5", "qwen3"): names that are rare enough to point at one chat by themselves.
+_IDENT = re.compile(
+    r"(?<![\w.])[A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)+(?![\w])"
+    r"|\b[A-Z][A-Z0-9]{2,7}\b"
+    r"|\b[A-Za-z]+[0-9][A-Za-z0-9]*\b"
 )
 # Little words allowed between a title word and "chat" ("im Chat über Bewässerung").
 _FILLER = frozenset({"im", "in", "dem", "der", "den", "zum", "zur", "zu", "ueber", "about", "on", "the", "our", "my", "unserem", "meinem"})
@@ -216,6 +279,7 @@ def stem(word: str) -> str:
 
 
 _STOP_STEMS = frozenset(stem(word) for word in _STOP)
+_GENERIC_STEMS = frozenset(stem(word) for word in _GENERIC | _STOP)
 
 
 def _split_cue(token: str) -> tuple[str, str]:
@@ -335,65 +399,284 @@ def score_title(message: str, title: str, weights: dict[str, float] | None = Non
     if not asked:
         return 0.0
     hits = [_best(asked, word) for word in words]
+    near = _near_cue(tokens)
+    beside = bool(near) and any(_best(near, word) for word in words)
     if all(hits):
-        # Whole title, in any spelling. Exact spellings and longer titles first.
-        return 100.0 + min(len(words), 5) + 2 * (sum(hits) / len(hits) - 1)
+        # Whole title, in any spelling. Exact spellings and longer titles first; the title right
+        # next to "chat" before another title that is only somewhere in the message.
+        return 100.0 + min(len(words), 5) + 2 * (sum(hits) / len(hits) - 1) + (20.0 if beside else 0.0)
     weights = weights or {}
     total = sum(weights.get(word, 1.0) for word in words)
     shared = sum(weights.get(word, 1.0) * hit for word, hit in zip(words, hits))
     share = shared / total if total else 0.0
-    near = _near_cue(tokens)
-    if near and any(_best(near, word) for word in words):
+    if beside:
         return 60.0 + 20.0 * share
     return 50.0 * share
 
 
-def matching_chats(message: str, chats: list[dict], current_id: str, cross: bool = False) -> list[dict]:
-    """The other chat this message means: the best title, a second only when it is nearly as good.
-
-    Without Cross chat, the message also has to mention a chat. Pinned and recent chats win
-    only a tie (``chats`` comes pinned first, then newest first).
-    """
-    if not cross and not mentions_chat(message):
-        return []
-    # Only "Verlauf": the whole title has to be in the message.
-    least = CROSS_CHAT_MIN_SCORE if cross or _names_chat(message) else 100.0
-    candidates = []
+def _candidates(chats: list[dict], current_id: str) -> list[dict]:
+    found = []
     for chat in chats:
         if str(chat.get("id") or "") == current_id:
             continue
         title = str(chat.get("title") or "").strip()
         if title.casefold() in _PLACEHOLDERS:
             continue
-        candidates.append(chat)
+        found.append(chat)
+    return found
+
+
+def named_chat(message: str, chats: list[dict], current_id: str) -> list[dict]:
+    """The chat the message names ("im Bewässerungschat", "im Chat Eigene Domain"), at most one.
+
+    Needs a chat word in the message. The whole title or a title word right next to "chat";
+    pinned and recent chats win only a tie (``chats`` comes pinned first, then newest first).
+    """
+    if not mentions_chat(message):
+        return []
+    # Only "Verlauf": the whole title has to be in the message.
+    least = CROSS_CHAT_NAMED_MIN_SCORE if _names_chat(message) else 100.0
+    candidates = _candidates(chats, current_id)
     if not candidates:
         return []
     weights = _weights(candidates)
-    scored = []
+    best = None
     for order, chat in enumerate(candidates):
         value = score_title(message, str(chat.get("title") or ""), weights)
-        if value >= least:
-            scored.append((value, order, chat))
+        if value >= least and (best is None or value > best[0]):
+            best = (value, order, chat)
+    return [best[2]] if best else []
+
+
+# --- automatic excerpts (Cross chat) ------------------------------------------------------------
+
+
+def _idents(text: str) -> set[str]:
+    """Names in the original spelling (entity_ids, files, "SRM", "M5"), folded."""
+    found = set()
+    for raw in _IDENT.findall(str(text or "")):
+        word = fold(raw).strip("._")
+        if word in _GENERIC_IDENTS or word in _GENERIC:
+            continue
+        if ("." in word or "_" in word) and len(word) < 5:
+            continue  # "z.B", "u.a"
+        found.add(word)
+    return found
+
+
+def _topic_words(text: str) -> list[str]:
+    """Stemmed words that can carry a topic: no UI, meta or everyday words, none shorter than 4."""
+    kept: list[str] = []
+    for word, cue in _tokens(text):
+        if cue or len(word) < 4 or any(ch.isdigit() for ch in word):
+            continue
+        if word in _GENERIC or word in _STOP:
+            continue
+        stemmed = stem(word)
+        if stemmed in _GENERIC_STEMS or stemmed in kept:
+            continue
+        kept.append(stemmed)
+    return kept
+
+
+def _title_hits(asked: list[str], terms: list[str]) -> list[str]:
+    """Title words the message has; each word of the message counts for one title word only.
+
+    "ollama" in the message is "ollama" in the title, not also "llama".
+    """
+    used: set[str] = set()
+    hits: list[str] = []
+    for term in terms:
+        if term in asked and term not in used:
+            used.add(term)
+            hits.append(term)
+    for term in terms:
+        if term in hits:
+            continue
+        for word in asked:
+            if word not in used and _same(word, term):
+                used.add(word)
+                hits.append(term)
+                break
+    return hits
+
+
+def _body_words(rows) -> set[str]:
+    words: set[str] = set()
+    for row in rows or []:
+        role = str(getattr(row, "role", "") or "")
+        if role not in {"user", "assistant"}:
+            continue
+        text = str(getattr(row, "content", "") or "")[:CROSS_CHAT_BODY_CHARS]
+        words.update(word for word in _topic_words(text) if len(word) >= 5)
+        words.update(_idents(text))
+    return words
+
+
+class _Probe:
+    """One chat measured against the message: title words, names and (when read) recent content."""
+
+    def __init__(self, title: str, asked: list[str], names: set[str], common: set[str], words=()) -> None:
+        self.terms = _topic_words(title)
+        self.distinct = [term for term in self.terms if term not in common]
+        self.hits = [term for term in _title_hits(asked, self.terms) if term not in common]
+        # A name the title spells in capitals or with a digit ("SRM", "M5"), in any case in the message.
+        self.names = _idents(title) & (set(names) | set(words))
+        self.whole = bool(self.distinct) and len(_title_hits(asked, self.terms)) == len(self.terms)
+        if self.whole and len(self.terms) == 1 and len(self.terms[0]) < 5:
+            self.whole = False
+        self.body = 0
+
+    def read(self, body: set[str], asked: list[str], names: set[str]) -> None:
+        extra = {word for word in asked if len(word) >= 5 and word not in self.hits}
+        self.body = len(extra & body) + len((names - self.names) & body)
+
+    def possible(self) -> bool:
+        return self.whole or bool(self.names) or len(self.hits) >= max(2, math.ceil(len(self.terms) * 0.4))
+
+    def strength(self, long: bool) -> float:
+        """0 unless the match is strong: the whole title, a name, or several distinctive words."""
+        if self.whole:
+            return 100.0 + min(len(self.terms), 5)
+        if self.names:
+            return 90.0 + min(len(self.names), 5)
+        need = max(2, math.ceil(len(self.terms) * 0.4))
+        if long and len(self.hits) >= need and len(self.hits) + self.body >= 3:
+            return 70.0 + 5 * min(len(self.hits), 3) + min(self.body, 5)
+        return 0.0
+
+    def topic(self) -> float:
+        """How much of the message is this chat's topic; compares a candidate with the current chat."""
+        return 15.0 * len(self.hits) + 15.0 * len(self.names) + 2.0 * min(self.body, 8)
+
+
+def _common_terms(chats: list[dict]) -> set[str]:
+    """Title words in many titles say little about which chat is meant."""
+    counts: dict[str, int] = {}
+    for chat in chats:
+        for term in set(_topic_words(str(chat.get("title") or ""))):
+            counts[term] = counts.get(term, 0) + 1
+    limit = max(2, len(chats) // 10)
+    return {term for term, count in counts.items() if count > limit}
+
+
+def _recent_ids(rows) -> set[str]:
+    """Chats whose excerpt came with one of these messages."""
+    ids: set[str] = set()
+    for row in rows or []:
+        if str(getattr(row, "role", "") or "") != "user":
+            continue
+        for item in _events(row):
+            if isinstance(item, dict) and item.get("type") == CROSS_EVENT:
+                ids.update(str(chat.get("id") or "") for chat in item.get("chats") or [] if isinstance(chat, dict))
+    return ids
+
+
+def related_chat(
+    message: str,
+    chats: list[dict],
+    current_id: str,
+    *,
+    current_rows=None,
+    body_of=None,
+) -> list[dict]:
+    """The other chat this message is clearly about, without naming it (Cross chat). At most one.
+
+    Strong matches only: the whole title, a rare name of its title ("SRM", "sensor.dmzn_speed",
+    "M5"), or – in a longer message – several distinctive title words plus its recent content.
+    Nothing for short follow-ups, for a topic the current chat has as much as the candidate,
+    or for a chat whose excerpt already came within the last turns.
+    """
+    asked = _topic_words(message)
+    names = _idents(message)
+    if not asked and not names:
+        return []
+    long = len(asked) + len(names) >= CROSS_CHAT_SHORT_WORDS
+    words = {word for word, cue in _tokens(message) if not cue}
+    candidates = _candidates(chats, current_id)
+    if not candidates:
+        return []
+    common = _common_terms(candidates)
+    scored = []
+    for order, chat in enumerate(candidates):
+        probe = _Probe(str(chat.get("title") or ""), asked, names, common, words)
+        if not probe.distinct and not probe.names:
+            continue  # "Läuft der agent-worker": no word of the title says what it is about
+        if not probe.possible():
+            continue
+        if body_of is not None:
+            probe.read(_cached_body(chat, body_of), asked, names)
+        value = probe.strength(long)
+        if value >= CROSS_CHAT_AUTO_MIN_SCORE:
+            scored.append((value, order, chat, probe))
     if not scored:
         return []
     scored.sort(key=lambda item: (-item[0], item[1]))
-    best = scored[0]
-    picked = [best[2]]
-    if len(scored) > 1 and scored[1][0] >= best[0] - 2:
-        picked.append(scored[1][2])
-    return picked
+    value, _, chat, probe = scored[0]
+    if len(scored) > 1 and scored[1][0] == value:
+        # Two chats fit the same way: no guess.
+        logger.debug("cross-chat skipped: tie between %r and %r", chat.get("title"), scored[1][2].get("title"))
+        return []
+    current = next((item for item in chats if str(item.get("id") or "") == current_id), None)
+    rows = list(current_rows or [])
+    own = _Probe(str((current or {}).get("title") or ""), asked, names, set(), words)
+    if rows:
+        own.read(_body_words(rows[-CROSS_CHAT_BODY_ROWS:]), asked, names)
+    if own.topic() >= probe.topic():
+        logger.debug("cross-chat skipped: the current chat has this topic (%r)", chat.get("title"))
+        return []
+    if str(chat.get("id") or "") in _recent_ids(rows[-2 * CROSS_CHAT_REPEAT_TURNS :]):
+        logger.debug("cross-chat skipped: %r was attached within the last turns", chat.get("title"))
+        return []
+    return [chat]
+
+
+_BODY_CACHE: dict[tuple, set[str]] = {}
+_BODY_CACHE_SIZE = 128
+
+
+def _cached_body(chat: dict, body_of) -> set[str]:
+    key = (str(chat.get("id") or ""), str(chat.get("updated_at") or ""))
+    if key in _BODY_CACHE:
+        return _BODY_CACHE[key]
+    try:
+        words = _body_words(body_of(chat))
+    except Exception:  # noqa: BLE001 - a missing chat only means no content to compare
+        words = set()
+    if len(_BODY_CACHE) >= _BODY_CACHE_SIZE:
+        _BODY_CACHE.pop(next(iter(_BODY_CACHE)))
+    _BODY_CACHE[key] = words
+    return words
+
+
+def matching_chats(
+    message: str,
+    chats: list[dict],
+    current_id: str,
+    cross: bool = False,
+    *,
+    current_rows=None,
+    body_of=None,
+) -> list[dict]:
+    """The other chat this message means, at most one: a named chat first, then (Cross chat) a related one."""
+    named = named_chat(message, chats, current_id)
+    if named or not cross:
+        return named
+    return related_chat(message, chats, current_id, current_rows=current_rows, body_of=body_of)
 
 
 def neighbor_chat(message: str, chats: list[dict], current_id: str) -> dict | None:
-    """'im anderen/vorigen/letzten Chat' without a title: the most recently updated other chat."""
-    if not _NEIGHBOR.search(fold(message)):
+    """'Was stand im anderen/vorigen Chat?' without a title: the most recently updated other chat.
+
+    Only when the message asks to read it; "im anderen Chat geht es auch nur mit Status weiter"
+    tells something and needs no excerpt.
+    """
+    folded = fold(message)
+    if not _NEIGHBOR.search(folded):
         return None
-    others = [
-        chat
-        for chat in chats
-        if str(chat.get("id") or "") != current_id
-        and str(chat.get("title") or "").strip().casefold() not in _PLACEHOLDERS
-    ]
+    if not any(word in _READ_WORDS for word, _ in _tokens(message)):
+        return None
+    others = _candidates(chats, current_id)
     if not others:
         return None
     return max(others, key=lambda chat: str(chat.get("updated_at") or ""))
@@ -564,16 +847,42 @@ def _catalog(store, user_id: str) -> list[dict]:
     ]
 
 
+def _recent_rows(store, session_id: str, limit: int) -> list:
+    """The newest ``limit`` messages of a chat, oldest first (one small read)."""
+    page = getattr(store, "list_messages_page", None)
+    if page is not None:
+        try:
+            rows, _ = page(session_id, limit=limit)
+            return list(rows)
+        except Exception:  # noqa: BLE001 - fall back to the full list
+            pass
+    return list(store.list_messages(session_id) or [])[-limit:]
+
+
 def pick_other_chats(store, user_id: str, session_id: str, message: str, cross: bool = False) -> list[dict]:
-    if not cross and not mentions_chat(message):
+    """At most one chat: the one the message names, "the other chat" when asked to read it, else
+    (Cross chat only) the one the message is clearly about."""
+    named = mentions_chat(message)
+    if not cross and not named:
         # Most messages name no chat: no database read for them.
         return []
     catalog = _catalog(store, user_id)
-    picked = matching_chats(message, catalog, session_id, cross=bool(cross))
+    picked = named_chat(message, catalog, session_id)
     if picked:
         return picked
     near = neighbor_chat(message, catalog, session_id)
-    return [near] if near else []
+    if near:
+        return [near]
+    if not cross:
+        return []
+    rows = _recent_rows(store, session_id, max(CROSS_CHAT_BODY_ROWS, 2 * CROSS_CHAT_REPEAT_TURNS))
+    return related_chat(
+        message,
+        catalog,
+        session_id,
+        current_rows=rows,
+        body_of=lambda chat: _recent_rows(store, chat["id"], CROSS_CHAT_BODY_ROWS),
+    )
 
 
 def other_chat_context(

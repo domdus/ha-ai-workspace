@@ -1044,7 +1044,20 @@ _CROSS_CHAT_BUDGETS = {
 CROSS_CHAT_REPLY_CAP = 10_000
 CROSS_CHAT_MESSAGE_CAP = 4_000
 CROSS_CHAT_SUMMARY_CHARS = 1_500
+# read_chat / list_chats: a title the agent asked for (a share of its words is enough).
 CROSS_CHAT_MIN_SCORE = 30
+# A chat named in the message ("im Bewässerungschat"): its whole title or a title word next to "chat".
+CROSS_CHAT_NAMED_MIN_SCORE = 60
+# Automatic excerpts (Cross chat) only on a strong match: the whole title (100+), a rare name of the
+# title such as "SRM" or an entity_id (90+), or several distinctive title words plus content (70+).
+CROSS_CHAT_AUTO_MIN_SCORE = 70
+# Fewer topic words than this: a follow-up ("Status?", "ja bitte"); only the whole title or a name counts.
+CROSS_CHAT_SHORT_WORDS = 6
+# The same chat is not attached again within this many turns of the current chat.
+CROSS_CHAT_REPEAT_TURNS = 10
+# Recent messages of a chat compared with the message (its content, not only its title).
+CROSS_CHAT_BODY_ROWS = 12
+CROSS_CHAT_BODY_CHARS = 4_000
 
 
 def cross_chat_budget(mode: str) -> int:
