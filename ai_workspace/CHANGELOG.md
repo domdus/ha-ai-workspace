@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4b6
+
+- **Several approvals of one job:** a worker job that asks again after an approval was answered (new command/digest, or the same command later) now gets a new card within one poll – in its chat, or behind the pending approvals badge – without writing into the chat. Every card stands for one request (job, digest, `requested_at`): what was answered or dismissed with × applies to that request only, never to later ones of the same job.
+- **No more lost cards:** a card that was closed without an answer (taken over by an approval question of a running agent call that then ended with the turn, or not listed by `agent_jobs` for one poll) no longer blocks the approval; it comes back as a new card while the job still waits.
+- **Polling:** Home Assistant keeps asking `agent_jobs` while a job of one of your chats is still working or waiting, also with no page open (notifications); the pending approvals list waits briefly for that fresh poll, and the page polls again when the app comes back to the front.
+
 ## 1.6.4b5
 
 - **Approval cards on phones:** the pending approvals list and the approval cards keep the same side inset as the message field – no more cards touching the screen edge, the "Pending approvals" heading no longer sits flush at the left edge.

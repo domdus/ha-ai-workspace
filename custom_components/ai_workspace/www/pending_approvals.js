@@ -81,21 +81,49 @@ export function isSettled(card) {
 // Remember a settled approval by id; one the user answered (allow/deny) also by its keys, so a
 // twin (same digest, e.g. the polled card of a job that still lists it a moment) is not shown.
 // An elicitation that closed with its tool call ("cancel"/"ended") hands over to the polled card.
+// The keys only stand for that one request (1.6.4b6): a job asks several times, and every new
+// approval of it (new digest, or the same command asked again later) is shown. settled is a Map
+// (key -> {at, requested}); a plain Set still works (then the keys count without a time).
 export const ANSWERED = new Set(["accept", "decline"]);
+// An answer whose request time is unknown on one side only hides its twin this long (ms).
+export const ANSWER_GRACE_MS = 120000;
 
-export function rememberSettled(settled, card) {
+// When the worker asked for this approval (agent_jobs approval.requested_at), or "".
+export function requestedOf(card) {
+  return String(card?.worker?.requested_at || "").trim();
+}
+
+function remember(settled, key, meta) {
+  if (typeof settled.set === "function") settled.set(key, meta);
+  else settled.add(key);
+}
+
+export function rememberSettled(settled, card, now = Date.now()) {
   if (!settled || !card) return;
-  if (card.id) settled.add(`i:${card.id}`);
-  if (ANSWERED.has(card.status)) approvalKeys(card).forEach((key) => settled.add(key));
+  if (card.id) remember(settled, `i:${card.id}`, { at: now, requested: "" });
+  if (!ANSWERED.has(card.status)) return;
+  const requested = requestedOf(card);
+  approvalKeys(card).forEach((key) => remember(settled, key, { at: now, requested }));
+}
+
+// Whether an answer remembered under one of card's keys was the answer to this very request.
+export function answeredBefore(meta, card, now = Date.now()) {
+  if (!meta || typeof meta !== "object") return true;
+  const asked = requestedOf(card);
+  if (asked && meta.requested) return asked === meta.requested;
+  return now - Number(meta.at || 0) < ANSWER_GRACE_MS;
 }
 
 // Whether a card from any path (elicitation event, live replay, session list, pending poll) may
 // be built: not settled, not dismissed by the user, not a twin of an answered approval.
-export function mayShow(card, settled, dismissed) {
+export function mayShow(card, settled, dismissed, now = Date.now()) {
   if (!card?.id || isSettled(card)) return false;
   if (dismissed?.has(card.id)) return false;
   if (settled?.has(`i:${card.id}`)) return false;
-  return !approvalKeys(card).some((key) => settled?.has(key));
+  return !approvalKeys(card).some((key) => {
+    if (!settled?.has(key)) return false;
+    return answeredBefore(typeof settled.get === "function" ? settled.get(key) : null, card, now);
+  });
 }
 
 // What the X does: an open card is only hidden here (it stays behind the badge, nothing is

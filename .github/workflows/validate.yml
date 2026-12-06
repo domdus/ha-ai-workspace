@@ -59,3 +59,6 @@ jobs:
           node tests/test_approval_layout.mjs
           node tests/test_i18n_complete.mjs
           node tests/test_steer_state.mjs
+          node tests/test_pending_approvals.mjs
+          node tests/test_approval_dismiss.mjs
+          node tests/test_approval_rounds.mjs

@@ -2378,7 +2378,7 @@ export async function mountAiWorkspace(root, options = {}) {
   let pendingShown = false;
   // Answered/expired/gone approvals (by id and digest) and the ones the user removed with the X:
   // no path (live replay, session list, pending poll, elicitation event) builds them again.
-  const settledApprovals = new Set();
+  const settledApprovals = new Map();
   const dismissedApprovals = new Set();
 
   function approvalTarget(worker) {
@@ -2751,16 +2751,20 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // Worker jobs that wait for an approval with no open tool call (polled by Home Assistant
   // through agent_jobs): this chat's go in here, all others behind the header badge.
+  // Every poll runs, whatever happened before (an answered card, an ended turn); only the newest
+  // answer is applied, so a slow older one never closes a card a newer one brought.
+  let pendingSeq = 0;
   async function refreshPending() {
+    const seq = ++pendingSeq;
     const response = await apiFetch(pendingUrl(API, !document.hidden)).catch(() => null);
-    if (!response?.ok) return;
+    if (!response?.ok || seq !== pendingSeq) return;
     let list = null;
     try {
       list = await response.json();
     } catch (_error) {
       return;
     }
-    if (!Array.isArray(list)) return;
+    if (!Array.isArray(list) || seq !== pendingSeq) return;
     const { here, elsewhere } = placeApprovals(list, sessionId);
     const open = new Set([...here, ...elsewhere].map((item) => item.id));
     approvalCards.forEach((entry, key) => {
@@ -9379,6 +9383,11 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(window, "pageshow", () => {
     if (sessionId && chatVisible()) watchPending(sessionId);
     if (sessionId && chatVisible()) refreshApprovals(sessionId);
+    refreshPending();
+  });
+  // Android app (WebView) back in front: not every resume fires visibilitychange.
+  listen(window, "focus", () => {
+    if (!document.hidden) refreshPending();
   });
 
   const startRoute = compact || !routed ? { view: "chat", sessionId: "" } : workspaceRoute();

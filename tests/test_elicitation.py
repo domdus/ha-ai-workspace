@@ -440,6 +440,7 @@ def test_worker_job_waiting_for_approval_gets_a_card(world) -> None:
         "command": "qm list",
         "workspace": "infra",
         "digest": "",
+        "requested_at": "",
     }
     # Home Assistant never sees the worker token.
     assert "worker-secret" not in json.dumps(world["ha"].cards)

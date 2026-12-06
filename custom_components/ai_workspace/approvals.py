@@ -49,7 +49,9 @@ _CLOSED = {
     "resolved": "resolved",
 }
 _MAX_SECONDS = 24 * 3600
-_WORKER_KEYS = ("job_id", "tool", "host", "hostname", "user", "command", "workspace", "digest")
+_WORKER_KEYS = ("job_id", "tool", "host", "hostname", "user", "command", "workspace", "digest", "requested_at")
+# How long the pending list waits for the agent_jobs poll it started (a new approval shows at once).
+_POLL_WAIT = 4.0
 # Answer key of a card that a cloud agent's call waits for here, not in the Runtime.
 LOCAL_KEY = "local:"
 # Answer key of a card for a worker job found by polling agent_jobs (pending_approvals.py).
@@ -530,8 +532,10 @@ class PendingApprovalsView(HomeAssistantView):
         found = poller(hass)
         if found is not None:
             found.seen_page(user_id, request.query.get("visible") == "1")
-            if admin:
-                found.kick()
+            running = found.kick() if admin else None
+            if running is not None:
+                # This answer already has what agent_jobs says now, not what it said a poll ago.
+                await asyncio.wait({running}, timeout=_POLL_WAIT)
         rows = await hass.async_add_executor_job(store.open_approvals)
         now = time.time()
         out = []
