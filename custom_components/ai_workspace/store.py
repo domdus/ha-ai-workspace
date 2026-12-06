@@ -21,6 +21,9 @@ END
 # New tokens: everything but cache reads (uncached input + cache writes + output), per row.
 _NEW_TOKENS = f"MAX(0, ({_COUNTED_TOKENS}) - cache_read_tokens)"
 
+# UI history pages: newest slice for GET /sessions/{id}?limit=… (display only; prompts use list_messages).
+MESSAGES_PAGE_MAX = 200
+
 
 def _counted_tokens(
     prompt_tokens: int = 0,
@@ -608,6 +611,57 @@ class Store:
             )
             for row in rows
         ]
+
+    def list_messages_page(
+        self,
+        session_id: str,
+        *,
+        limit: int,
+        before: int | None = None,
+    ) -> tuple[list[ChatMessage], bool]:
+        """Newest ``limit`` rows, or older than ``before``. Returns (slice, has_older)."""
+        session_id = _text(session_id)
+        limit = max(1, min(int(limit), MESSAGES_PAGE_MAX))
+        before_id = int(before) if before is not None else None
+        with self._lock:
+            if before_id is not None:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE session_id = ? AND id < ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (session_id, before_id, limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE session_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (session_id, limit),
+                ).fetchall()
+            messages = [
+                ChatMessage(
+                    id=row["id"],
+                    session_id=row["session_id"],
+                    role=row["role"],
+                    content=row["content"],
+                    events=row["events"],
+                    created_at=row["created_at"],
+                )
+                for row in reversed(rows)
+            ]
+            if not messages:
+                return [], False
+            older = self._conn.execute(
+                "SELECT 1 FROM messages WHERE session_id = ? AND id < ? LIMIT 1",
+                (session_id, messages[0].id),
+            ).fetchone()
+        return messages, older is not None
 
     def has_session_activity(self, session_id: str) -> bool:
         session_id = _text(session_id)

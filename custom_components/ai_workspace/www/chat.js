@@ -33,6 +33,17 @@ const {
   LOAD_TIMEOUT_MS,
 } = await import(`./chat_cache.js${CACHE}`);
 const {
+  HISTORY_PAGE_SIZE,
+  HISTORY_SCROLL_THRESHOLD,
+  adoptHistoryPage,
+  anchorPrepend,
+  createHistoryState,
+  mergeHistoryTail,
+  prependHistoryPage,
+  sessionMessagesUrl,
+  syncContentVisibility,
+} = await import(`./chat_history.js${CACHE}`);
+const {
   draftStoreKey,
   draftSlot,
   readDraft,
@@ -197,8 +208,8 @@ export function prefetchSession(id = routeSessionId(), getToken = null) {
   if (sessionPrefetch && sessionPrefetch.id === id && Date.now() - sessionPrefetch.at < PREFETCH_FRESH_MS) {
     return sessionPrefetch.promise;
   }
-  const promise = authFetch(
-    `${API}/sessions/${id}`,
+  const promise =   authFetch(
+    sessionMessagesUrl(API, id),
     { headers: { Accept: "application/json" }, priority: "high" },
     getToken,
     LOAD_TIMEOUT_MS,
@@ -3659,6 +3670,7 @@ export async function mountAiWorkspace(root, options = {}) {
     bubble.className = `bubble ${role}`;
     if (isError) bubble.classList.add("error");
     if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    if (opts.messageId != null) bubble.dataset.messageId = String(opts.messageId);
     // The part of a reply written before a steered message went in: no row of its own.
     if (opts.part) bubble.classList.add("reply-part");
     if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
@@ -5206,6 +5218,88 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelLists = new Map();
   let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
   let turnHasHistory = false;
+  const chatHistory = createHistoryState();
+  let historyLoadMoreEl = null;
+
+  function resetChatHistory() {
+    Object.assign(chatHistory, createHistoryState());
+    historyLoadMoreEl?.remove();
+    historyLoadMoreEl = null;
+  }
+
+  function sessionForCache(session) {
+    const messages = chatHistory.messages.length ? chatHistory.messages : session?.messages;
+    return messages ? { ...session, messages } : session;
+  }
+
+  function ensureHistoryLoadMore() {
+    if (!chatHistory.hasMore) {
+      historyLoadMoreEl?.remove();
+      historyLoadMoreEl = null;
+      return;
+    }
+    if (!historyLoadMoreEl) {
+      historyLoadMoreEl = document.createElement("div");
+      historyLoadMoreEl.className = "history-load-more";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.addEventListener("click", () => loadOlderHistory({ manual: true }));
+      historyLoadMoreEl.appendChild(btn);
+    }
+    const btn = historyLoadMoreEl.querySelector("button");
+    btn.disabled = chatHistory.loading;
+    btn.textContent = chatHistory.loading ? t("load_older_busy") : t("load_older_messages");
+    const anchor = logEl.querySelector(".bubble");
+    if (anchor) {
+      if (historyLoadMoreEl.parentNode !== logEl) logEl.insertBefore(historyLoadMoreEl, anchor);
+    } else if (historyLoadMoreEl.parentNode !== logEl) {
+      logEl.prepend(historyLoadMoreEl);
+    }
+  }
+
+  async function loadOlderHistory({ manual = false } = {}) {
+    if (!sessionId || !chatHistory.hasMore || chatHistory.loading || chatHistory.before == null) return;
+    chatHistory.loading = true;
+    ensureHistoryLoadMore();
+    const gen = routeGen;
+    try {
+      const response = await apiFetch(sessionMessagesUrl(API, sessionId, { before: chatHistory.before }), {
+        priority: manual ? "high" : "low",
+      });
+      if (gen !== routeGen || !response?.ok) return;
+      const page = await response.json();
+      if (page.id !== sessionId) return;
+      const older = prependHistoryPage(chatHistory, page);
+      if (!older.length) {
+        ensureHistoryLoadMore();
+        return;
+      }
+      anchorPrepend(logEl, chatEl, () => {
+        const frag = document.createDocumentFragment();
+        for (const message of paintPlan(older)) {
+          addBubble(message.role, message.content, message.events, {
+            animate: false,
+            follow: false,
+            createdAt: message.createdAt,
+            part: message.part,
+            messageId: message.id,
+            parent: frag,
+          });
+        }
+        const beforeEl =
+          historyLoadMoreEl?.parentNode === logEl ? historyLoadMoreEl.nextElementSibling : logEl.querySelector(".bubble");
+        if (beforeEl) logEl.insertBefore(frag, beforeEl);
+        else logEl.appendChild(frag);
+      });
+      settleTools(logEl);
+      syncCopyChat();
+      syncContentVisibility(logEl);
+      ensureHistoryLoadMore();
+    } finally {
+      chatHistory.loading = false;
+      if (gen === routeGen) ensureHistoryLoadMore();
+    }
+  }
 
   function knownAgent(id) {
     return Boolean(id) && providerItems.some((item) => item.id === id);
@@ -5586,7 +5680,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!id || sessionId !== id || !isPlaceholderTitle(titleEl.textContent, t("new_chat"))) return;
     let session = null;
     try {
-      const response = await apiFetch(`${API}/sessions/${id}`, {}, { timeout: LOAD_TIMEOUT_MS });
+      const response = await apiFetch(sessionMessagesUrl(API, id, { limit: 1 }), {}, { timeout: LOAD_TIMEOUT_MS });
       if (response?.ok) session = await response.json();
     } catch (_error) {
       return;
@@ -6133,7 +6227,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const early = takeSessionPrefetch(id);
     if (early) return early;
     try {
-      const response = await apiFetch(`${API}/sessions/${id}`, { priority: "high" }, { raise: true, timeout: LOAD_TIMEOUT_MS });
+      const response = await apiFetch(sessionMessagesUrl(API, id), { priority: "high" }, { raise: true, timeout: LOAD_TIMEOUT_MS });
       return { response, body: response?.ok ? await response.json() : null };
     } catch (error) {
       return { response: null, body: null, timedOut: error?.name === "TimeoutError" || error?.name === "AbortError" };
@@ -6152,7 +6246,9 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     watchGen += 1;
     clearLoadState();
+    if (switching) resetChatHistory();
     if (!id) {
+      resetChatHistory();
       routeGen += 1;
       sessionId = "";
       if (switching || draftOwner == null) switchComposer("");
@@ -6221,20 +6317,22 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const session = body;
+    adoptHistoryPage(chatHistory, session);
     setChatChoice(session.provider, session.model);
-    if (!cached || !sameChat(cached, session)) paintSession(session, gen);
+    if (!cached || !sameChat(cached, session)) paintSession({ ...session, messages: chatHistory.messages }, gen);
     else {
       // Same newest messages: only the older ones, which the cache leaves out, are added above.
       turnHasHistory = Boolean(session.has_activity);
-      prependOlder(session.messages, olderCount(cached, session));
+      prependOlder(chatHistory.messages, olderCount(cached, session));
     }
-    writeChatCache(localStorage, chatCacheSlot(), session);
+    ensureHistoryLoadMore();
+    writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
     if (Array.isArray(session.approvals)) syncApprovals(session.approvals, id);
     selectSessionRow(id);
     // Queued prompts of this chat (written before switching away) go on from here.
     if (nextTurns.length) resumeQueue(id);
     else if (session.pending) watchPending(id);
-    else markRead(id, session.messages);
+    else markRead(id, chatHistory.messages);
     // Steer messages Home Assistant still holds (sent before a reload or from another device).
     syncSteers(id).then((added) => {
       if (added && id === sessionId) resumeQueue(id);
@@ -6251,16 +6349,19 @@ export async function mountAiWorkspace(root, options = {}) {
         follow: false,
         createdAt: message.createdAt,
         part: message.part,
+        messageId: message.id,
         parent: head,
       });
     }
-    holdChatScroll(() => {
-      const first = logEl.querySelector(".bubble");
+    anchorPrepend(logEl, chatEl, () => {
+      const first = logEl.querySelector(".bubble:not(.history-load-more)");
       if (first) logEl.insertBefore(head, first);
       else logEl.prepend(head);
     });
     settleTools(logEl);
     syncCopyChat();
+    syncContentVisibility(logEl);
+    ensureHistoryLoadMore();
     stickToBottom();
   }
 
@@ -6296,6 +6397,7 @@ export async function mountAiWorkspace(root, options = {}) {
           follow: false,
           createdAt: message.createdAt,
           part: message.part,
+          messageId: message.id,
           parent,
         });
       }
@@ -6304,6 +6406,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if (gen !== routeGen) return;
       settleTools(logEl);
       syncCopyChat();
+      syncContentVisibility(logEl);
+      ensureHistoryLoadMore();
       if (!("has_activity" in session)) refreshTurnHistory();
       clipToBottom();
       stickToBottom();
@@ -6328,6 +6432,7 @@ export async function mountAiWorkspace(root, options = {}) {
       if (first) logEl.insertBefore(head, first);
       else logEl.prepend(head);
       settleTools(logEl);
+      syncContentVisibility(logEl);
       // Older replies get their own action row too.
       syncCopyChat();
       stickToBottom();
@@ -6335,9 +6440,10 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function needsPaint(session) {
-    const messages = session.messages || [];
+    const messages = chatHistory.messages.length ? chatHistory.messages : session.messages || [];
     const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
-    if (bubbles.length !== messages.length) return true;
+    if (bubbles.length < messages.length && messages.length - bubbles.length > 2) return true;
+    if (bubbles.length > messages.length + 4) return true;
     if (!messages.length) return false;
     const lastBubble = bubbles[bubbles.length - 1];
     if (lastBubble.classList.contains("streaming") || lastBubble.classList.contains("error")) return true;
@@ -6475,7 +6581,7 @@ export async function mountAiWorkspace(root, options = {}) {
       if (gen !== watchGen || sessionId !== id || liveStream || !chatVisible()) return false;
       let session;
       try {
-        const pendingResponse = await apiFetch(`${API}/sessions/${id}`);
+        const pendingResponse = await apiFetch(sessionMessagesUrl(API, id));
         if (gen !== watchGen || sessionId !== id || liveStream) return false;
         if (pendingResponse?.status === 404) {
           chatGone();
@@ -6501,7 +6607,9 @@ export async function mountAiWorkspace(root, options = {}) {
         await new Promise((resolve) => window.setTimeout(resolve, 2000));
         continue;
       }
-      if (needsPaint(session)) paintSession(session);
+      mergeHistoryTail(chatHistory, session);
+      const merged = { ...session, messages: chatHistory.messages };
+      if (needsPaint(merged)) paintSession(merged);
       else {
         const live = logEl.querySelector(".bubble.assistant.streaming");
         if (live) {
@@ -6518,8 +6626,8 @@ export async function mountAiWorkspace(root, options = {}) {
       syncCopyChat();
       applySessionTitle(id, session.title);
       bumpSession(id, session.title, session.pinned);
-      writeChatCache(localStorage, chatCacheSlot(), session);
-      markRead(id, session.messages);
+      writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
+      markRead(id, chatHistory.messages);
       if (sawPending) {
         // A reply that ended while the page was away may have left a steer message queued.
         syncSteers(id).then((added) => {
@@ -8181,6 +8289,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (scrollLock) return;
     if (movedUp && isUserScroll()) {
       releaseFollow();
+      if (top < HISTORY_SCROLL_THRESHOLD && chatHistory.hasMore && !chatHistory.loading) loadOlderHistory();
       return;
     }
     if (holdFollow) {

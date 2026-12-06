@@ -282,6 +282,7 @@ export function paintPlan(messages) {
   const list = messages || [];
   const plan = [];
   const item = (message, part = false) => ({
+    id: message.id,
     role: message.role,
     content: message.content,
     events: message.events,

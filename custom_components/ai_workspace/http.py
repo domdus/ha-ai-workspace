@@ -88,7 +88,7 @@ from .steer import (
     stored_events as steer_stored_events,
     tidy_box,
 )
-from .store import Session, Store
+from .store import MESSAGES_PAGE_MAX, Session, Store
 from .titles import accept_generated_title, needs_title_summary, title_from_prompt
 from .usage_cost import estimate_cost
 from .usage_record import dashboard_payload, finalize_usage, record_usage_turn, record_worker_usage
@@ -120,6 +120,25 @@ def _session_dict(session: Session) -> dict:
         "unread": bool(getattr(session, "unread", False)),
         "source_id": str(getattr(session, "source_id", "") or ""),
     }
+
+
+def _messages_page_query(request: web.Request) -> tuple[int | None, int | None]:
+    """``limit`` absent → full transcript (older frontends). With ``limit``, return a page only."""
+    raw_limit = request.query.get("limit")
+    if raw_limit in (None, ""):
+        return None, None
+    try:
+        limit = int(raw_limit)
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text="Invalid limit.") from None
+    limit = max(1, min(limit, MESSAGES_PAGE_MAX))
+    raw_before = request.query.get("before")
+    if raw_before in (None, ""):
+        return limit, None
+    try:
+        return limit, int(raw_before)
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text="Invalid before.") from None
 
 
 def _message_dict(item) -> dict:
@@ -1155,13 +1174,24 @@ class SessionView(HomeAssistantView):
         store: Store = _runtime(hass)["store"]
         user_id = _user_id(request)
 
+        limit, before = _messages_page_query(request)
+
         def load():
             session = store.get_session(user_id, session_id)
             if session is None:
                 return None
+            if limit is None:
+                messages = store.list_messages(session.id)
+                has_older = False
+                cursor = None
+            else:
+                messages, has_older = store.list_messages_page(session.id, limit=limit, before=before)
+                cursor = messages[0].id if messages and has_older else None
             return (
                 session,
-                store.list_messages(session.id),
+                messages,
+                has_older,
+                cursor,
                 store.has_session_activity(session.id),
                 open_cards(store, session.id),
             )
@@ -1169,21 +1199,23 @@ class SessionView(HomeAssistantView):
         payload = await hass.async_add_executor_job(load)
         if payload is None:
             raise web.HTTPNotFound(text=CHAT_GONE)
-        session, messages, has_activity, approvals = payload
+        session, messages, has_older, cursor, has_activity, approvals = payload
         pending = False
         lock = _runtime(hass).get("locks", {}).get(session.id)
         if lock is not None:
             pending = lock.locked()
-        return self.json(
-            {
-                **_session_dict(session),
-                "pending": pending,
-                "has_activity": has_activity,
-                "messages": [_message_dict(item) for item in messages],
-                # Questions from MCP tools still waiting for this user's click.
-                "approvals": approvals,
-            }
-        )
+        body = {
+            **_session_dict(session),
+            "pending": pending,
+            "has_activity": has_activity,
+            "messages": [_message_dict(item) for item in messages],
+            # Questions from MCP tools still waiting for this user's click.
+            "approvals": approvals,
+        }
+        if limit is not None:
+            body["messages_has_more"] = has_older
+            body["messages_before"] = cursor
+        return self.json(body)
 
     async def patch(self, request: web.Request, session_id: str) -> web.Response:
         hass: HomeAssistant = _hass(request)

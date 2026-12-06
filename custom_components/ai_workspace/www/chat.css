@@ -934,6 +934,37 @@ h1 {
   animation: none;
 }
 
+/* Skipped layout for off-screen finished turns; live tail and streaming stay real size. */
+.ui-theme-standard .bubble.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 7rem;
+}
+
+.ui-theme-standard .bubble.cv-live,
+.ui-theme-standard .bubble.streaming {
+  content-visibility: visible;
+}
+
+.history-load-more {
+  align-self: center;
+  margin: var(--ha-space-2) 0;
+}
+
+.history-load-more button {
+  font: inherit;
+  color: var(--primary-color);
+  background: none;
+  border: none;
+  padding: var(--ha-space-2) var(--ha-space-3);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.history-load-more button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @keyframes bubble-in {
   from {
     opacity: 0;

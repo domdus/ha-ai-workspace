@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4b9
+
+- **Long chats stay fast:** opening a chat loads the newest ~40 turns first; older turns load when you scroll up (with a stable scroll position) or via **Load older messages**. Finished bubbles off the live tail use `content-visibility` so the browser skips layout work on hundreds of rows.
+- **Display only:** agents still get the full stored transcript via `store.list_messages` in `http.py` (`transcript_for` / `handoff_note`) and in `api_provider` / `conversation` — paging on `GET /sessions/{id}?limit=` does not change model context, compaction or runtime sessions.
+- **Older UI:** without `?limit=`, the API still returns every message (same as before).
+
 ## 1.6.4b8
 
 - **Continue in a new chat:** when you start a new topic with its own scope in a chat (in a Tailscale chat: "run a network audit"), the agent may suggest continuing it in its own chat. It still answers briefly or goes on with the current task; under its reply a small hint appears: "<title> – start its own chat". A click opens a dialog with the title and an editable task (the agent writes it self-contained, with the facts from the current chat): **Switch** creates the chat with the same agent and model, sends the task as its first message and opens it; **Start in background** starts it and stays here – the sidebar shows it running, then unread. × on the hint hides it.
