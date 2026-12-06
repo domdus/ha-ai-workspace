@@ -13,7 +13,8 @@ from custom_components.ai_workspace import pending_approvals as pa
 from custom_components.ai_workspace.live_turn import LiveTurn, settled_replay
 from custom_components.ai_workspace.store import Store
 
-from tests.test_pending_approvals import D, _job, _setup
+# pytest puts tests/ on sys.path (no package): "tests." may resolve to another installed package.
+from test_pending_approvals import D, _job, _setup
 
 
 def _approval(item_id, status="pending"):
