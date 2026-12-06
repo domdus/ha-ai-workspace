@@ -20,6 +20,9 @@ import {
   withStatus,
   hintSignature,
   menuOnTap,
+  existingOf,
+  liveExisting,
+  lastActive,
   BRIEF_MAX,
 } from "../custom_components/ai_workspace/www/new_chat.js";
 import { chatSignature } from "../custom_components/ai_workspace/www/chat_cache.js";
@@ -155,5 +158,103 @@ assert.equal(I18N.de.new_chat_switch, "Wechseln");
 assert.equal(I18N.de.new_chat_background, "Im Hintergrund starten");
 assert.equal(I18N.de.new_chat_hint_action, "eigenen Chat starten");
 assert.equal(I18N.de.continue_in_new_chat, "In neuem Chat fortsetzen");
+
+// --- existing chat (1.6.4b11) ---
+const withChat = {
+  ...open,
+  existing: { id: "c9", title: "Heimnetz Audit", updated_at: "2026-12-06T10:00:00+00:00" },
+};
+const seen = hintView(withChat);
+assert.equal(seen.kind, "suggest");
+assert.deepEqual(seen.existing, { id: "c9", title: "Heimnetz Audit", updated_at: "2026-12-06T10:00:00+00:00" });
+assert.equal(existingOf(open), null);
+assert.equal(existingOf({ existing: { id: "  " } }), null);
+assert.equal(existingOf({ existing: "c9" }), null);
+// Still one hint per reply.
+assert.equal(suggestionOf([tool, withChat]), withChat);
+
+const state = dialogState({ suggestion: seen });
+assert.deepEqual(state.existing, seen.existing);
+assert.equal(dialogState({ messageText: "Hallo" }).existing, undefined);
+// Into the existing chat: no title needed; the body names the chat.
+assert.equal(canStart("", "Aufgabe", true), true);
+assert.equal(canStart("", "Aufgabe"), false);
+assert.equal(canStart("x", "  ", true), false);
+const intoExisting = continueBody(state, { brief: "Bitte prüfen", existing: true, background: true });
+assert.equal(intoExisting.existing_id, "c9");
+assert.equal(intoExisting.suggestion_id, "s1");
+assert.equal(intoExisting.background, true);
+assert.equal(continueBody(state, { brief: "x" }).existing_id, undefined, "new chat: no existing_id");
+assert.equal(continueBody(dialogState({ messageText: "Hi" }), { existing: true }).existing_id, undefined);
+
+// The page's chat list has the newest title and time; a deleted chat is not offered.
+const list = [
+  { id: "c1", title: "Tailscale", updated_at: "2026-12-06T11:00:00+00:00" },
+  { id: "c9", title: "Netzwerk-Audit (neu)", updated_at: "2026-12-06T11:30:00+00:00" },
+];
+assert.deepEqual(liveExisting(seen.existing, list, "c1"), {
+  id: "c9",
+  title: "Netzwerk-Audit (neu)",
+  updated_at: "2026-12-06T11:30:00+00:00",
+});
+assert.equal(liveExisting(seen.existing, [list[0]], "c1"), null, "deleted");
+assert.equal(liveExisting(seen.existing, list, "c9"), null, "never the open chat");
+assert.deepEqual(liveExisting(seen.existing, [], "c1"), seen.existing, "list not loaded: the event's copy");
+assert.equal(liveExisting(null, list, "c1"), null);
+
+// "last active": relative up to a week, then a date.
+const now = Date.parse("2026-12-06T12:00:00Z");
+assert.equal(lastActive("2026-12-06T09:00:00Z", { now, locale: "de" }), "vor 3 Stunden");
+assert.equal(lastActive("2026-12-06T11:58:00Z", { now, locale: "en" }), "2 minutes ago");
+assert.equal(lastActive("2026-12-06T11:59:59Z", { now, locale: "en" }), "now");
+assert.equal(lastActive("2026-12-05T10:00:00Z", { now, locale: "en" }), "yesterday");
+assert.match(lastActive("2026-11-12T10:00:00Z", { now, locale: "de" }), /12\. Nov/);
+assert.match(lastActive("2025-11-12T10:00:00Z", { now, locale: "en" }), /2025/);
+assert.equal(lastActive("", { now }), "");
+assert.equal(lastActive("kaputt", { now }), "");
+
+// Used in the existing chat: "Continued in: <chat> →" under the reply, kind kept.
+const usedExisting = withStatus([withChat], "s1", "used", "c9", "Heimnetz Audit", true)[0];
+assert.equal(usedExisting.target_kind, "existing");
+assert.deepEqual(hintView(usedExisting), { kind: "continued", target: "c9", title: "Heimnetz Audit", existing: true });
+assert.equal(withStatus([withChat], "s1", "used", "c2", "Neu")[0].target_kind, undefined);
+
+for (const needle of [
+  "liveExisting(state.existing, cachedSessions, owner)",
+  't("continue_topic")',
+  't("new_chat_choice_existing")',
+  't("new_chat_choice_new")',
+  't("new_chat_continue_existing"',
+  't("new_chat_send_background")',
+  't("new_chat_last_active"',
+  't("new_chat_brief_label_existing")',
+  'setAttribute("role", "radiogroup")',
+  "existing: intoExisting",
+  'link.target_kind = "existing"',
+]) {
+  assert.ok(dialog.includes(needle), `dialog: ${needle}`);
+}
+assert.ok(fn("showNewChatHint").includes('t("new_chat_hint_existing"'), "one hint names the existing chat");
+assert.ok(css.includes(".new-chat-choice-option.is-selected"), "segmented choice styled");
+assert.ok(css.includes(".new-chat-existing-meta"), "last active styled");
+for (const [lang, strings] of Object.entries(I18N)) {
+  for (const key of [
+    "new_chat_hint_existing",
+    "continue_topic",
+    "new_chat_choice_existing",
+    "new_chat_choice_new",
+    "new_chat_continue_existing",
+    "new_chat_send_background",
+    "new_chat_last_active",
+    "new_chat_brief_label_existing",
+  ]) {
+    assert.ok(strings[key], `${lang}.${key}`);
+  }
+  assert.ok(strings.new_chat_hint_existing.includes("{chat}"), `${lang}.new_chat_hint_existing`);
+  assert.ok(strings.new_chat_continue_existing.includes("{title}"), `${lang}.new_chat_continue_existing`);
+  assert.ok(strings.new_chat_last_active.includes("{time}"), `${lang}.new_chat_last_active`);
+}
+assert.equal(I18N.de.new_chat_continue_existing, "In „{title}“ fortsetzen");
+assert.equal(I18N.de.new_chat_last_active, "zuletzt aktiv {time}");
 
 console.log("new chat: hint, dialog, message menu and links ok");

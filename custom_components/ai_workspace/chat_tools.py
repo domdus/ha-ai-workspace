@@ -203,7 +203,13 @@ class ChatsClient:
                 if session is None:
                     return {"ok": True, "note": TOOL_ANSWER}
                 return propose(
-                    self.store, current, self.user_id, args.get("title"), args.get("brief"), str(session.title or "")
+                    self.store,
+                    current,
+                    self.user_id,
+                    args.get("title"),
+                    args.get("brief"),
+                    str(session.title or ""),
+                    args.get("existing_chat_id") or "",
                 )
 
             return await self.hass.async_add_executor_job(run)

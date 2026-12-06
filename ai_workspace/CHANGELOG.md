@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.4b11
+
+- **Continue in an existing chat:** when the agent suggests continuing a new topic elsewhere, it may first look with `list_chats` for a chat where that topic is already handled and point the suggestion at it – only after `read_chat` showed that the topic really is handled there (a similar title is not enough), never the current chat. `suggest_new_chat` gets an optional `existing_chat_id`; AI Workspace checks it (a chat of the same user, not the current one, not deleted) and silently drops an invalid one – the suggestion then stays a plain new-chat one. Same limits as before, no new option.
+- **Still one hint:** the hint under the reply names the chat ("<title> – continue in “<chat>”"). The dialog ("Continue topic") gets a compact choice **Existing chat / New chat**: the existing chat shows its title and "last active <time>" (relative, a date after a week), the task stays editable. **Continue in “<chat>”** sends the task there as your message and opens it; **Send in background** sends it and stays here. New chat works as before (**Switch** / **Start in background**), × closes.
+- **A busy chat is not interrupted:** when a reply is running in that chat, the message goes in the way you set under "Messages while a reply runs" – into the running reply (steer) or queued after it. A queued one is shown and sent by a page that follows the chat, or by Home Assistant itself once the reply is done (no page needed, never twice).
+- **Linked both ways:** the source chat shows "Continued in: <chat> →", the message in the existing chat "From: <title>", and that chat's agent gets the source chat's title and id for `read_chat`.
+- Translated in all 15 languages; light and dark theme; the dialog stays compact on phones.
+
 ## 1.6.4b10
 
 - **Rotation keeps your place:** turning the phone (or resizing the window, opening split screen) no longer throws a long chat far up and then scrolls visibly through the history back down. At the bottom you stay at the bottom, instantly; while reading older messages the topmost visible message stays where it was. The position is kept as an anchor (bottom, or a message + offset) instead of a px `scrollTop`, and written back without animation until the new layout has settled (`scroll_anchor.js`).

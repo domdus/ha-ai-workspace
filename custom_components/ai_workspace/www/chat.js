@@ -124,6 +124,8 @@ const {
   dialogState,
   canStart,
   continueBody,
+  liveExisting,
+  lastActive,
   menuOnTap,
   TITLE_MAX: NEW_CHAT_TITLE_MAX,
   BRIEF_MAX: NEW_CHAT_BRIEF_MAX,
@@ -3424,7 +3426,11 @@ export async function mountAiWorkspace(root, options = {}) {
       title.textContent = view.title;
       const action = document.createElement("span");
       action.className = "new-chat-action";
-      action.textContent = ` – ${t("new_chat_hint_action")}`;
+      // The agent found a chat for this topic: still one hint, the dialog offers both.
+      const existing = liveExisting(view.existing, cachedSessions, sessionId);
+      action.textContent = existing
+        ? ` – ${t("new_chat_hint_existing", { chat: shortTitle(displayTitle(existing.title)) })}`
+        : ` – ${t("new_chat_hint_action")}`;
       link.append(icon, title, action);
       link.title = t("continue_in_new_chat");
       link.addEventListener("click", (ev) => {
@@ -3558,16 +3564,65 @@ export async function mountAiWorkspace(root, options = {}) {
     clearChatCache(localStorage, chatCacheSlot(), { id: owner });
   }
 
+  function shortTitle(title, max = 32) {
+    const text = String(title || "").trim();
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  }
+
   // The dialog (style of the sidebar's delete confirm): title, editable task, Switch / Start in background.
+  // A suggestion that names an existing chat adds "Existing chat / New chat" on top: the existing chat
+  // (title, last active) gets the task as a message – "Continue in <chat>" or "Send in background".
   function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
     const owner = sessionId;
     if (!owner) return;
+    const existing = liveExisting(state.existing, cachedSessions, owner);
+    let mode = existing ? "existing" : "new";
     const dialog = document.createElement("ha-dialog");
-    dialog.setAttribute("header-title", t("continue_in_new_chat"));
+    dialog.setAttribute("header-title", existing ? t("continue_topic") : t("continue_in_new_chat"));
     dialog.setAttribute("width", "small");
     dialog.classList.add("new-chat-dialog");
     const form = document.createElement("div");
     form.className = "new-chat-form";
+    const choice = document.createElement("div");
+    const chatCard = document.createElement("div");
+    const choices = {};
+    if (existing) {
+      choice.className = "new-chat-choice";
+      choice.setAttribute("role", "radiogroup");
+      for (const [key, label] of [
+        ["existing", t("new_chat_choice_existing")],
+        ["new", t("new_chat_choice_new")],
+      ]) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "new-chat-choice-option";
+        option.setAttribute("role", "radio");
+        option.textContent = label;
+        option.addEventListener("click", () => setMode(key));
+        choices[key] = option;
+        choice.appendChild(option);
+      }
+      chatCard.className = "new-chat-existing";
+      const icon = document.createElement("ha-icon");
+      icon.setAttribute("icon", "mdi:message-text-outline");
+      const copy = document.createElement("div");
+      copy.className = "new-chat-existing-copy";
+      const name = document.createElement("span");
+      name.className = "new-chat-existing-title";
+      name.textContent = displayTitle(existing.title);
+      copy.appendChild(name);
+      const when = lastActive(existing.updated_at, { locale: speechLanguage() });
+      if (when) {
+        const meta = document.createElement("span");
+        meta.className = "new-chat-existing-meta";
+        meta.textContent = t("new_chat_last_active", { time: when });
+        const stamp = new Date(existing.updated_at);
+        if (!Number.isNaN(stamp.getTime())) meta.title = stamp.toLocaleString(speechLanguage());
+        copy.appendChild(meta);
+      }
+      chatCard.append(icon, copy);
+      form.append(choice, chatCard);
+    }
     const titleLabel = document.createElement("label");
     titleLabel.className = "new-chat-label";
     titleLabel.textContent = t("new_chat_title_label");
@@ -3579,47 +3634,67 @@ export async function mountAiWorkspace(root, options = {}) {
     titleLabel.appendChild(title);
     const briefLabel = document.createElement("label");
     briefLabel.className = "new-chat-label";
-    briefLabel.textContent = t("new_chat_brief_label");
+    const briefText = document.createElement("span");
     const brief = document.createElement("textarea");
     brief.className = "dialog-field new-chat-brief";
     brief.rows = 6;
     brief.maxLength = NEW_CHAT_BRIEF_MAX;
     brief.value = state.brief;
-    briefLabel.appendChild(brief);
+    briefLabel.append(briefText, brief);
     form.append(titleLabel, briefLabel);
     const footer = document.createElement("ha-dialog-footer");
     footer.slot = "footer";
     const background = document.createElement("ha-button");
     background.setAttribute("appearance", "plain");
     background.slot = "secondaryAction";
-    background.textContent = t("new_chat_background");
     const go = document.createElement("ha-button");
     go.setAttribute("variant", "brand");
     go.slot = "primaryAction";
-    go.textContent = t("new_chat_switch");
     footer.append(background, go);
     dialog.append(form, footer);
+    let busy = false;
     const sync = () => {
-      const ok = canStart(title.value, brief.value);
-      go.disabled = !ok;
-      background.disabled = !ok;
+      const ok = canStart(title.value, brief.value, mode === "existing");
+      go.disabled = busy || !ok;
+      background.disabled = busy || !ok;
     };
+    function setMode(next) {
+      mode = next;
+      const onExisting = mode === "existing";
+      for (const [key, option] of Object.entries(choices)) {
+        option.setAttribute("aria-checked", key === mode ? "true" : "false");
+        option.classList.toggle("is-selected", key === mode);
+      }
+      chatCard.hidden = !onExisting;
+      titleLabel.hidden = onExisting;
+      briefText.textContent = onExisting ? t("new_chat_brief_label_existing") : t("new_chat_brief_label");
+      go.textContent = onExisting
+        ? t("new_chat_continue_existing", { title: shortTitle(displayTitle(existing.title), 28) })
+        : t("new_chat_switch");
+      if (onExisting) go.title = displayTitle(existing.title);
+      else go.removeAttribute("title");
+      background.textContent = onExisting ? t("new_chat_send_background") : t("new_chat_background");
+      sync();
+    }
     title.addEventListener("input", sync);
     brief.addEventListener("input", sync);
-    sync();
-    let busy = false;
+    setMode(mode);
     const start = async (inBackground) => {
-      if (busy || !canStart(title.value, brief.value)) return;
+      const intoExisting = mode === "existing" && Boolean(existing);
+      if (busy || !canStart(title.value, brief.value, intoExisting)) return;
       busy = true;
-      go.disabled = true;
-      background.disabled = true;
-      const body = continueBody(state, {
-        title: title.value,
-        brief: brief.value,
-        background: inBackground,
-        language: speechLanguage(),
-        origin: window.location.origin,
-      });
+      sync();
+      const body = continueBody(
+        intoExisting ? { ...state, existing } : state,
+        {
+          title: title.value,
+          brief: brief.value,
+          background: inBackground,
+          language: speechLanguage(),
+          origin: window.location.origin,
+          existing: intoExisting,
+        },
+      );
       const response = await apiFetch(`${API}/sessions/${owner}/continue`, {
         method: "POST",
         body: JSON.stringify(body),
@@ -3634,6 +3709,7 @@ export async function mountAiWorkspace(root, options = {}) {
       dialog.open = false;
       if (!created?.id) return;
       const link = { type: "new_chat", status: "used", target: created.id, target_title: created.title };
+      if (intoExisting) link.target_kind = "existing";
       if (state.suggestionId) {
         if (bubble?.isConnected) showNewChatHint(bubble, { ...link, id: state.suggestionId });
         else hint?.remove();
@@ -3641,8 +3717,9 @@ export async function mountAiWorkspace(root, options = {}) {
         showUserLink(bubble, { ...link, manual: true });
       }
       clearChatCache(localStorage, chatCacheSlot(), { id: owner });
+      if (intoExisting) clearChatCache(localStorage, chatCacheSlot(), { id: created.id });
       if (inBackground) {
-        // Stays here; the sidebar shows the new chat running, then unread.
+        // Stays here; the sidebar shows the chat running, then unread.
         await loadSessions();
         return;
       }

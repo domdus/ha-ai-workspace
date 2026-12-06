@@ -9,6 +9,12 @@ Anti-spam is decided here, never by the model: no suggestion in a chat's first t
 per ``GAP_TURNS`` turns, never a second one with a similar title, none with an empty or too short
 title or brief, and none at all in a chat where the user dismissed one. A dropped call answers the
 agent exactly like an accepted one, so it has nothing to retry. One global option turns it off.
+
+Existing chat (1.6.4b11): the agent may add ``existing_chat_id`` – a chat of the same user where it found
+(list_chats, then read_chat) that the topic is already handled. The dialog then also offers "Continue in
+<that chat>": the brief goes there as the user's message (queued or steered when a reply runs there).
+An id that is not a chat of this user, or is the current chat, is dropped without a word: the suggestion
+stays a plain new-chat one. The limits are the same.
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ def tool_definition() -> dict[str, Any]:
             "with its own substantial scope (for example a whole network audit in a chat about one VPN), never "
             "for a small side question or a follow-up on the current topic, never in the first turns, and at most "
             "once per topic. You still answer briefly or go on with the current task; the user decides. "
+            "If another chat already handles this topic (checked with read_chat), pass its id as existing_chat_id. "
             "AI Workspace may silently ignore the call."
         ),
         "inputSchema": {
@@ -69,6 +76,14 @@ def tool_definition() -> dict[str, Any]:
                     "description": (
                         "Self-contained task for the new chat in the user's language, as the user's first message: "
                         "what to do, plus the facts from this chat it needs (names, entities, findings, decisions)."
+                    ),
+                },
+                "existing_chat_id": {
+                    "type": "string",
+                    "description": (
+                        "Optional: id (from list_chats) of another chat of the user where this topic is already "
+                        "handled. Only after read_chat showed that it really is (not just a similar title); never "
+                        "the current chat. The brief is then also offered as the message for that chat."
                     ),
                 },
             },
@@ -134,7 +149,23 @@ def refusal(rows: list[dict], turn: int, title: str, brief: str, chat_title: str
     return ""
 
 
-def propose(store, session_id: str, user_id: str, title: Any, brief: Any, chat_title: str = "") -> dict:
+def existing_chat(store, user_id: str, session_id: str, existing_id: Any):
+    """The existing chat a suggestion may point at, or None: a chat of this user, not the chat itself.
+
+    A deleted chat is gone from the store, so it fails here too.
+    """
+    wanted = str(existing_id or "").strip()
+    if not wanted or not user_id or wanted == str(session_id or ""):
+        return None
+    try:
+        return store.get_session(user_id, wanted)
+    except Exception:  # noqa: BLE001 - a broken id is just no existing chat
+        return None
+
+
+def propose(
+    store, session_id: str, user_id: str, title: Any, brief: Any, chat_title: str = "", existing_id: Any = ""
+) -> dict:
     """The agent's call (runs in the executor). Stored as pending; the turn's end shows it."""
     title, brief = clean_title(title), clean_brief(brief)
     if not session_id or not user_id:
@@ -144,13 +175,21 @@ def propose(store, session_id: str, user_id: str, title: Any, brief: Any, chat_t
     if why:
         logger.debug("new chat suggestion dropped in %s: %s", session_id, why)
         return {"ok": True, "note": TOOL_ANSWER}
-    store.add_new_chat_suggestion(uuid.uuid4().hex[:16], session_id, user_id, title, brief, turn)
-    logger.info("new chat suggested in %s at turn %s: %s", session_id, turn, title)
+    existing = existing_chat(store, user_id, session_id, existing_id)
+    if existing_id and existing is None:
+        logger.debug("new chat suggestion in %s: existing chat %r not usable, ignored", session_id, existing_id)
+    store.add_new_chat_suggestion(
+        uuid.uuid4().hex[:16], session_id, user_id, title, brief, turn, existing.id if existing else ""
+    )
+    logger.info(
+        "new chat suggested in %s at turn %s: %s%s", session_id, turn, title, f" (existing {existing.id})" if existing else ""
+    )
     return {"ok": True, "note": TOOL_ANSWER}
 
 
-def event_of(row: dict) -> dict:
-    return {
+def event_of(row: dict, existing=None) -> dict:
+    """The reply's event. ``existing``: the chat ``row["existing_id"]`` names (checked again by the caller)."""
+    event = {
         "type": EVENT,
         "id": str(row.get("id") or ""),
         "title": str(row.get("title") or ""),
@@ -158,6 +197,18 @@ def event_of(row: dict) -> dict:
         "status": str(row.get("status") or STATUS_OPEN),
         **({"target": str(row["target"])} if row.get("target") else {}),
     }
+    if existing is not None:
+        event["existing"] = {
+            "id": str(existing.id),
+            "title": str(getattr(existing, "title", "") or ""),
+            "updated_at": str(getattr(existing, "updated_at", "") or ""),
+        }
+    return event
+
+
+def existing_of(store, row: dict):
+    """The still valid existing chat of a stored suggestion, or None."""
+    return existing_chat(store, str(row.get("user_id") or ""), str(row.get("session_id") or ""), row.get("existing_id"))
 
 
 def _events(message) -> list:
@@ -168,8 +219,13 @@ def _events(message) -> list:
     return events if isinstance(events, list) else []
 
 
-def mark_suggestion(store, row: dict, status: str, target: str = "", target_title: str = "") -> None:
-    """Update a suggestion and the event in its reply, so every device draws the new state."""
+def mark_suggestion(
+    store, row: dict, status: str, target: str = "", target_title: str = "", existing: bool = False
+) -> None:
+    """Update a suggestion and the event in its reply, so every device draws the new state.
+
+    ``existing``: it was continued in the existing chat it named, not in a new one.
+    """
     fields: dict[str, Any] = {"status": status}
     if target:
         fields["target"] = target
@@ -186,6 +242,8 @@ def mark_suggestion(store, row: dict, status: str, target: str = "", target_titl
             if target:
                 event["target"] = target
                 event["target_title"] = target_title
+                if existing:
+                    event["target_kind"] = "existing"
             changed = True
     if changed:
         store.set_message_events(message.id, json.dumps(events, ensure_ascii=False))
@@ -212,6 +270,14 @@ def source_note(source_id: str, source_title: str) -> str:
     """Context for the agent of a continued chat, sent after its first message (not shown)."""
     return (
         f'[This chat continues a topic from the user\'s chat "{source_title}" (chat id {source_id}). '
+        "The message above is self-contained; read that chat with read_chat and this id only if you need more.]"
+    )
+
+
+def existing_note(source_id: str, source_title: str) -> str:
+    """Context for the agent of an existing chat the user continued a topic in (not shown)."""
+    return (
+        f'[The user continues here a topic from the chat "{source_title}" (chat id {source_id}). '
         "The message above is self-contained; read that chat with read_chat and this id only if you need more.]"
     )
 

@@ -951,7 +951,10 @@ NEW_CHAT_RULES = (
     "self-contained brief that carries the facts from this chat the new chat needs. Never for a small side question "
     "or a follow-up on the current topic, never in the first turns of a chat, at most once per topic, also when the "
     "message reached you while you were still working. Still answer briefly or go on with the current task; do not "
-    "mention the suggestion in your reply."
+    "mention the suggestion in your reply. Before you suggest, you may look with list_chats for another chat where "
+    "this topic is already handled; pass its id as existing_chat_id only after read_chat showed that the topic is "
+    "really handled there (a similar title is not enough), never the current chat. Then the brief is the message "
+    "for that chat."
 )
 STATUS_LINE_INSTRUCTIONS = (
     "You may write one short status sentence before the first tool call when the "

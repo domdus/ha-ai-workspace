@@ -1822,7 +1822,17 @@ class ChatView(HomeAssistantView):
             user_events.append(cross_chat_event(note, note_chats))
         source_line = ""
         source_id = str(getattr(session, "source_id", "") or "")
-        if notice is None and source_id:
+        continued_from = str(body.get("continued_from") or "") if request is None else ""
+        if notice is None and continued_from and continued_from != session.id:
+            # A topic continued in this existing chat ("Continue in <chat>", new_chat.py).
+            from .new_chat import existing_note, source_event
+
+            source_title = await hass.async_add_executor_job(store.session_title, continued_from)
+            owner = await hass.async_add_executor_job(store.session_owner, continued_from)
+            if source_title and owner == user_id:
+                user_events.append(source_event(continued_from, source_title))
+                source_line = existing_note(continued_from, source_title)
+        elif notice is None and source_id:
             # The first message of a chat continued from another one ("Continue in a new chat").
             from .new_chat import source_event, source_note
 
@@ -2237,10 +2247,13 @@ class ChatView(HomeAssistantView):
 
 async def _store_reply(hass: HomeAssistant, store: Store, session_id: str, answer: str, events: list) -> list[dict]:
     """Store the turn's reply with the new-chat suggestions its agent made; returns their events."""
-    from .new_chat import event_of
+    from .new_chat import event_of, existing_of
 
     rows = await hass.async_add_executor_job(store.take_new_chat_suggestions, session_id)
-    shown = [event_of(row) for row in rows]
+    shown = []
+    for row in rows:
+        existing = await hass.async_add_executor_job(existing_of, store, row) if row.get("existing_id") else None
+        shown.append(event_of(row, existing))
     reply = await hass.async_add_executor_job(
         store.add_message, session_id, "assistant", answer, json.dumps([*events, *shown], ensure_ascii=False)
     )
@@ -2288,9 +2301,19 @@ async def start_notice_turn(hass: HomeAssistant, session_id: str, message: str, 
 
 
 async def start_continue_turn(
-    hass: HomeAssistant, user_id: str, admin: bool, session: Session, message: str, language: str, origin: str
+    hass: HomeAssistant,
+    user_id: str,
+    admin: bool,
+    session: Session,
+    message: str,
+    language: str,
+    origin: str,
+    continued_from: str = "",
 ) -> bool:
-    """Start the first turn of a continued chat on the server: it runs whether a page follows it or not."""
+    """Start the first turn of a continued chat on the server: it runs whether a page follows it or not.
+
+    ``continued_from``: an existing chat gets the brief from that chat (its message shows "From: ...").
+    """
     data = _runtime(hass)
     store: Store = data["store"]
     lock: asyncio.Lock = data.setdefault("locks", {}).setdefault(session.id, asyncio.Lock())
@@ -2298,6 +2321,8 @@ async def start_continue_turn(
         return False
     await lock.acquire()
     body = {"language": language, "server_origin": origin}
+    if continued_from:
+        body["continued_from"] = continued_from
     try:
         await ChatView()._start(
             None, hass, data, data["settings"], store, user_id, admin, session, body, [], [], message, lock
@@ -2329,7 +2354,8 @@ class NewChatContinueView(HomeAssistantView):
             raise web.HTTPNotFound(text=CHAT_GONE)
         body = await _json_body(request)
         title, brief = clean_title(body.get("title")), clean_brief(body.get("brief"))
-        if not title or not brief:
+        existing_id = str(body.get("existing_id") or "").strip()
+        if not brief or (not title and not existing_id):
             raise web.HTTPBadRequest(text="Title and task are required.")
         row = None
         suggestion_id = str(body.get("suggestion_id") or "").strip()
@@ -2337,6 +2363,8 @@ class NewChatContinueView(HomeAssistantView):
             row = await hass.async_add_executor_job(store.get_new_chat_suggestion, suggestion_id)
             if row is None or row.get("session_id") != source.id:
                 raise web.HTTPNotFound(text="Suggestion not found.")
+        if existing_id:
+            return await self._existing(request, hass, store, user_id, source, row, existing_id, brief, body)
         session = await _create_chat(hass, request, source.provider, source.model)
         session = await hass.async_add_executor_job(store.rename_session, user_id, session.id, title) or session
         await hass.async_add_executor_job(store.set_source, session.id, source.id)
@@ -2359,6 +2387,146 @@ class NewChatContinueView(HomeAssistantView):
                 _frontend_origin(request, body),
             )
         return self.json({**_session_dict(session), "pending": started, "started": started}, status_code=201)
+
+    async def _existing(self, request, hass, store: Store, user_id: str, source: Session, row, existing_id, brief, body):
+        """Continue in the existing chat the agent named: the brief goes there as the user's message."""
+        from .new_chat import STATUS_USED, existing_chat, mark_suggestion
+
+        target = await hass.async_add_executor_job(existing_chat, store, user_id, source.id, existing_id)
+        if target is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        state = await deliver_to_chat(
+            hass,
+            user_id,
+            _is_admin(request),
+            target,
+            brief,
+            str(body.get("language") or ""),
+            _frontend_origin(request, body),
+            continued_from=source.id,
+        )
+        if row is not None:
+            await hass.async_add_executor_job(
+                functools.partial(mark_suggestion, store, row, STATUS_USED, target.id, target.title, existing=True)
+            )
+        logger.info("topic of %s continued in existing chat %s (%s)", source.id, target.id, state)
+        started = state == "started"
+        return self.json(
+            {**_session_dict(target), "existing": True, "state": state, "pending": started, "started": started}
+        )
+
+
+# A message for an existing chat whose reply is still running waits at most this long on the server
+# (a page that follows the chat sends it earlier). Then it stays queued for the next page.
+DELIVER_WAIT_SECONDS = 3 * 3600.0
+# After the chat's reply ended, pages that follow it get this long to send it themselves.
+DELIVER_GRACE_SECONDS = 4.0
+DELIVER_POLL_SECONDS = 1.0
+
+
+def _chat_busy(hass: HomeAssistant, session_id: str) -> bool:
+    data = hass.data.get(DOMAIN) or {}
+    lock = (data.get("locks") or {}).get(session_id)
+    return bool((lock is not None and lock.locked()) or live_turn(hass, session_id) is not None)
+
+
+async def deliver_to_chat(
+    hass: HomeAssistant,
+    user_id: str,
+    admin: bool,
+    session: Session,
+    text: str,
+    language: str,
+    origin: str,
+    continued_from: str = "",
+) -> str:
+    """Send ``text`` as the user's message into an existing chat, like the composer would.
+
+    Idle chat: its turn starts here ("started"). A reply runs: with "Messages while a reply runs" =
+    steer the reply takes it ("pending" / "injected"); otherwise, or when it cannot, it is queued in
+    the chat's steer box ("queued") – pages that follow the chat show it and send it after the reply,
+    and a server task sends it when no page did.
+    """
+    data = _runtime(hass)
+    store: Store = data["store"]
+    if not _chat_busy(hass, session.id):
+        if await start_continue_turn(hass, user_id, admin, session, text, language, origin, continued_from):
+            return "started"
+    settings = data.get("settings")
+    if busy_mode_of(getattr(settings, "busy_input", "")) == BUSY_STEER:
+        result = await steer_into(hass, store, session.id, text)
+        state = str(result.get("state") or "")
+        if state in (STEER_PENDING, "injected"):
+            return state
+        if state == STEER_QUEUED and result.get("id"):
+            _wait_and_send(hass, user_id, admin, session.id, str(result["id"]), language, origin, continued_from)
+            return STEER_QUEUED
+    item = steer_box(hass, session.id, create=True).add(text, STEER_QUEUED)
+    if item is None:
+        # steer.MAX_ITEMS messages already wait there.
+        raise web.HTTPConflict(text="This chat has too many waiting messages.")
+    await _tell_turn(live_turn(hass, session.id), steer_event(item, STEER_QUEUED))
+    _wait_and_send(hass, user_id, admin, session.id, item.id, language, origin, continued_from)
+    return STEER_QUEUED
+
+
+def _wait_and_send(hass, user_id, admin, session_id, item_id, language, origin, continued_from) -> None:
+    coro = _send_when_free(hass, user_id, admin, session_id, item_id, language, origin, continued_from)
+    name = f"ai_workspace_deliver_{session_id}"
+    create = getattr(hass, "async_create_background_task", None)
+    if callable(create):
+        create(coro, name)
+    else:
+        task = asyncio.create_task(coro, name=name)
+        waits: set = (hass.data.get(DOMAIN) or {}).setdefault("deliver_waits", set())
+        waits.add(task)
+        task.add_done_callback(waits.discard)
+
+
+async def _send_when_free(
+    hass, user_id, admin, session_id, item_id, language, origin, continued_from,
+    *, wait: float = DELIVER_WAIT_SECONDS, grace: float = DELIVER_GRACE_SECONDS, poll: float = DELIVER_POLL_SECONDS,
+) -> bool:
+    """The queued message of a busy chat goes out once the chat is free, unless a page sent it first."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait
+    free_since = None
+    while loop.time() < deadline:
+        await asyncio.sleep(poll)
+        box = steer_box(hass, session_id)
+        if box is None or not any(item.id == item_id and item.state == STEER_QUEUED for item in box.items):
+            # A page sent it, or the user removed it.
+            return False
+        if _chat_busy(hass, session_id):
+            free_since = None
+            continue
+        now = loop.time()
+        if free_since is None:
+            free_since = now
+        if now - free_since < grace:
+            continue
+        data = hass.data.get(DOMAIN)
+        if not data or "store" not in data:
+            return False
+        session = await hass.async_add_executor_job(data["store"].get_session, user_id, session_id)
+        if session is None:
+            return False
+        item = box.claim(item_id)
+        if item is None:
+            return False
+        tidy_box(hass, session_id)
+        try:
+            started = await start_continue_turn(
+                hass, user_id, admin, session, item.text, language, origin, continued_from
+            )
+        except Exception:
+            logger.warning("queued message for chat %s not sent", session_id, exc_info=True)
+            started = False
+        if started:
+            return True
+        steer_box(hass, session_id, create=True).put_back(item)
+        free_since = None
+    return False
 
 
 class NewChatDismissView(HomeAssistantView):
@@ -2484,41 +2652,46 @@ class ChatSteerView(HomeAssistantView):
         text = str(body.get("message") or "").strip()
         if not text:
             raise web.HTTPBadRequest(text="Message is empty.")
-        turn = live_turn(hass, session.id)
-        kind = str(getattr(turn, "steer_kind", "") or "") if turn is not None else ""
-        if not kind or len(text) > STEER_MAX_CHARS:
-            return self.json({"state": "queue"})
-        box = steer_box(hass, session.id, create=True)
-        if kind == KIND_BOUNDARY:
-            item = box.add(text, STEER_PENDING)
-            if item is None:
-                return self.json({"state": "queue"})
-            await _tell_turn(turn, steer_event(item, STEER_PENDING))
-            return self.json({"state": STEER_PENDING, "id": item.id})
-        forward = getattr(turn, "steer_forward", None)
-        if not callable(forward):
-            return self.json({"state": "queue"})
-        item = box.add(text, FORWARDING)
+        return self.json(await steer_into(hass, store, session.id, text))
+
+
+async def steer_into(hass: HomeAssistant, store: Store, session_id: str, text: str) -> dict[str, Any]:
+    """Hand a message to the reply running in a chat (steer.py). ``{"state": "queue"}``: it cannot take it."""
+    turn = live_turn(hass, session_id)
+    kind = str(getattr(turn, "steer_kind", "") or "") if turn is not None else ""
+    if not kind or len(text) > STEER_MAX_CHARS:
+        return {"state": "queue"}
+    box = steer_box(hass, session_id, create=True)
+    if kind == KIND_BOUNDARY:
+        item = box.add(text, STEER_PENDING)
         if item is None:
-            return self.json({"state": "queue"})
-        # Handed to the Runtime: the chip says so and offers no cancel (DELETE cannot take it back).
-        await _tell_turn(turn, steer_event(item, FORWARDING))
-        try:
-            injected = bool(await forward(item.id, text))
-        except Exception:
-            logger.debug("steer forward failed session=%s", session.id, exc_info=True)
-            injected = False
-        box.settle(item.id, injected)
-        # Everything the page got before this moment is above the message, the rest below it.
-        at = _turn_position(live_turn(hass, session.id)) if injected else None
-        if injected:
-            tidy_box(hass, session.id)
-            # The page splits the reply when this event arrives: told first, nothing in between.
-            await _tell_turn(live_turn(hass, session.id), steer_event(item, "injected"))
-            await _store_steer(hass, store, session.id, item, at)
-            return self.json({"state": "injected", "id": item.id})
-        await _tell_turn(live_turn(hass, session.id), steer_event(item, STEER_QUEUED))
-        return self.json({"state": STEER_QUEUED, "id": item.id})
+            return {"state": "queue"}
+        await _tell_turn(turn, steer_event(item, STEER_PENDING))
+        return {"state": STEER_PENDING, "id": item.id}
+    forward = getattr(turn, "steer_forward", None)
+    if not callable(forward):
+        return {"state": "queue"}
+    item = box.add(text, FORWARDING)
+    if item is None:
+        return {"state": "queue"}
+    # Handed to the Runtime: the chip says so and offers no cancel (DELETE cannot take it back).
+    await _tell_turn(turn, steer_event(item, FORWARDING))
+    try:
+        injected = bool(await forward(item.id, text))
+    except Exception:
+        logger.debug("steer forward failed session=%s", session_id, exc_info=True)
+        injected = False
+    box.settle(item.id, injected)
+    # Everything the page got before this moment is above the message, the rest below it.
+    at = _turn_position(live_turn(hass, session_id)) if injected else None
+    if injected:
+        tidy_box(hass, session_id)
+        # The page splits the reply when this event arrives: told first, nothing in between.
+        await _tell_turn(live_turn(hass, session_id), steer_event(item, "injected"))
+        await _store_steer(hass, store, session_id, item, at)
+        return {"state": "injected", "id": item.id}
+    await _tell_turn(live_turn(hass, session_id), steer_event(item, STEER_QUEUED))
+    return {"state": STEER_QUEUED, "id": item.id}
 
 
 class ChatSteerItemView(HomeAssistantView):

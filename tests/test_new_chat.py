@@ -348,3 +348,242 @@ def test_chats_url_carries_the_session_for_runtime_agents() -> None:
         assert chat_tools.mcp_server_config(hass, "abc 1")["url"].endswith("/chats/mcp?session=abc%201")
     finally:
         chat_tools.chats_mcp_url = original
+
+
+# --- existing chat (1.6.4b11) ---------------------------------------------------------------------
+
+
+def _existing_setup(tmp_path: Path):
+    store = Store(tmp_path / "db.sqlite")
+    source = _chat(store, 5)
+    other = store.create_session("u1", "cloud")
+    store.rename_session("u1", other.id, "Heimnetz Audit")
+    return store, source, other.id
+
+
+def test_tool_offers_existing_chat_id_and_the_prompt_says_when() -> None:
+    schema = new_chat.tool_definition()["inputSchema"]
+    assert "existing_chat_id" in schema["properties"]
+    assert schema["required"] == ["title", "brief"]
+    for text in (NEW_CHAT_RULES,):
+        assert "existing_chat_id" in text and "list_chats" in text and "read_chat" in text
+        assert "never the current chat" in text
+    from app import prompt
+
+    assert "existing_chat_id" in prompt.CURSOR_IDENTITY
+
+
+def test_propose_keeps_a_valid_existing_chat(tmp_path: Path) -> None:
+    store, source, other = _existing_setup(tmp_path)
+    new_chat.propose(store, source, "u1", "Netzwerk-Audit", BRIEF, "Tailscale", other)
+    [row] = store.list_new_chat_suggestions(source)
+    assert row["existing_id"] == other
+    existing = new_chat.existing_of(store, row)
+    event = new_chat.event_of(row, existing)
+    assert event["existing"]["id"] == other and event["existing"]["title"] == "Heimnetz Audit"
+    assert event["existing"]["updated_at"]
+    store.close()
+
+
+@pytest.mark.parametrize("which", ["current", "other_user", "unknown", "deleted", "blank"])
+def test_invalid_existing_chat_is_silently_a_plain_suggestion(tmp_path: Path, which: str) -> None:
+    store, source, other = _existing_setup(tmp_path)
+    foreign = store.create_session("u2", "cloud").id
+    if which == "deleted":
+        store.delete_session("u1", other)
+    wanted = {"current": source, "other_user": foreign, "unknown": "nope", "deleted": other, "blank": "  "}[which]
+    answer = new_chat.propose(store, source, "u1", "Netzwerk-Audit", BRIEF, "Tailscale", wanted)
+    # Same answer as always: the agent has nothing to retry.
+    assert answer == {"ok": True, "note": new_chat.TOOL_ANSWER}
+    [row] = store.list_new_chat_suggestions(source)
+    assert row["existing_id"] == ""
+    assert "existing" not in new_chat.event_of(row, new_chat.existing_of(store, row))
+    store.close()
+
+
+def test_existing_chat_does_not_bypass_the_limits(tmp_path: Path) -> None:
+    store, source, other = _existing_setup(tmp_path)
+    early = _chat(store, 2, "Frisch")
+    new_chat.propose(store, early, "u1", "Netzwerk-Audit", BRIEF, "Frisch", other)
+    assert store.list_new_chat_suggestions(early) == []
+    new_chat.propose(store, source, "u1", "Netzwerk-Audit", BRIEF, "Tailscale", other)
+    new_chat.propose(store, source, "u1", "Backup Strategie", BRIEF, "Tailscale", other)
+    assert len(store.list_new_chat_suggestions(source)) == 1
+    store.close()
+
+
+def test_tool_call_passes_existing_chat_id(tmp_path: Path) -> None:
+    store, source, other = _existing_setup(tmp_path)
+    client = ChatsClient(_hass(store), store, "u1", source)
+    asyncio.run(
+        client.call_tool(new_chat.TOOL_NAME, {"title": "Netzwerk-Audit", "brief": BRIEF, "existing_chat_id": other})
+    )
+    [row] = store.list_new_chat_suggestions(source)
+    assert row["existing_id"] == other
+    store.close()
+
+
+def test_store_migrates_the_existing_column(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    store = Store(path)
+    store.close()
+    conn = sqlite3.connect(path)
+    conn.execute("DROP TABLE new_chat_suggestions")
+    conn.execute(
+        "CREATE TABLE new_chat_suggestions (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL, "
+        "title TEXT NOT NULL, brief TEXT NOT NULL, turn INTEGER NOT NULL DEFAULT 0, message_id INTEGER NOT NULL "
+        "DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', target TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
+    )
+    conn.commit()
+    conn.close()
+    store = Store(path)
+    store.add_new_chat_suggestion("x1", "s", "u1", "T", BRIEF, 5, "e1")
+    assert store.get_new_chat_suggestion("x1")["existing_id"] == "e1"
+    store.close()
+
+
+def test_turn_end_shows_the_existing_chat_in_the_one_hint(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    chat = _chat(store, 4)
+    other = store.create_session("u1", "cloud")
+    store.rename_session("u1", other.id, "Heimnetz Audit")
+
+    async def send(self, session, message, on_agent_id, **_kw):
+        client = ChatsClient(hass, store, "u1", session.id)
+        await client.call_tool(
+            new_chat.TOOL_NAME, {"title": "Netzwerk-Audit", "brief": BRIEF, "existing_chat_id": other.id}
+        )
+        yield {"type": "text", "delta": "Weiter mit Tailscale."}
+
+    monkeypatch.setattr(_Agent, "send", send)
+    asyncio.run(_turn(hass, data, settings, store, chat, "Mach mal einen Netzwerk-Audit"))
+    events = [e for e in json.loads(store.list_messages(chat)[-1].events) if e.get("type") == "new_chat"]
+    assert len(events) == 1
+    assert events[0]["existing"]["id"] == other.id and events[0]["existing"]["title"] == "Heimnetz Audit"
+    store.close()
+
+
+def _view_request():
+    req = _Request(hass_user=SimpleNamespace(id="u1", is_admin=True))
+    req.headers = {}
+    return req
+
+
+def test_continue_in_an_idle_existing_chat_sends_the_brief_and_links_both(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    source = _chat(store, 5)
+    other = store.create_session("u1", "cloud")
+    store.rename_session("u1", other.id, "Heimnetz Audit")
+    store.add_message(other.id, "user", "Audit planen")
+    store.add_message(other.id, "assistant", "ok")
+    new_chat.propose(store, source, "u1", "Netzwerk-Audit", BRIEF, "Tailscale", other.id)
+    msg = store.add_message(source, "assistant", "ok", "[]")
+    [row] = store.take_new_chat_suggestions(source)
+    store.update_new_chat_suggestion(row["id"], message_id=msg.id)
+    row = store.get_new_chat_suggestion(row["id"])
+    store.set_message_events(msg.id, json.dumps([new_chat.event_of(row)]))
+
+    async def run():
+        view = object.__new__(http.NewChatContinueView)
+        response = await view._existing(
+            _view_request(), hass, store, "u1", store.get_session("u1", source), row, other.id, "Neue Aufgabe " + BRIEF, {}
+        )
+        await asyncio.gather(*list(data["chat_jobs"]))
+        return json.loads(response.body)
+
+    body = asyncio.run(run())
+    assert body["id"] == other.id and body["existing"] is True and body["state"] == "started"
+    sent_msg = [m for m in store.list_messages(other.id) if m.role == "user"][-1]
+    assert sent_msg.content.startswith("Neue Aufgabe")
+    [source_event] = [e for e in json.loads(sent_msg.events) if e.get("type") == "source_chat"]
+    assert source_event["id"] == source
+    assert f"chat id {source}" in agent.seen[-1]
+    # No second chat was created; the source shows "Continued in: <existing chat>".
+    assert len(store.list_sessions("u1")) == 2
+    event = json.loads(store.get_message(msg.id).events)[0]
+    assert event["status"] == "used" and event["target"] == other.id and event["target_kind"] == "existing"
+    assert event["target_title"] == "Heimnetz Audit"
+    store.close()
+
+
+def test_continue_rejects_an_existing_chat_that_is_gone(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    source = _chat(store, 5)
+    foreign = store.create_session("u2", "cloud").id
+    view = object.__new__(http.NewChatContinueView)
+    for wanted in (foreign, source, "nope"):
+        with pytest.raises(http.web.HTTPNotFound):
+            asyncio.run(
+                view._existing(_view_request(), hass, store, "u1", store.get_session("u1", source), None, wanted, BRIEF, {})
+            )
+    store.close()
+
+
+def test_busy_existing_chat_queues_and_the_server_sends_it_after_the_reply(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    settings.busy_input = "queue"
+    other = store.create_session("u1", "cloud")
+    store.rename_session("u1", other.id, "Heimnetz Audit")
+    waits: list = []
+    monkeypatch.setattr(http, "_wait_and_send", lambda *args: waits.append(args))
+
+    async def run():
+        lock = data["locks"].setdefault(other.id, asyncio.Lock())
+        await lock.acquire()
+        state = await http.deliver_to_chat(hass, "u1", True, other, BRIEF, "de", "", continued_from="")
+        box = http.steer_box(hass, other.id)
+        [item] = box.items
+        assert item.state == "queued" and item.text == BRIEF
+        assert store.list_messages(other.id) == []
+        # The reply ends; no page sends it: the server does.
+        task = asyncio.create_task(
+            http._send_when_free(hass, "u1", True, other.id, item.id, "de", "", "", wait=5, grace=0.05, poll=0.01)
+        )
+        await asyncio.sleep(0.05)
+        assert not task.done()
+        lock.release()
+        sent_it = await task
+        await asyncio.gather(*list(data["chat_jobs"]))
+        return state, sent_it
+
+    state, sent_it = asyncio.run(run())
+    assert state == "queued" and sent_it is True and len(waits) == 1
+    assert [m.content for m in store.list_messages(other.id) if m.role == "user"] == [BRIEF]
+    assert http.steer_box(hass, other.id) is None
+    store.close()
+
+
+def test_queued_message_a_page_already_sent_is_not_sent_twice(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    other = store.create_session("u1", "cloud")
+    box = http.steer_box(hass, other.id, create=True)
+    item = box.add(BRIEF, "queued")
+
+    async def run():
+        task = asyncio.create_task(
+            http._send_when_free(hass, "u1", True, other.id, item.id, "de", "", "", wait=5, grace=0.2, poll=0.01)
+        )
+        await asyncio.sleep(0.05)
+        assert box.claim(item.id) is not None  # a page that follows the chat sent it
+        return await task
+
+    assert asyncio.run(run()) is False
+    assert store.list_messages(other.id) == []
+    store.close()
+
+
+def test_busy_existing_chat_with_steering_goes_into_the_running_reply(tmp_path, monkeypatch) -> None:
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    settings.busy_input = "steer"
+    other = store.create_session("u1", "cloud")
+    told: list = []
+    turn = SimpleNamespace(steer_kind="boundary", publish=told.append)
+    monkeypatch.setattr(http, "live_turn", lambda hass_, sid: turn if sid == other.id else None)
+    monkeypatch.setattr(http, "_wait_and_send", lambda *args: pytest.fail("no server wait for a steered message"))
+    state = asyncio.run(http.deliver_to_chat(hass, "u1", True, other, BRIEF, "de", ""))
+    assert state == "pending"
+    [item] = http.steer_box(hass, other.id).items
+    assert item.state == "pending" and told and told[-1]["state"] == "pending"
+    store.close()

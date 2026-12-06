@@ -254,6 +254,7 @@ class Store:
                 message_id INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'pending',
                 target TEXT NOT NULL DEFAULT '',
+                existing_id TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS new_chat_suggestions_session ON new_chat_suggestions(session_id);
@@ -278,6 +279,10 @@ class Store:
             self._conn.execute(
                 "UPDATE sessions SET read_id = COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.session_id = sessions.id), 0)"
             )
+        suggestion_cols = {row[1] for row in self._conn.execute("PRAGMA table_info(new_chat_suggestions)")}
+        if "existing_id" not in suggestion_cols:
+            # The agent may point a suggestion at an existing chat (1.6.4b11).
+            self._conn.execute("ALTER TABLE new_chat_suggestions ADD COLUMN existing_id TEXT NOT NULL DEFAULT ''")
         activity_cols = {row[1] for row in self._conn.execute("PRAGMA table_info(activity)")}
         if "session_id" not in activity_cols:
             self._conn.execute("ALTER TABLE activity ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
@@ -1426,15 +1431,19 @@ class Store:
         return dict(row) if row else None
 
     def add_new_chat_suggestion(
-        self, item_id: str, session_id: str, user_id: str, title: str, brief: str, turn: int
+        self, item_id: str, session_id: str, user_id: str, title: str, brief: str, turn: int, existing_id: str = ""
     ) -> None:
         with self._lock:
             self._conn.execute(
                 """
-                INSERT INTO new_chat_suggestions (id, session_id, user_id, title, brief, turn, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+                INSERT INTO new_chat_suggestions
+                    (id, session_id, user_id, title, brief, turn, status, existing_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                 """,
-                (_text(item_id), _text(session_id), _text(user_id), title, brief, int(turn), _now()),
+                (
+                    _text(item_id), _text(session_id), _text(user_id), title, brief, int(turn),
+                    _text(existing_id), _now(),
+                ),
             )
             self._conn.commit()
 

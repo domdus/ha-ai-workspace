@@ -4,6 +4,9 @@
 // "Switch" / "Start in background"). Once used, the hint becomes "Continued in: <title> →". The user's own
 // message offers the same dialog in its ⋯ menu (manual path). The new chat's first message carries a
 // "source_chat" event ("From: <title>"). No DOM here, so tests run it in Node.
+// 1.6.4b11: a suggestion may name an existing chat where the topic is already handled ("existing":
+// { id, title, updated_at }). Still one hint; the dialog then offers "Existing chat / New chat" and
+// sends the brief into that chat (queued or steered there when a reply runs).
 
 export const NEW_CHAT = "new_chat";
 export const SOURCE_CHAT = "source_chat";
@@ -51,12 +54,65 @@ export function hintView(event) {
       kind: "continued",
       target: String(event.target),
       title: String(event.target_title || event.title || ""),
+      ...(event.target_kind === "existing" ? { existing: true } : {}),
     };
   }
   if (status === "dismissed" || event.manual) return null;
   const title = String(event.title || "").trim();
   if (!title || !event.id) return null;
-  return { kind: "suggest", id: String(event.id), title, brief: String(event.brief || "") };
+  const view = { kind: "suggest", id: String(event.id), title, brief: String(event.brief || "") };
+  const existing = existingOf(event);
+  if (existing) view.existing = existing;
+  return view;
+}
+
+// The existing chat a suggestion names ({ id, title, updated_at }), or null.
+export function existingOf(event) {
+  const raw = event && typeof event.existing === "object" ? event.existing : null;
+  const id = raw ? String(raw.id || "").trim() : "";
+  if (!id) return null;
+  return { id, title: String(raw.title || "").trim(), updated_at: String(raw.updated_at || "") };
+}
+
+// The existing chat as the page knows it now: newest title and time from the chat list. ``sessions``
+// empty (list not loaded, floating window): the event's copy. Listed without it, or the current
+// chat: null – the chat was deleted, so the dialog offers a new chat only.
+export function liveExisting(existing, sessions, currentId = "") {
+  if (!existing || !existing.id || existing.id === currentId) return null;
+  const list = Array.isArray(sessions) ? sessions : [];
+  if (!list.length) return existing;
+  const found = list.find((item) => item && String(item.id) === existing.id);
+  if (!found) return null;
+  return {
+    id: existing.id,
+    title: String(found.title || existing.title || ""),
+    updated_at: String(found.updated_at || existing.updated_at || ""),
+  };
+}
+
+const UNITS = [
+  ["minute", 60, 60],
+  ["hour", 3600, 24],
+  ["day", 86400, 7],
+];
+
+// "vor 3 Stunden" up to a week, then a date ("12. Nov."), with the year when it is another year.
+export function lastActive(updatedAt, { now = Date.now(), locale = "en" } = {}) {
+  const stamp = Date.parse(String(updatedAt || ""));
+  if (!Number.isFinite(stamp)) return "";
+  const seconds = Math.max(0, Math.round((now - stamp) / 1000));
+  try {
+    if (seconds < 60) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "second");
+    for (const [unit, size, limit] of UNITS) {
+      const value = Math.floor(seconds / size);
+      if (value < limit) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-value, unit);
+    }
+    const date = new Date(stamp);
+    const sameYear = date.getFullYear() === new Date(now).getFullYear();
+    return date.toLocaleDateString(locale, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  } catch (_error) {
+    return new Date(stamp).toISOString().slice(0, 10);
+  }
 }
 
 // A title for the manual path: the first words of the user's message.
@@ -79,24 +135,31 @@ export function dialogState({ suggestion = null, messageText = "" } = {}) {
       brief: String(suggestion.brief || "").slice(0, BRIEF_MAX),
       suggestionId: String(suggestion.id || ""),
       messageText: "",
+      ...(suggestion.existing && suggestion.existing.id ? { existing: { ...suggestion.existing } } : {}),
     };
   }
   const text = String(messageText || "");
   return { title: titleFromText(text), brief: text.slice(0, BRIEF_MAX), suggestionId: "", messageText: text };
 }
 
-export function canStart(title, brief) {
-  return Boolean(String(title || "").trim() && String(brief || "").trim());
+// ``existing``: the brief goes into an existing chat, which needs no title.
+export function canStart(title, brief, existing = false) {
+  return Boolean((existing || String(title || "").trim()) && String(brief || "").trim());
 }
 
-// The POST /sessions/{id}/continue body. ``background``: stay in this chat.
-export function continueBody(state, { title, brief, background = false, language = "", origin = "" } = {}) {
+// The POST /sessions/{id}/continue body. ``background``: stay in this chat. ``existing``: send the
+// brief into the existing chat the suggestion names instead of creating one.
+export function continueBody(
+  state,
+  { title, brief, background = false, language = "", origin = "", existing = false } = {},
+) {
   const body = {
     title: String(title ?? state.title ?? "").trim().slice(0, TITLE_MAX),
     brief: String(brief ?? state.brief ?? "").trim().slice(0, BRIEF_MAX),
     start: true,
     background: Boolean(background),
   };
+  if (existing && state.existing?.id) body.existing_id = state.existing.id;
   if (state.suggestionId) body.suggestion_id = state.suggestionId;
   else body.message_text = state.messageText || "";
   if (language) body.language = language;
@@ -105,13 +168,14 @@ export function continueBody(state, { title, brief, background = false, language
 }
 
 // Mark the suggestion of a stored message as used / dismissed (the page's copy, until it reloads).
-export function withStatus(events, id, status, target = "", targetTitle = "") {
+export function withStatus(events, id, status, target = "", targetTitle = "", existing = false) {
   return (events || []).map((event) => {
     if (!event || event.type !== NEW_CHAT || event.id !== id) return event;
     const next = { ...event, status };
     if (target) {
       next.target = target;
       next.target_title = targetTitle;
+      if (existing) next.target_kind = "existing";
     }
     return next;
   });
