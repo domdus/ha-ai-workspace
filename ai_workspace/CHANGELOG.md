@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.4b14
+
+- **"Continue in a new chat" is a small confirm:** the full-screen dialog with a title field and an editable task is gone. A click on the hint (or ⋯ → "Continue in a new chat" on your own message) opens a small centered dialog in the look of the change history's rollback confirm – heading and ×, one sentence, buttons bottom right; the same on desktop and phone, light and dark. It names the topic ("Continue “Fuel prices & Tankerkönig” in a separate chat?") with **In background** and **Switch**. × only closes it; the suggestion stays.
+- **No title to type, no task to edit:** the agent's brief (or your message) goes in unchanged as the new chat's first message, and the new chat gets its title like every new chat (from its first message, later maybe a written one). The agent's suggested title only names the topic in the dialog.
+- **Existing chat:** a suggestion that names an existing chat asks "Continue in “<chat>”? (last active <time>)" with **New chat** (switches to the new-chat question), **In background** and **Switch**; on a phone the buttons wrap to a second row.
+- Translated in all 15 languages; unused strings and styles of the old dialog removed.
+
 ## 1.6.4b13
 
 - **New chat suggested when it matters:** when a message has nothing to do with the chat's topic (judged by the chat title and recent messages; a long chat of 100+ turns makes it a strong signal) and the agent's answer offers follow-up work on it – set up an integration, build an automation or dashboard, investigate something – the agent now suggests a new chat in the same turn. The answer stays short; the offered work goes into the brief. A pure one-off fact ("what time is it in Tokyo") still gets no suggestion.

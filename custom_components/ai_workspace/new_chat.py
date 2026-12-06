@@ -2,8 +2,9 @@
 
 A chat agent calls ``suggest_new_chat(title, brief)`` when the user starts a new topic with its own
 scope (in a Tailscale chat: "run a network audit"). It still answers here; the suggestion is extra.
-The page shows "<title> – start its own chat" under the reply; a click opens a dialog that creates
-the new chat (same agent and model) with the brief as its first message.
+The page shows "<title> – start its own chat" under the reply; a click opens a small confirm that creates
+the new chat (same agent and model) with the brief, unchanged, as its first message. The new chat is
+titled like every new chat (1.6.4b14); the agent's title only names the topic in the confirm.
 
 Anti-spam is decided here, never by the model: no suggestion in a chat's first turns, at most one
 per ``GAP_TURNS`` turns, never a second one with a similar title, none with an empty or too short
@@ -11,8 +12,9 @@ title or brief, and none at all in a chat where the user dismissed one. A droppe
 agent exactly like an accepted one, so it has nothing to retry. One global option turns it off.
 
 Existing chat (1.6.4b11): the agent may add ``existing_chat_id`` – a chat of the same user where it found
-(list_chats, then read_chat) that the topic is already handled. The dialog then also offers "Continue in
-<that chat>": the brief goes there as the user's message (queued or steered when a reply runs there).
+(list_chats, then read_chat) that the topic is already handled. The confirm then asks "Continue in
+<that chat>?" first ("New chat" switches to the new-chat question): the brief goes there as the user's
+message (queued or steered when a reply runs there).
 An id that is not a chat of this user, or is the current chat, is dropped without a word: the suggestion
 stays a plain new-chat one. The limits are the same.
 """
@@ -78,7 +80,10 @@ def tool_definition() -> dict[str, Any]:
         "inputSchema": {
             "type": "object",
             "properties": {
-                "title": {"type": "string", "description": "Short title for the new chat, 2-6 words, user's language."},
+                "title": {
+                    "type": "string",
+                    "description": "Short name of the topic, 2-6 words, user's language (shown when the user is asked).",
+                },
                 "brief": {
                     "type": "string",
                     "description": (

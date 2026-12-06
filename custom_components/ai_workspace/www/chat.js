@@ -126,9 +126,8 @@ const {
   continueBody,
   liveExisting,
   lastActive,
+  confirmView,
   menuOnTap,
-  TITLE_MAX: NEW_CHAT_TITLE_MAX,
-  BRIEF_MAX: NEW_CHAT_BRIEF_MAX,
 } = await import(`./new_chat.js${CACHE}`);
 
 const API = "/api/ai_workspace";
@@ -3569,132 +3568,74 @@ export async function mountAiWorkspace(root, options = {}) {
     return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
   }
 
-  // The dialog (style of the sidebar's delete confirm): title, editable task, Switch / Start in background.
-  // A suggestion that names an existing chat adds "Existing chat / New chat" on top: the existing chat
-  // (title, last active) gets the task as a message – "Continue in <chat>" or "Send in background".
+  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): X and heading,
+  // one sentence, buttons bottom right; centered on phones too (type "alert"). The brief goes in as it
+  // is and the new chat is titled like every new chat. A suggestion naming an existing chat asks
+  // "Continue in <chat>?" first; "New chat" switches the dialog to the new-chat question. The X only
+  // closes it (the suggestion stays).
   function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
     const owner = sessionId;
     if (!owner) return;
     const existing = liveExisting(state.existing, cachedSessions, owner);
     let mode = existing ? "existing" : "new";
     const dialog = document.createElement("ha-dialog");
-    dialog.setAttribute("header-title", existing ? t("continue_topic") : t("continue_in_new_chat"));
     dialog.setAttribute("width", "small");
+    dialog.setAttribute("type", "alert");
     dialog.classList.add("new-chat-dialog");
-    const form = document.createElement("div");
-    form.className = "new-chat-form";
-    const choice = document.createElement("div");
-    const chatCard = document.createElement("div");
-    const choices = {};
-    if (existing) {
-      choice.className = "new-chat-choice";
-      choice.setAttribute("role", "radiogroup");
-      for (const [key, label] of [
-        ["existing", t("new_chat_choice_existing")],
-        ["new", t("new_chat_choice_new")],
-      ]) {
-        const option = document.createElement("button");
-        option.type = "button";
-        option.className = "new-chat-choice-option";
-        option.setAttribute("role", "radio");
-        option.textContent = label;
-        option.addEventListener("click", () => setMode(key));
-        choices[key] = option;
-        choice.appendChild(option);
-      }
-      chatCard.className = "new-chat-existing";
-      const icon = document.createElement("ha-icon");
-      icon.setAttribute("icon", "mdi:message-text-outline");
-      const copy = document.createElement("div");
-      copy.className = "new-chat-existing-copy";
-      const name = document.createElement("span");
-      name.className = "new-chat-existing-title";
-      name.textContent = displayTitle(existing.title);
-      copy.appendChild(name);
-      const when = lastActive(existing.updated_at, { locale: speechLanguage() });
-      if (when) {
-        const meta = document.createElement("span");
-        meta.className = "new-chat-existing-meta";
-        meta.textContent = t("new_chat_last_active", { time: when });
-        const stamp = new Date(existing.updated_at);
-        if (!Number.isNaN(stamp.getTime())) meta.title = stamp.toLocaleString(speechLanguage());
-        copy.appendChild(meta);
-      }
-      chatCard.append(icon, copy);
-      form.append(choice, chatCard);
-    }
-    const titleLabel = document.createElement("label");
-    titleLabel.className = "new-chat-label";
-    titleLabel.textContent = t("new_chat_title_label");
-    const title = document.createElement("input");
-    title.className = "dialog-field";
-    title.type = "text";
-    title.maxLength = NEW_CHAT_TITLE_MAX;
-    title.value = state.title;
-    titleLabel.appendChild(title);
-    const briefLabel = document.createElement("label");
-    briefLabel.className = "new-chat-label";
-    const briefText = document.createElement("span");
-    const brief = document.createElement("textarea");
-    brief.className = "dialog-field new-chat-brief";
-    brief.rows = 6;
-    brief.maxLength = NEW_CHAT_BRIEF_MAX;
-    brief.value = state.brief;
-    briefLabel.append(briefText, brief);
-    form.append(titleLabel, briefLabel);
+    const copy = document.createElement("p");
+    copy.className = "dialog-copy";
     const footer = document.createElement("ha-dialog-footer");
     footer.slot = "footer";
-    const background = document.createElement("ha-button");
-    background.setAttribute("appearance", "plain");
-    background.slot = "secondaryAction";
-    const go = document.createElement("ha-button");
-    go.setAttribute("variant", "brand");
-    go.slot = "primaryAction";
-    footer.append(background, go);
-    dialog.append(form, footer);
-    let busy = false;
-    const sync = () => {
-      const ok = canStart(title.value, brief.value, mode === "existing");
-      go.disabled = busy || !ok;
-      background.disabled = busy || !ok;
-    };
-    function setMode(next) {
-      mode = next;
-      const onExisting = mode === "existing";
-      for (const [key, option] of Object.entries(choices)) {
-        option.setAttribute("aria-checked", key === mode ? "true" : "false");
-        option.classList.toggle("is-selected", key === mode);
+    // The plain buttons share one slot that may wrap to a second row on a narrow screen.
+    const plain = document.createElement("div");
+    plain.className = "new-chat-actions";
+    plain.slot = "secondaryAction";
+    const button = (label, onClick, primary = false) => {
+      const item = document.createElement("ha-button");
+      if (primary) {
+        item.setAttribute("variant", "brand");
+        item.slot = "primaryAction";
+      } else {
+        item.setAttribute("appearance", "plain");
       }
-      chatCard.hidden = !onExisting;
-      titleLabel.hidden = onExisting;
-      briefText.textContent = onExisting ? t("new_chat_brief_label_existing") : t("new_chat_brief_label");
-      go.textContent = onExisting
-        ? t("new_chat_continue_existing", { title: shortTitle(displayTitle(existing.title), 28) })
-        : t("new_chat_switch");
-      if (onExisting) go.title = displayTitle(existing.title);
-      else go.removeAttribute("title");
-      background.textContent = onExisting ? t("new_chat_send_background") : t("new_chat_background");
+      item.textContent = label;
+      item.addEventListener("click", onClick);
+      return item;
+    };
+    const toNew = button(t("new_chat_choice_new"), () => render("new"));
+    const background = button(t("new_chat_background"), () => start(true));
+    const go = button(t("new_chat_switch"), () => start(false), true);
+    footer.append(plain, go);
+    dialog.append(copy, footer);
+    let busy = false;
+    function render(next) {
+      mode = next;
+      const view = confirmView(state, { mode, existing });
+      dialog.setAttribute("header-title", t(view.heading));
+      let text = view.text.key === "new_chat_confirm_existing"
+        ? t(view.text.key, { title: shortTitle(displayTitle(view.text.title), 48) })
+        : t(view.text.key, { topic: shortTitle(view.text.topic, 60) });
+      const when = view.lastActive ? lastActive(view.lastActive, { locale: speechLanguage() }) : "";
+      if (when) text += ` (${t("new_chat_last_active", { time: when })})`;
+      copy.textContent = text;
+      plain.replaceChildren(...(view.actions.includes("new") ? [toNew, background] : [background]));
       sync();
     }
-    title.addEventListener("input", sync);
-    brief.addEventListener("input", sync);
-    setMode(mode);
+    function sync() {
+      const off = busy || !canStart(state);
+      for (const item of [toNew, background, go]) item.disabled = off;
+    }
     const start = async (inBackground) => {
       const intoExisting = mode === "existing" && Boolean(existing);
-      if (busy || !canStart(title.value, brief.value, intoExisting)) return;
+      if (busy || !canStart(state)) return;
       busy = true;
       sync();
-      const body = continueBody(
-        intoExisting ? { ...state, existing } : state,
-        {
-          title: title.value,
-          brief: brief.value,
-          background: inBackground,
-          language: speechLanguage(),
-          origin: window.location.origin,
-          existing: intoExisting,
-        },
-      );
+      const body = continueBody(intoExisting ? { ...state, existing } : state, {
+        background: inBackground,
+        language: speechLanguage(),
+        origin: window.location.origin,
+        existing: intoExisting,
+      });
       const response = await apiFetch(`${API}/sessions/${owner}/continue`, {
         method: "POST",
         body: JSON.stringify(body),
@@ -3726,9 +3667,7 @@ export async function mountAiWorkspace(root, options = {}) {
       await loadSessions();
       openSession(created.id);
     };
-    go.addEventListener("click", () => start(false));
-    background.addEventListener("click", () => start(true));
-    dialog.addEventListener("opened", () => brief.focus(), { once: true });
+    render(mode);
     dialog.addEventListener("closed", () => dialog.remove());
     openDialog(dialog);
   }

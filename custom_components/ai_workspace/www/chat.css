@@ -3413,112 +3413,15 @@ ha-date-range-picker.usage-filter-dates {
   }
 }
 
-.new-chat-form {
+/* "Continue in a new chat": the rollback confirm's look (ha-dialog type "alert"). The plain buttons
+   share the footer's secondary slot and wrap to a second row on a narrow screen. */
+.new-chat-actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--ha-space-3, 12px);
-}
-
-.new-chat-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--secondary-text-color);
-  font-size: var(--ha-font-size-s, 12px);
-}
-
-.new-chat-brief {
-  min-height: 7.5em;
-  max-height: 40vh;
-  resize: vertical;
-  line-height: 1.4;
-}
-
-/* A suggestion naming an existing chat: "Existing chat / New chat" and the chat it would go to. */
-.new-chat-choice {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--primary-text-color) 4%, transparent);
-}
-
-.new-chat-choice-option {
-  min-width: 0;
-  min-height: 32px;
-  margin: 0;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--secondary-text-color);
-  font: inherit;
-  font-size: var(--ha-font-size-s, 13px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 120ms ease, background-color 120ms ease;
-}
-
-.new-chat-choice-option:hover,
-.new-chat-choice-option:focus-visible {
-  color: var(--primary-text-color);
-  outline: none;
-}
-
-.new-chat-choice-option:focus-visible {
-  box-shadow: 0 0 0 2px var(--primary-color);
-}
-
-.new-chat-choice-option.is-selected {
-  background: var(--card-background-color, var(--primary-background-color));
-  color: var(--primary-text-color);
-  font-weight: var(--ha-font-weight-medium, 500);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-}
-
-.new-chat-existing {
-  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
   min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--primary-color) 7%, transparent);
-}
-
-.new-chat-existing[hidden],
-.new-chat-label[hidden] {
-  display: none;
-}
-
-.new-chat-existing ha-icon {
-  --mdc-icon-size: 20px;
-  flex: none;
-  color: var(--primary-color);
-}
-
-.new-chat-existing-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.new-chat-existing-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--primary-text-color);
-  font-weight: var(--ha-font-weight-medium, 500);
-}
-
-.new-chat-existing-meta {
-  color: var(--secondary-text-color);
-  font-size: var(--ha-font-size-s, 12px);
 }
 
 @media (max-width: 600px) {
@@ -3528,10 +3431,5 @@ ha-date-range-picker.usage-filter-dates {
 
   .new-chat-link .new-chat-title::after {
     content: " →";
-  }
-
-  .new-chat-dialog .new-chat-brief {
-    min-height: 6em;
-    max-height: 30vh;
   }
 }

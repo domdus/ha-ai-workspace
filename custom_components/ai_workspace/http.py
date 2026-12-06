@@ -2336,6 +2336,8 @@ async def start_continue_turn(
 class NewChatContinueView(HomeAssistantView):
     """Continue in a new chat (new_chat.py): a new chat with the same agent and model, the brief as its
     first message, linked both ways. Its first turn starts here, so it runs also when the page stays put.
+    The new chat is titled like every new chat (from its first message, maybe a written title later);
+    the agent's suggested title only names the topic in the page's confirm dialog (1.6.4b14).
     """
 
     url = "/api/ai_workspace/sessions/{session_id}/continue"
@@ -2343,7 +2345,7 @@ class NewChatContinueView(HomeAssistantView):
     requires_auth = True
 
     async def post(self, request: web.Request, session_id: str) -> web.Response:
-        from .new_chat import STATUS_USED, clean_brief, clean_title, link_user_message, mark_suggestion
+        from .new_chat import STATUS_USED, clean_brief, link_user_message, mark_suggestion
 
         hass: HomeAssistant = _hass(request)
         data = _runtime(hass)
@@ -2353,10 +2355,10 @@ class NewChatContinueView(HomeAssistantView):
         if source is None:
             raise web.HTTPNotFound(text=CHAT_GONE)
         body = await _json_body(request)
-        title, brief = clean_title(body.get("title")), clean_brief(body.get("brief"))
+        brief = clean_brief(body.get("brief"))
         existing_id = str(body.get("existing_id") or "").strip()
-        if not brief or (not title and not existing_id):
-            raise web.HTTPBadRequest(text="Title and task are required.")
+        if not brief:
+            raise web.HTTPBadRequest(text="The task is required.")
         row = None
         suggestion_id = str(body.get("suggestion_id") or "").strip()
         if suggestion_id:
@@ -2366,15 +2368,8 @@ class NewChatContinueView(HomeAssistantView):
         if existing_id:
             return await self._existing(request, hass, store, user_id, source, row, existing_id, brief, body)
         session = await _create_chat(hass, request, source.provider, source.model)
-        session = await hass.async_add_executor_job(store.rename_session, user_id, session.id, title) or session
         await hass.async_add_executor_job(store.set_source, session.id, source.id)
         session.source_id = source.id
-        if row is not None:
-            await hass.async_add_executor_job(mark_suggestion, store, row, STATUS_USED, session.id, session.title)
-        else:
-            await hass.async_add_executor_job(
-                link_user_message, store, source.id, str(body.get("message_text") or ""), session.id, session.title
-            )
         started = False
         if body.get("start", True) is not False:
             started = await start_continue_turn(
@@ -2385,6 +2380,15 @@ class NewChatContinueView(HomeAssistantView):
                 brief,
                 str(body.get("language") or ""),
                 _frontend_origin(request, body),
+            )
+        # The first turn named the chat from the brief (a written title may follow later).
+        session = await hass.async_add_executor_job(store.get_session, user_id, session.id) or session
+        session.source_id = source.id
+        if row is not None:
+            await hass.async_add_executor_job(mark_suggestion, store, row, STATUS_USED, session.id, session.title)
+        else:
+            await hass.async_add_executor_job(
+                link_user_message, store, source.id, str(body.get("message_text") or ""), session.id, session.title
             )
         return self.json({**_session_dict(session), "pending": started, "started": started}, status_code=201)
 

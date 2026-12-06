@@ -1,16 +1,18 @@
 // "Continue in a new chat" (new_chat.py, 1.6.4b8).
 // The agent may suggest a new chat for a new topic: the reply then carries a "new_chat" event, drawn as a
-// small hint under the reply ("<title> – start its own chat"). A click opens a dialog (title, editable task,
-// "Switch" / "Start in background"). Once used, the hint becomes "Continued in: <title> →". The user's own
-// message offers the same dialog in its ⋯ menu (manual path). The new chat's first message carries a
-// "source_chat" event ("From: <title>"). No DOM here, so tests run it in Node.
+// small hint under the reply ("<title> – start its own chat"). A click opens a small confirm dialog
+// (the look of the history's rollback confirm): one sentence naming the topic, "In background" / "Switch".
+// Once used, the hint becomes "Continued in: <title> →". The user's own message offers the same dialog in
+// its ⋯ menu (manual path). The new chat's first message carries a "source_chat" event ("From: <title>").
+// No DOM here, so tests run it in Node.
 // 1.6.4b11: a suggestion may name an existing chat where the topic is already handled ("existing":
-// { id, title, updated_at }). Still one hint; the dialog then offers "Existing chat / New chat" and
-// sends the brief into that chat (queued or steered there when a reply runs).
+// { id, title, updated_at }). Still one hint; the dialog then asks "Continue in <chat>?" and sends the
+// brief into that chat (queued or steered there when a reply runs); "New chat" switches the dialog.
+// 1.6.4b14: no title field, no editable task. The brief (or the message) goes in unchanged; the new chat
+// is titled like every new chat. The suggested title only names the topic in the dialog's sentence.
 
 export const NEW_CHAT = "new_chat";
 export const SOURCE_CHAT = "source_chat";
-export const TITLE_MAX = 80;
 export const BRIEF_MAX = 4000;
 
 // Events that never become tool chips.
@@ -115,7 +117,7 @@ export function lastActive(updatedAt, { now = Date.now(), locale = "en" } = {}) 
   }
 }
 
-// A title for the manual path: the first words of the user's message.
+// The topic the dialog names for the manual path: the first words of the user's message.
 export function titleFromText(text, maxWords = 6, maxChars = 60) {
   const line = String(text || "")
     .split("\n")
@@ -127,11 +129,11 @@ export function titleFromText(text, maxWords = 6, maxChars = 60) {
   return cut.replace(/[\s,;:.!?-]+$/u, "");
 }
 
-// The dialog's starting state, for an agent suggestion or for a user message.
+// The dialog's state, for an agent suggestion or for a user message. ``topic`` only names it in the text.
 export function dialogState({ suggestion = null, messageText = "" } = {}) {
   if (suggestion) {
     return {
-      title: String(suggestion.title || "").slice(0, TITLE_MAX),
+      topic: String(suggestion.title || "").trim(),
       brief: String(suggestion.brief || "").slice(0, BRIEF_MAX),
       suggestionId: String(suggestion.id || ""),
       messageText: "",
@@ -139,23 +141,38 @@ export function dialogState({ suggestion = null, messageText = "" } = {}) {
     };
   }
   const text = String(messageText || "");
-  return { title: titleFromText(text), brief: text.slice(0, BRIEF_MAX), suggestionId: "", messageText: text };
+  return { topic: titleFromText(text), brief: text.slice(0, BRIEF_MAX), suggestionId: "", messageText: text };
 }
 
-// ``existing``: the brief goes into an existing chat, which needs no title.
-export function canStart(title, brief, existing = false) {
-  return Boolean((existing || String(title || "").trim()) && String(brief || "").trim());
+export function canStart(state) {
+  return Boolean(String(state?.brief || "").trim());
 }
 
-// The POST /sessions/{id}/continue body. ``background``: stay in this chat. ``existing``: send the
-// brief into the existing chat the suggestion names instead of creating one.
-export function continueBody(
-  state,
-  { title, brief, background = false, language = "", origin = "", existing = false } = {},
-) {
+// What the confirm dialog shows: heading, one sentence (i18n key + values), the buttons left to right
+// (the last one is the primary). ``mode`` "existing" needs the live ``existing`` chat.
+export function confirmView(state, { mode = "new", existing = null } = {}) {
+  if (mode === "existing" && existing && existing.id) {
+    return {
+      heading: "continue_topic",
+      text: { key: "new_chat_confirm_existing", title: String(existing.title || "") },
+      lastActive: String(existing.updated_at || ""),
+      actions: ["new", "background", "switch"],
+    };
+  }
+  const topic = String(state?.topic || "").trim();
+  return {
+    heading: "continue_in_new_chat",
+    text: topic ? { key: "new_chat_confirm", topic } : { key: "new_chat_confirm_plain" },
+    lastActive: "",
+    actions: ["background", "switch"],
+  };
+}
+
+// The POST /sessions/{id}/continue body: the brief as it is. ``background``: stay in this chat.
+// ``existing``: send the brief into the existing chat the suggestion names instead of creating one.
+export function continueBody(state, { background = false, language = "", origin = "", existing = false } = {}) {
   const body = {
-    title: String(title ?? state.title ?? "").trim().slice(0, TITLE_MAX),
-    brief: String(brief ?? state.brief ?? "").trim().slice(0, BRIEF_MAX),
+    brief: String(state.brief || "").trim().slice(0, BRIEF_MAX),
     start: true,
     background: Boolean(background),
   };

@@ -1,6 +1,7 @@
 /**
- * "Continue in a new chat" (1.6.4b8): the hint under a reply, the dialog's state and request body,
- * the ⋯ menu of the user's own message, and the links between the two chats.
+ * "Continue in a new chat" (1.6.4b8): the hint under a reply, the confirm dialog's state, text and
+ * request body, the ⋯ menu of the user's own message, and the links between the two chats.
+ * 1.6.4b14: a small confirm (rollback look), no title field, the brief goes in unchanged.
  * Run: node tests/test_new_chat.mjs
  */
 import assert from "node:assert/strict";
@@ -16,6 +17,7 @@ import {
   titleFromText,
   dialogState,
   canStart,
+  confirmView,
   continueBody,
   withStatus,
   hintSignature,
@@ -57,9 +59,9 @@ const source = { type: SOURCE_CHAT, id: "c1", title: "Tailscale" };
 assert.equal(sourceOf([source]), source);
 assert.deepEqual(hintView(source), { kind: "source", target: "c1", title: "Tailscale" });
 
-// Dialog state: from a suggestion, or prefilled with the user's message.
+// Dialog state: from a suggestion, or the user's message. The topic only names it in the sentence.
 assert.deepEqual(dialogState({ suggestion: hintView(open) }), {
-  title: "Netzwerk-Audit",
+  topic: "Netzwerk-Audit",
   brief: "Alle Geräte prüfen.",
   suggestionId: "s1",
   messageText: "",
@@ -67,35 +69,33 @@ assert.deepEqual(dialogState({ suggestion: hintView(open) }), {
 const text = "Kannst du einen kompletten Netzwerk-Audit machen, mit allen offenen Ports?\nDanke";
 const fromMessage = dialogState({ messageText: text });
 assert.equal(fromMessage.brief, text);
-assert.equal(fromMessage.title, "Kannst du einen kompletten Netzwerk-Audit machen");
+assert.equal(fromMessage.topic, "Kannst du einen kompletten Netzwerk-Audit machen");
 assert.equal(fromMessage.suggestionId, "");
 assert.equal(dialogState({ messageText: "x".repeat(BRIEF_MAX + 50) }).brief.length, BRIEF_MAX);
 assert.equal(titleFromText("  \n Hallo, Welt!  "), "Hallo, Welt");
 assert.equal(titleFromText(""), "");
 
-// Both fields are needed.
-assert.ok(canStart("Audit", "Mach es"));
-assert.ok(!canStart(" ", "Mach es"));
-assert.ok(!canStart("Audit", "  "));
+// Only the brief is needed.
+assert.ok(canStart(fromMessage));
+assert.ok(!canStart({ topic: "Audit", brief: "  " }));
+assert.ok(!canStart(null));
 
-// Request body: the edited fields, the suggestion id, or the message text for the manual path.
-assert.deepEqual(
-  continueBody(dialogState({ suggestion: hintView(open) }), {
-    title: " Audit ",
-    brief: " Neu ",
-    background: true,
-    language: "de",
-    origin: "https://ha.local",
-  }),
-  { title: "Audit", brief: "Neu", start: true, background: true, suggestion_id: "s1", language: "de", origin: "https://ha.local" },
-);
-assert.deepEqual(continueBody(fromMessage, { title: "T", brief: "B" }), {
-  title: "T",
-  brief: "B",
-  start: true,
-  background: false,
-  message_text: text,
+// The sentence: names the topic; without one a plain question. Buttons: background, then switch.
+assert.deepEqual(confirmView(dialogState({ suggestion: hintView(open) })), {
+  heading: "continue_in_new_chat",
+  text: { key: "new_chat_confirm", topic: "Netzwerk-Audit" },
+  lastActive: "",
+  actions: ["background", "switch"],
 });
+assert.deepEqual(confirmView({ topic: " ", brief: "x" }).text, { key: "new_chat_confirm_plain" });
+
+// Request body: the brief unchanged, no title (the new chat is titled like every new chat).
+assert.deepEqual(
+  continueBody(dialogState({ suggestion: hintView(open) }), { background: true, language: "de", origin: "https://ha.local" }),
+  { brief: "Alle Geräte prüfen.", start: true, background: true, suggestion_id: "s1", language: "de", origin: "https://ha.local" },
+);
+assert.deepEqual(continueBody(fromMessage), { brief: text, start: true, background: false, message_text: text });
+assert.equal("title" in continueBody(fromMessage), false);
 
 // Local state change and the cache fingerprint: a used or dismissed hint repaints a cached chat.
 const used = withStatus([tool, open], "s1", "used", "c2", "Audit");
@@ -127,14 +127,28 @@ const dialog = fn("openNewChatDialog");
 for (const needle of [
   't("new_chat_switch")',
   't("new_chat_background")',
-  'document.createElement("textarea")',
   "`${API}/sessions/${owner}/continue`",
   "openSession(created.id)",
+  // The rollback confirm's look (askConfirm): small, centered on phones too, one sentence.
   'dialog.setAttribute("width", "small")',
+  'dialog.setAttribute("type", "alert")',
+  'copy.className = "dialog-copy"',
+  'document.createElement("ha-dialog-footer")',
+  'item.setAttribute("variant", "brand")',
+  'item.setAttribute("appearance", "plain")',
 ]) {
   assert.ok(dialog.includes(needle), `dialog: ${needle}`);
 }
-assert.ok(!dialog.includes('"type", "alert"'), "the dialog keeps its close X");
+const confirm = fn("askConfirm");
+for (const needle of ['dialog.setAttribute("width", "small")', 'dialog.setAttribute("type", "alert")', '"dialog-copy"']) {
+  assert.ok(confirm.includes(needle), `askConfirm: ${needle}`);
+}
+// No title field, no editable task.
+for (const gone of ['createElement("textarea")', 'createElement("input")', "new_chat_title_label", "new_chat_brief_label"]) {
+  assert.ok(!dialog.includes(gone), `dialog without ${gone}`);
+}
+// The X only closes: closing never dismisses the suggestion.
+assert.ok(!dialog.includes("dismissNewChat"), "X is no dismiss");
 const menu = fn("addMessageMenu");
 assert.ok(menu.includes('t("continue_in_new_chat")') && menu.includes("dialogState({ messageText: text })"));
 assert.ok(chat.includes('name === "new_chat"'), "live event handled");
@@ -155,7 +169,7 @@ for (const [lang, strings] of Object.entries(I18N)) {
   assert.ok(strings.new_chat_continued.includes("{title}"), `${lang}.new_chat_continued`);
 }
 assert.equal(I18N.de.new_chat_switch, "Wechseln");
-assert.equal(I18N.de.new_chat_background, "Im Hintergrund starten");
+assert.equal(I18N.de.new_chat_background, "Im Hintergrund");
 assert.equal(I18N.de.new_chat_hint_action, "eigenen Chat starten");
 assert.equal(I18N.de.continue_in_new_chat, "In neuem Chat fortsetzen");
 
@@ -176,15 +190,21 @@ assert.equal(suggestionOf([tool, withChat]), withChat);
 const state = dialogState({ suggestion: seen });
 assert.deepEqual(state.existing, seen.existing);
 assert.equal(dialogState({ messageText: "Hallo" }).existing, undefined);
-// Into the existing chat: no title needed; the body names the chat.
-assert.equal(canStart("", "Aufgabe", true), true);
-assert.equal(canStart("", "Aufgabe"), false);
-assert.equal(canStart("x", "  ", true), false);
-const intoExisting = continueBody(state, { brief: "Bitte prüfen", existing: true, background: true });
+// The existing-chat question: "Continue in <chat>? (last active …)", with "New chat" to switch.
+assert.deepEqual(confirmView(state, { mode: "existing", existing: seen.existing }), {
+  heading: "continue_topic",
+  text: { key: "new_chat_confirm_existing", title: "Heimnetz Audit" },
+  lastActive: "2026-12-06T10:00:00+00:00",
+  actions: ["new", "background", "switch"],
+});
+assert.equal(confirmView(state, { mode: "existing", existing: null }).heading, "continue_in_new_chat", "chat gone");
+assert.deepEqual(confirmView(state, { mode: "new", existing: seen.existing }).actions, ["background", "switch"]);
+const intoExisting = continueBody(state, { existing: true, background: true });
 assert.equal(intoExisting.existing_id, "c9");
 assert.equal(intoExisting.suggestion_id, "s1");
 assert.equal(intoExisting.background, true);
-assert.equal(continueBody(state, { brief: "x" }).existing_id, undefined, "new chat: no existing_id");
+assert.equal(intoExisting.brief, "Alle Geräte prüfen.");
+assert.equal(continueBody(state).existing_id, undefined, "new chat: no existing_id");
 assert.equal(continueBody(dialogState({ messageText: "Hi" }), { existing: true }).existing_id, undefined);
 
 // The page's chat list has the newest title and time; a deleted chat is not offered.
@@ -221,40 +241,50 @@ assert.equal(withStatus([withChat], "s1", "used", "c2", "Neu")[0].target_kind, u
 
 for (const needle of [
   "liveExisting(state.existing, cachedSessions, owner)",
-  't("continue_topic")',
-  't("new_chat_choice_existing")',
+  "confirmView(state, { mode, existing })",
   't("new_chat_choice_new")',
-  't("new_chat_continue_existing"',
-  't("new_chat_send_background")',
   't("new_chat_last_active"',
-  't("new_chat_brief_label_existing")',
-  'setAttribute("role", "radiogroup")',
+  'render("new")',
   "existing: intoExisting",
   'link.target_kind = "existing"',
 ]) {
   assert.ok(dialog.includes(needle), `dialog: ${needle}`);
 }
 assert.ok(fn("showNewChatHint").includes('t("new_chat_hint_existing"'), "one hint names the existing chat");
-assert.ok(css.includes(".new-chat-choice-option.is-selected"), "segmented choice styled");
-assert.ok(css.includes(".new-chat-existing-meta"), "last active styled");
+assert.ok(/\.new-chat-actions \{[^}]*flex-wrap: wrap;/.test(css), "plain buttons may wrap on a phone");
+for (const gone of [".new-chat-form", ".new-chat-brief", ".new-chat-choice", ".new-chat-existing"]) {
+  assert.ok(!css.includes(gone), `css without ${gone}`);
+}
 for (const [lang, strings] of Object.entries(I18N)) {
   for (const key of [
     "new_chat_hint_existing",
     "continue_topic",
-    "new_chat_choice_existing",
     "new_chat_choice_new",
-    "new_chat_continue_existing",
-    "new_chat_send_background",
     "new_chat_last_active",
-    "new_chat_brief_label_existing",
+    "new_chat_confirm",
+    "new_chat_confirm_plain",
+    "new_chat_confirm_existing",
   ]) {
     assert.ok(strings[key], `${lang}.${key}`);
   }
+  for (const gone of [
+    "new_chat_title_label",
+    "new_chat_brief_label",
+    "new_chat_choice_existing",
+    "new_chat_continue_existing",
+    "new_chat_send_background",
+    "new_chat_brief_label_existing",
+  ]) {
+    assert.equal(strings[gone], undefined, `${lang}.${gone} removed`);
+  }
   assert.ok(strings.new_chat_hint_existing.includes("{chat}"), `${lang}.new_chat_hint_existing`);
-  assert.ok(strings.new_chat_continue_existing.includes("{title}"), `${lang}.new_chat_continue_existing`);
+  assert.ok(strings.new_chat_confirm.includes("{topic}"), `${lang}.new_chat_confirm`);
+  assert.ok(strings.new_chat_confirm_existing.includes("{title}"), `${lang}.new_chat_confirm_existing`);
   assert.ok(strings.new_chat_last_active.includes("{time}"), `${lang}.new_chat_last_active`);
 }
-assert.equal(I18N.de.new_chat_continue_existing, "In „{title}“ fortsetzen");
+assert.equal(I18N.de.new_chat_confirm, "„{topic}“ in einem eigenen Chat fortsetzen?");
+assert.equal(I18N.de.new_chat_confirm_existing, "In „{title}“ fortsetzen?");
+assert.equal(I18N.de.new_chat_choice_new, "Neuer Chat");
 assert.equal(I18N.de.new_chat_last_active, "zuletzt aktiv {time}");
 
-console.log("new chat: hint, dialog, message menu and links ok");
+console.log("new chat: hint, confirm dialog, message menu and links ok");

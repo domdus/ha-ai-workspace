@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from custom_components.ai_workspace import new_chat
+from custom_components.ai_workspace import titles as new_chat_titles
 from custom_components.ai_workspace.chat_tools import ChatsClient
 from custom_components.ai_workspace.const import DOMAIN, NEW_CHAT_RULES, workspace_system_prompt
 from custom_components.ai_workspace.store import Store
@@ -540,6 +541,50 @@ def test_continue_in_an_idle_existing_chat_sends_the_brief_and_links_both(tmp_pa
     event = json.loads(store.get_message(msg.id).events)[0]
     assert event["status"] == "used" and event["target"] == other.id and event["target_kind"] == "existing"
     assert event["target_title"] == "Heimnetz Audit"
+    store.close()
+
+
+def test_continue_in_a_new_chat_titles_it_like_any_new_chat(tmp_path, monkeypatch) -> None:
+    """1.6.4b14: no title from the page; the first turn names the chat from the brief (the agent's
+    suggested title only named the topic in the confirm dialog)."""
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    source = _chat(store, 5)
+    new_chat.propose(store, source, "u1", "Spritpreise & Tankerkönig", BRIEF)
+    msg = store.add_message(source, "assistant", "ok", "[]")
+    [row] = store.take_new_chat_suggestions(source)
+    store.update_new_chat_suggestion(row["id"], message_id=msg.id)
+    row = store.get_new_chat_suggestion(row["id"])
+    store.set_message_events(msg.id, json.dumps([new_chat.event_of(row)]))
+    body = {"suggestion_id": row["id"], "brief": BRIEF, "start": True, "background": True, "language": "de"}
+
+    async def body_of(_request):
+        return dict(body)
+
+    async def create(_hass, request, provider, model):
+        return store.create_session("u1", provider)
+
+    monkeypatch.setattr(http, "_hass", lambda request: hass)
+    monkeypatch.setattr(http, "_json_body", body_of)
+    monkeypatch.setattr(http, "_create_chat", create)
+
+    async def run():
+        view = object.__new__(http.NewChatContinueView)
+        response = await view.post(_view_request(), source)
+        await asyncio.gather(*list(data["chat_jobs"]))
+        return json.loads(response.body)
+
+    created = asyncio.run(run())
+    title = store.get_session("u1", created["id"]).title
+    assert title == new_chat_titles.title_from_prompt(BRIEF) and title != "Spritpreise & Tankerkönig"
+    assert created["title"] == title
+    first = store.list_messages(created["id"])[0]
+    assert first.role == "user" and first.content == BRIEF
+    event = json.loads(store.get_message(msg.id).events)[0]
+    assert event["status"] == "used" and event["target"] == created["id"] and event["target_title"] == title
+    # No brief: refused.
+    body["brief"] = " "
+    with pytest.raises(http.web.HTTPBadRequest):
+        asyncio.run(object.__new__(http.NewChatContinueView).post(_view_request(), source))
     store.close()
 
 
