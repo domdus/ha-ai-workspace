@@ -75,7 +75,19 @@ export function chatSignature(session) {
     messages.length ? messages.slice(-CHAT_CACHE_TAIL).map((m) => m.id).join(",") : "",
     last ? String(last.content || "").length : 0,
     last ? String(last.content || "").slice(-80) : "",
+    // "Continue in a new chat" hints (new_chat.js): used or dismissed on another device repaints.
+    linkStates(messages.slice(-CHAT_CACHE_TAIL)),
   ]);
+}
+
+function linkStates(messages) {
+  const parts = [];
+  for (const message of messages) {
+    for (const event of message?.events || []) {
+      if (event && event.type === "new_chat") parts.push(`${event.id || "m"}:${event.status || ""}:${event.target || ""}`);
+    }
+  }
+  return parts.join(",");
 }
 
 /**

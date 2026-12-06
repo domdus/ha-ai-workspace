@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.4b8
+
+- **Continue in a new chat:** when you start a new topic with its own scope in a chat (in a Tailscale chat: "run a network audit"), the agent may suggest continuing it in its own chat. It still answers briefly or goes on with the current task; under its reply a small hint appears: "<title> – start its own chat". A click opens a dialog with the title and an editable task (the agent writes it self-contained, with the facts from the current chat): **Switch** creates the chat with the same agent and model, sends the task as its first message and opens it; **Start in background** starts it and stays here – the sidebar shows it running, then unread. × on the hint hides it.
+- **Linked both ways:** the new chat knows where it came from (its agent gets the source chat's title and id and can read it with `read_chat`; the first message shows "From: <title>"), and the source chat shows "Continued in: <title> →".
+- **Never spammy, decided by AI Workspace, not by the model:** no suggestion in a chat's first 3 turns, at most one per chat in 10 turns, never a second one with a similar title, none with an empty or too short title or task, and none any more in a chat where you hid one. Works also when your message went into a running reply (steer). New built-in tool `suggest_new_chat` for every agent that can call tools (cloud agents in-process, Cursor/Claude/Codex over the chats MCP endpoint).
+- **By hand:** hover over your own message (tap on touch screens) for a small ⋯ menu → "Continue in a new chat": the same dialog, prefilled with that message. No new buttons in the reply row.
+- **Option:** Settings → AI Workspace → Chat → "Suggest a new chat" (on by default). Translated in all 15 languages.
+
 ## 1.6.4b7
 
 - **Worker jobs report back by themselves:** a worker job a chat started in the background (`agent_run` with `background=true`) no longer needs "Status". When it finishes, fails, is cancelled or waits for a new approval, Home Assistant posts a short automatic notice in that chat (for example `[Worker-Job 115cc5e5 abgeschlossen: …]`) and the agent reports on its own – also with no page open. A reply that is running is never interrupted: the notice waits until it is done (and a few seconds more, so a message you queued goes first). One notice per job and state or approval request; an approval you answer on the card right away needs none; nothing is replayed after a restart; only jobs of that very chat.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import functools
 import json
 import logging
 from dataclasses import replace
@@ -117,6 +118,7 @@ def _session_dict(session: Session) -> dict:
         "updated_at": session.updated_at,
         "pinned": bool(getattr(session, "pinned", False)),
         "unread": bool(getattr(session, "unread", False)),
+        "source_id": str(getattr(session, "source_id", "") or ""),
     }
 
 
@@ -343,7 +345,7 @@ async def _iter_sse(resp) -> AsyncIterator[tuple[str, dict]]:
 
 
 def _runtime_agent_overrides(
-    hass: HomeAssistant, access_token: str | None = None, admin: bool = True
+    hass: HomeAssistant, access_token: str | None = None, admin: bool = True, session_id: str = ""
 ) -> dict[str, Any]:
     settings = _runtime(hass).get("settings")
     extra: dict[str, Any] = {}
@@ -360,7 +362,7 @@ def _runtime_agent_overrides(
     from .chat_tools import SERVER_NAME as CHATS_SERVER, mcp_server_config as chats_mcp_server_config
 
     # Read-only list_chats / read_chat for every user: the endpoint only shows the caller's own chats.
-    servers[CHATS_SERVER] = chats_mcp_server_config(hass)
+    servers[CHATS_SERVER] = chats_mcp_server_config(hass, session_id) if session_id else chats_mcp_server_config(hass)
     servers = with_mcp_auth(servers, access_token=str(access_token or ""), ha_hosts=ha_hosts(hass))
     from .discovery import _runtime_hass_url
 
@@ -486,7 +488,10 @@ async def _runtime_chat(
         from .conversation import _login_token
 
         token = str(await _login_token(hass, user_id) or "").strip()
-    payload.update(_runtime_agent_overrides(hass, access_token=token, admin=admin))
+    # Agent task runs have no chat: suggest_new_chat stays out (no session in the chats URL).
+    payload.update(
+        _runtime_agent_overrides(hass, access_token=token, admin=admin, session_id="" if tool_policy else session.id)
+    )
     if tool_policy:
         # Agent task run: no shell or file tools, only the MCP servers Home Assistant sends (all behind
         # the Runtime's proxy, which refuses calls by task_guard), and always with tools attached.
@@ -1103,33 +1108,41 @@ class SessionsView(HomeAssistantView):
     async def post(self, request: web.Request) -> web.Response:
         hass: HomeAssistant = _hass(request)
         body = await _json_body(request)
-        data = _runtime(hass)
-        providers = data.get("providers") or {}
-        known_assist = assist_agent_ids(hass)
-        provider = str(body.get("provider") or body.get("agent") or "") or _default_agent(hass, data)
-        if provider not in providers and provider not in known_assist:
-            provider = next((item.info.id for item in providers.values() if item.info.available), "")
-        if not provider:
-            provider = next(iter(providers), "")
-        if not provider and known_assist:
-            provider = next(iter(list_assist_agents(hass)), {}).get("id", "")
-        provider = provider or "api"
-        store: Store = data["store"]
-        user_id = _user_id(request)
-        session_id = None
-        chosen = providers.get(provider)
-        if _is_runtime_provider(chosen):
-            session_id = await _create_runtime_session(
-                hass, user_id, provider=str(getattr(chosen, "kind", "") or "cursor")
-            )
-        session = await hass.async_add_executor_job(
-            store.create_session, user_id, provider, session_id
+        session = await _create_chat(
+            hass, request, str(body.get("provider") or body.get("agent") or ""), str(body.get("model") or "")
         )
-        model = await _offered_model(hass, data, provider, str(body.get("model") or ""))
-        if model:
-            session = await hass.async_add_executor_job(store.set_choice, user_id, session.id, provider, model) or session
-        await _prune_user_chats(hass, store, user_id, request)
         return self.json(_session_dict(session), status_code=201)
+
+
+async def _create_chat(hass: HomeAssistant, request: web.Request, provider: str, model: str) -> Session:
+    """A new empty chat of this user with that agent (or the default one) and model."""
+    data = _runtime(hass)
+    providers = data.get("providers") or {}
+    known_assist = assist_agent_ids(hass)
+    provider = provider or _default_agent(hass, data)
+    if provider not in providers and provider not in known_assist:
+        provider = next((item.info.id for item in providers.values() if item.info.available), "")
+    if not provider:
+        provider = next(iter(providers), "")
+    if not provider and known_assist:
+        provider = next(iter(list_assist_agents(hass)), {}).get("id", "")
+    provider = provider or "api"
+    store: Store = data["store"]
+    user_id = _user_id(request)
+    session_id = None
+    chosen = providers.get(provider)
+    if _is_runtime_provider(chosen):
+        session_id = await _create_runtime_session(
+            hass, user_id, provider=str(getattr(chosen, "kind", "") or "cursor")
+        )
+    session = await hass.async_add_executor_job(
+        store.create_session, user_id, provider, session_id
+    )
+    model = await _offered_model(hass, data, provider, model)
+    if model:
+        session = await hass.async_add_executor_job(store.set_choice, user_id, session.id, provider, model) or session
+    await _prune_user_chats(hass, store, user_id, request)
+    return session
 
 
 class SessionView(HomeAssistantView):
@@ -1758,7 +1771,10 @@ class ChatView(HomeAssistantView):
         if request is not None:
             origin = _frontend_origin(request, body)
         else:
-            origin = str(hass.config.external_url or hass.config.internal_url or "").rstrip("/")
+            # A chat continued in the background (new_chat.py) keeps the address of the page that started it.
+            origin = str(
+                body.get("server_origin") or hass.config.external_url or hass.config.internal_url or ""
+            ).rstrip("/")
         page_note = format_ui_page(parse_ui_page(body.get("page")))
         cross = bool(getattr(settings, "cross_chat", False)) and notice is None
         # In every token mode: the save modes only get a smaller excerpt.
@@ -1772,6 +1788,16 @@ class ChatView(HomeAssistantView):
         if note:
             # Kept with the message, so a resumed, restarted or switched agent gets it again.
             user_events.append(cross_chat_event(note, note_chats))
+        source_line = ""
+        source_id = str(getattr(session, "source_id", "") or "")
+        if notice is None and source_id:
+            # The first message of a chat continued from another one ("Continue in a new chat").
+            from .new_chat import source_event, source_note
+
+            if await hass.async_add_executor_job(store.count_user_messages, session.id) == 0:
+                source_title = await hass.async_add_executor_job(store.session_title, source_id)
+                user_events.append(source_event(source_id, source_title))
+                source_line = source_note(source_id, source_title)
         events_json = json.dumps(user_events, ensure_ascii=False)
         sent = await hass.async_add_executor_job(store.add_message, session.id, "user", message, events_json)
         first_title = (
@@ -1789,6 +1815,8 @@ class ChatView(HomeAssistantView):
         if note:
             # Last, after the message: clipping in the save modes cuts the message, never the excerpt.
             outbound = f"{outbound}\n\n{note}"
+        if source_line:
+            outbound = f"{outbound}\n\n{source_line}"
         async def transcript_for(prov) -> str:
             """The earlier chat for an agent that keeps no history of its own (Runtime, Assist)."""
             rows = await hass.async_add_executor_job(store.list_messages, session.id)
@@ -2116,15 +2144,7 @@ class ChatView(HomeAssistantView):
                         # Marked, so the chat says the reply was cut off instead of looking finished.
                         cut = [*tools, *([fallback_line] if fallback_line else []), {"type": "interrupted"}]
                         try:
-                            await asyncio.shield(
-                                hass.async_add_executor_job(
-                                    store.add_message,
-                                    session.id,
-                                    "assistant",
-                                    answer,
-                                    json.dumps(cut, ensure_ascii=False),
-                                )
-                            )
+                            await asyncio.shield(_store_reply(hass, store, session.id, answer, cut))
                         except Exception:
                             logger.debug("stopped turn not stored", exc_info=True)
                     raise
@@ -2145,13 +2165,9 @@ class ChatView(HomeAssistantView):
                 if unsent:
                     await hass.async_add_executor_job(store.delete_message, sent.id)
                 else:
-                    await hass.async_add_executor_job(
-                        store.add_message,
-                        session.id,
-                        "assistant",
-                        answer,
-                        json.dumps(stored_events, ensure_ascii=False),
-                    )
+                    # A "continue in a new chat" suggestion of this turn goes under the reply (new_chat.py).
+                    for event in await _store_reply(hass, store, session.id, answer, stored_events):
+                        await send(event)
                 if error is None:
                     await send({"type": "done", "answer": answer})
             finally:
@@ -2185,6 +2201,22 @@ class ChatView(HomeAssistantView):
         jobs.add(task)
         task.add_done_callback(jobs.discard)
         return task
+
+
+async def _store_reply(hass: HomeAssistant, store: Store, session_id: str, answer: str, events: list) -> list[dict]:
+    """Store the turn's reply with the new-chat suggestions its agent made; returns their events."""
+    from .new_chat import event_of
+
+    rows = await hass.async_add_executor_job(store.take_new_chat_suggestions, session_id)
+    shown = [event_of(row) for row in rows]
+    reply = await hass.async_add_executor_job(
+        store.add_message, session_id, "assistant", answer, json.dumps([*events, *shown], ensure_ascii=False)
+    )
+    for row in rows:
+        await hass.async_add_executor_job(
+            functools.partial(store.update_new_chat_suggestion, str(row["id"]), message_id=reply.id)
+        )
+    return shown
 
 
 async def start_notice_turn(hass: HomeAssistant, session_id: str, message: str, notice: dict) -> bool | None:
@@ -2221,6 +2253,103 @@ async def start_notice_turn(hass: HomeAssistant, session_id: str, message: str, 
         raise
     logger.info("automatic turn started in chat %s (%s)", session.id, notice.get("type"))
     return True
+
+
+async def start_continue_turn(
+    hass: HomeAssistant, user_id: str, admin: bool, session: Session, message: str, language: str, origin: str
+) -> bool:
+    """Start the first turn of a continued chat on the server: it runs whether a page follows it or not."""
+    data = _runtime(hass)
+    store: Store = data["store"]
+    lock: asyncio.Lock = data.setdefault("locks", {}).setdefault(session.id, asyncio.Lock())
+    if lock.locked() or live_turn(hass, session.id) is not None:
+        return False
+    await lock.acquire()
+    body = {"language": language, "server_origin": origin}
+    try:
+        await ChatView()._start(
+            None, hass, data, data["settings"], store, user_id, admin, session, body, [], [], message, lock
+        )
+    except BaseException:
+        _release_lock(data, session.id, lock)
+        raise
+    return True
+
+
+class NewChatContinueView(HomeAssistantView):
+    """Continue in a new chat (new_chat.py): a new chat with the same agent and model, the brief as its
+    first message, linked both ways. Its first turn starts here, so it runs also when the page stays put.
+    """
+
+    url = "/api/ai_workspace/sessions/{session_id}/continue"
+    name = "api:ai_workspace:chat_continue"
+    requires_auth = True
+
+    async def post(self, request: web.Request, session_id: str) -> web.Response:
+        from .new_chat import STATUS_USED, clean_brief, clean_title, link_user_message, mark_suggestion
+
+        hass: HomeAssistant = _hass(request)
+        data = _runtime(hass)
+        store: Store = data["store"]
+        user_id = _user_id(request)
+        source = await hass.async_add_executor_job(store.get_session, user_id, session_id)
+        if source is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        body = await _json_body(request)
+        title, brief = clean_title(body.get("title")), clean_brief(body.get("brief"))
+        if not title or not brief:
+            raise web.HTTPBadRequest(text="Title and task are required.")
+        row = None
+        suggestion_id = str(body.get("suggestion_id") or "").strip()
+        if suggestion_id:
+            row = await hass.async_add_executor_job(store.get_new_chat_suggestion, suggestion_id)
+            if row is None or row.get("session_id") != source.id:
+                raise web.HTTPNotFound(text="Suggestion not found.")
+        session = await _create_chat(hass, request, source.provider, source.model)
+        session = await hass.async_add_executor_job(store.rename_session, user_id, session.id, title) or session
+        await hass.async_add_executor_job(store.set_source, session.id, source.id)
+        session.source_id = source.id
+        if row is not None:
+            await hass.async_add_executor_job(mark_suggestion, store, row, STATUS_USED, session.id, session.title)
+        else:
+            await hass.async_add_executor_job(
+                link_user_message, store, source.id, str(body.get("message_text") or ""), session.id, session.title
+            )
+        started = False
+        if body.get("start", True) is not False:
+            started = await start_continue_turn(
+                hass,
+                user_id,
+                _is_admin(request),
+                session,
+                brief,
+                str(body.get("language") or ""),
+                _frontend_origin(request, body),
+            )
+        return self.json({**_session_dict(session), "pending": started, "started": started}, status_code=201)
+
+
+class NewChatDismissView(HomeAssistantView):
+    """The user closed a suggestion: no more suggestions in this chat (new_chat.py)."""
+
+    url = "/api/ai_workspace/sessions/{session_id}/new_chat/{item_id}/dismiss"
+    name = "api:ai_workspace:chat_new_chat_dismiss"
+    requires_auth = True
+
+    async def post(self, request: web.Request, session_id: str, item_id: str) -> web.Response:
+        from .new_chat import STATUS_DISMISSED, mark_suggestion
+
+        hass: HomeAssistant = _hass(request)
+        store: Store = _runtime(hass)["store"]
+        source = await hass.async_add_executor_job(store.get_session, _user_id(request), session_id)
+        if source is None:
+            raise web.HTTPNotFound(text=CHAT_GONE)
+        row = await hass.async_add_executor_job(store.get_new_chat_suggestion, item_id)
+        if row is None or row.get("session_id") != source.id:
+            raise web.HTTPNotFound(text="Suggestion not found.")
+        if row.get("status") != "used":
+            await hass.async_add_executor_job(mark_suggestion, store, row, STATUS_DISMISSED)
+        return web.Response(status=204)
 
 
 class ChatLiveView(HomeAssistantView):
@@ -2985,6 +3114,8 @@ def register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(ChatSteerView)
     hass.http.register_view(ChatSteerItemView)
     hass.http.register_view(ChatLiveView)
+    hass.http.register_view(NewChatContinueView)
+    hass.http.register_view(NewChatDismissView)
     hass.http.register_view(HouseMapMcpView)
     hass.http.register_view(CatalogMcpView)
     hass.http.register_view(NotesMcpView)

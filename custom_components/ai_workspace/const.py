@@ -312,6 +312,8 @@ CONF_BUSY_INPUT = "busy_input"
 # New worker approvals while no AI Workspace page is visible: off, notification, push.
 CONF_APPROVAL_NOTIFY = "approval_notify"
 CONF_JOB_FOLLOWUP = "job_followup"
+# The agent may suggest continuing a new topic in its own chat (new_chat.py).
+CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"
@@ -942,6 +944,15 @@ WORKER_JOB_RULES = (
     "will follow here. An automatic notice is not written by the user: answer it briefly in the language of the "
     "user's earlier messages, fetch the result with the job tools if needed, and never approve anything yourself."
 )
+# "Continue in a new chat" (new_chat.py): the suggest_new_chat tool; AI Workspace enforces the limits itself.
+NEW_CHAT_RULES = (
+    "New topic, new chat: when the user's latest message starts a new topic with its own substantial scope "
+    "(for example a whole network audit in a chat about one VPN), call suggest_new_chat with a short title and a "
+    "self-contained brief that carries the facts from this chat the new chat needs. Never for a small side question "
+    "or a follow-up on the current topic, never in the first turns of a chat, at most once per topic, also when the "
+    "message reached you while you were still working. Still answer briefly or go on with the current task; do not "
+    "mention the suggestion in your reply."
+)
 STATUS_LINE_INSTRUCTIONS = (
     "You may write one short status sentence before the first tool call when the "
     "answer needs tools, or when you start real work (a change or a write). "
@@ -1137,6 +1148,8 @@ def workspace_system_prompt(settings, *, admin: bool = True) -> str:
         parts.append(TASK_RULES)
         if getattr(settings, "job_followup", True):
             parts.append(WORKER_JOB_RULES)
+    if getattr(settings, "new_chat_suggest", True):
+        parts.append(NEW_CHAT_RULES)
     parts.append(STATUS_LINE_INSTRUCTIONS)
     if admin and getattr(settings, "house_map", False):
         from .house_map import CATALOG_INSTRUCTIONS

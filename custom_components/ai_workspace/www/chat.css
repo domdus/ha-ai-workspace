@@ -3236,3 +3236,173 @@ ha-date-range-picker.usage-filter-dates {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* "Continue in a new chat" (new_chat.js): a small hint under the reply, in the reply row's quiet style. */
+.new-chat-hint {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--ha-space-1, 4px);
+  margin-inline-start: -2px;
+}
+
+.new-chat-link,
+.new-chat-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--secondary-text-color);
+  font: inherit;
+  font-size: var(--ha-font-size-s, 12px);
+  line-height: 1.6;
+  text-align: start;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.new-chat-link:hover,
+.new-chat-link:focus-visible,
+.new-chat-goto:hover,
+.new-chat-goto:focus-visible {
+  color: var(--primary-text-color);
+  border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  outline: none;
+}
+
+.new-chat-link ha-icon,
+.new-chat-goto ha-icon {
+  --mdc-icon-size: 16px;
+  flex: none;
+  color: var(--primary-color);
+}
+
+.new-chat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ha-font-weight-medium, 500);
+  color: var(--primary-text-color);
+}
+
+.new-chat-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+.new-chat-goto span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-chat-hint .new-chat-dismiss {
+  flex: none;
+  --mdc-icon-button-size: 28px;
+  --ha-icon-button-size: 28px;
+  --mdc-icon-size: 16px;
+  color: var(--secondary-text-color);
+  opacity: 0.7;
+}
+
+.new-chat-hint .new-chat-dismiss:hover,
+.new-chat-hint .new-chat-dismiss:focus-visible {
+  opacity: 1;
+}
+
+/* On the user's message: "From: <title>" / "Continued in: <title> →", like the steer note. */
+.bubble.user .new-chat-note {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  white-space: normal;
+}
+
+.bubble.user .new-chat-note .new-chat-goto {
+  padding: 0 8px;
+  font-size: var(--ha-font-size-xs, 0.75rem);
+}
+
+.bubble.user .new-chat-note.is-source .new-chat-goto {
+  border-color: transparent;
+  padding-inline: 0;
+}
+
+/* The ⋯ menu of the user's own message, left of the bubble: on hover (desktop) or after a tap (touch). */
+.bubble.user {
+  position: relative;
+}
+
+.bubble.user .msg-menu {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-inline-end: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.bubble.user .msg-more {
+  --mdc-icon-button-size: 28px;
+  --ha-icon-button-size: 28px;
+  --mdc-icon-size: 18px;
+  color: var(--secondary-text-color);
+}
+
+.bubble.user:hover .msg-menu,
+.bubble.user.menu-shown .msg-menu,
+.bubble.user .msg-menu:focus-within,
+.bubble.user .msg-menu:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .bubble.user:hover:not(.menu-shown) .msg-menu:not(:focus-within):not(:has([aria-expanded="true"])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.new-chat-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ha-space-3, 12px);
+}
+
+.new-chat-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s, 12px);
+}
+
+.new-chat-brief {
+  min-height: 7.5em;
+  max-height: 40vh;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  .new-chat-action {
+    display: none;
+  }
+
+  .new-chat-link .new-chat-title::after {
+    content: " →";
+  }
+}

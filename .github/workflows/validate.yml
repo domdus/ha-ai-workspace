@@ -63,3 +63,4 @@ jobs:
           node tests/test_approval_dismiss.mjs
           node tests/test_approval_rounds.mjs
           node tests/test_job_notice.mjs
+          node tests/test_new_chat.mjs

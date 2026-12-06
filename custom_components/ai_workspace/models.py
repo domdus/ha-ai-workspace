@@ -118,6 +118,8 @@ class Settings:
     approval_notify: str = "off"
     # Background worker jobs of a chat report back by themselves (job_followup.py).
     job_followup: bool = True
+    # The agent may suggest continuing a new topic in its own chat (new_chat.py).
+    new_chat_suggest: bool = True
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

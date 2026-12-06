@@ -116,6 +116,8 @@ class Session:
     # Newest message id the user has seen in this chat; an agent reply after it is unread.
     read_id: int = 0
     unread: bool = False
+    # The chat this one was continued from ("Continue in a new chat", new_chat.py), or "".
+    source_id: str = ""
 
 
 ACTIVITY_CAP = 30
@@ -239,6 +241,19 @@ class Store:
                 closed_at TEXT
             );
             CREATE INDEX IF NOT EXISTS approvals_session ON approvals(session_id, status);
+            CREATE TABLE IF NOT EXISTS new_chat_suggestions (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                brief TEXT NOT NULL,
+                turn INTEGER NOT NULL DEFAULT 0,
+                message_id INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'pending',
+                target TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS new_chat_suggestions_session ON new_chat_suggestions(session_id);
             CREATE TABLE IF NOT EXISTS approval_dismissals (
                 user_id TEXT NOT NULL,
                 approval_id TEXT NOT NULL,
@@ -252,6 +267,8 @@ class Store:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         if "model" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+        if "source_id" not in cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN source_id TEXT NOT NULL DEFAULT ''")
         if "read_id" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN read_id INTEGER NOT NULL DEFAULT 0")
             # Chats from before the update count as read: no dot on every old chat.
@@ -610,6 +627,7 @@ class Store:
         with self._lock:
             self._conn.execute("DELETE FROM messages WHERE session_id = ?", (_text(session_id),))
             self._conn.execute("DELETE FROM approvals WHERE session_id = ?", (_text(session_id),))
+            self._conn.execute("DELETE FROM new_chat_suggestions WHERE session_id = ?", (_text(session_id),))
             self._conn.execute("DELETE FROM sessions WHERE id = ?", (_text(session_id),))
             self._conn.commit()
         return True
@@ -1331,6 +1349,91 @@ class Store:
             self._conn.commit()
         return cur.rowcount > 0
 
+    # --- "Continue in a new chat" (new_chat.py) ------------------------------------------------
+
+    def count_user_messages(self, session_id: str) -> int:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'user'", (_text(session_id),)
+            ).fetchone()
+        return int(row[0] or 0) if row else 0
+
+    def list_new_chat_suggestions(self, session_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM new_chat_suggestions WHERE session_id = ? ORDER BY created_at, rowid",
+                (_text(session_id),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_new_chat_suggestion(self, item_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM new_chat_suggestions WHERE id = ?", (_text(item_id),)).fetchone()
+        return dict(row) if row else None
+
+    def add_new_chat_suggestion(
+        self, item_id: str, session_id: str, user_id: str, title: str, brief: str, turn: int
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO new_chat_suggestions (id, session_id, user_id, title, brief, turn, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+                """,
+                (_text(item_id), _text(session_id), _text(user_id), title, brief, int(turn), _now()),
+            )
+            self._conn.commit()
+
+    def take_new_chat_suggestions(self, session_id: str) -> list[dict]:
+        """The suggestions this turn's agent made (status pending); they become "open"."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM new_chat_suggestions WHERE session_id = ? AND status = 'pending' ORDER BY created_at, rowid",
+                (_text(session_id),),
+            ).fetchall()
+            if rows:
+                self._conn.execute(
+                    "UPDATE new_chat_suggestions SET status = 'open' WHERE session_id = ? AND status = 'pending'",
+                    (_text(session_id),),
+                )
+                self._conn.commit()
+        return [{**dict(row), "status": "open"} for row in rows]
+
+    def update_new_chat_suggestion(self, item_id: str, **fields) -> None:
+        allowed = {key: value for key, value in fields.items() if key in ("status", "target", "message_id")}
+        if not allowed:
+            return
+        sets = ", ".join(f"{key} = ?" for key in allowed)
+        with self._lock:
+            self._conn.execute(
+                f"UPDATE new_chat_suggestions SET {sets} WHERE id = ?", (*allowed.values(), _text(item_id))
+            )
+            self._conn.commit()
+
+    def get_message(self, message_id: int) -> ChatMessage | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM messages WHERE id = ?", (int(message_id),)).fetchone()
+        if row is None:
+            return None
+        return ChatMessage(
+            id=row["id"],
+            session_id=row["session_id"],
+            role=row["role"],
+            content=row["content"],
+            events=row["events"],
+            created_at=row["created_at"],
+        )
+
+    def set_message_events(self, message_id: int, events: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE messages SET events = ? WHERE id = ?", (events, int(message_id)))
+            self._conn.commit()
+
+    def set_source(self, session_id: str, source_id: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE sessions SET source_id = ? WHERE id = ?", (_text(source_id), _text(session_id)))
+            self._conn.commit()
+
 
 def _restore_target(document: str) -> tuple[str, str, str]:
     if not document:
@@ -1411,4 +1514,5 @@ def _session(row: sqlite3.Row) -> Session:
         model=str(row["model"] or "") if "model" in row.keys() else "",
         read_id=read_id,
         unread=last_reply > read_id,
+        source_id=str(row["source_id"] or "") if "source_id" in keys else "",
     )

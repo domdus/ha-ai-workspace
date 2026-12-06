@@ -103,6 +103,19 @@ const {
 );
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
 const { noticeOf, noticeRows, noticeSignature, busyIds, shouldFollow } = await import(`./job_notice.js${CACHE}`);
+const {
+  isNewChatEvent,
+  suggestionOf,
+  continuedOf,
+  sourceOf,
+  hintView,
+  dialogState,
+  canStart,
+  continueBody,
+  menuOnTap,
+  TITLE_MAX: NEW_CHAT_TITLE_MAX,
+  BRIEF_MAX: NEW_CHAT_BRIEF_MAX,
+} = await import(`./new_chat.js${CACHE}`);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -3374,6 +3387,261 @@ export async function mountAiWorkspace(root, options = {}) {
     return bubble;
   }
 
+  // --- "Continue in a new chat" (new_chat.js) ------------------------------------------------
+
+  // The agent's suggestion under a reply, or "Continued in: <title> →" once it was used.
+  function showNewChatHint(bubble, event) {
+    if (!bubble) return;
+    bubble.querySelector(":scope > .new-chat-hint")?.remove();
+    const view = hintView(event);
+    if (!view) return;
+    const hint = document.createElement("div");
+    hint.className = `new-chat-hint is-${view.kind}`;
+    if (view.kind === "continued") {
+      hint.appendChild(chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"));
+    } else {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "new-chat-link";
+      const icon = document.createElement("ha-icon");
+      icon.setAttribute("icon", "mdi:chat-plus-outline");
+      const title = document.createElement("span");
+      title.className = "new-chat-title";
+      title.textContent = view.title;
+      const action = document.createElement("span");
+      action.className = "new-chat-action";
+      action.textContent = ` – ${t("new_chat_hint_action")}`;
+      link.append(icon, title, action);
+      link.title = t("continue_in_new_chat");
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openNewChatDialog(dialogState({ suggestion: view }), { bubble, hint });
+      });
+      const close = document.createElement("ha-icon-button");
+      close.className = "new-chat-dismiss";
+      close.label = t("new_chat_dismiss");
+      close.setAttribute("aria-label", t("new_chat_dismiss"));
+      const x = document.createElement("ha-icon");
+      x.setAttribute("icon", "mdi:close");
+      close.appendChild(x);
+      close.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dismissNewChat(view.id, hint);
+      });
+      hint.append(link, close);
+    }
+    // Above the reply's action row, which stays the bubble's last element.
+    bubble.insertBefore(hint, replyRowOf(bubble));
+  }
+
+  function chatLink(label, target, icon) {
+    // A button, not a link: the log's link handler sends <a> clicks to Home Assistant pages.
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "new-chat-goto";
+    const text = document.createElement("span");
+    text.textContent = label;
+    link.appendChild(text);
+    if (icon) {
+      const glyph = document.createElement("ha-icon");
+      glyph.setAttribute("icon", icon);
+      link.appendChild(glyph);
+    }
+    link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openSession(target);
+    });
+    return link;
+  }
+
+  // On the user's message: "From: <title>" (first message of a continued chat) or "Continued in: <title> →".
+  function showUserLink(bubble, event) {
+    const view = hintView(event);
+    if (!view) return;
+    const kind = view.kind === "source" ? "source" : "continued";
+    bubble.querySelector(`:scope > .new-chat-note.is-${kind}`)?.remove();
+    const note = document.createElement("div");
+    note.className = `new-chat-note is-${kind}`;
+    note.appendChild(
+      kind === "source"
+        ? chatLink(t("new_chat_source", { title: displayTitle(view.title) }), view.target, "")
+        : chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"),
+    );
+    const menu = bubble.querySelector(":scope > .msg-menu");
+    bubble.insertBefore(note, menu);
+  }
+
+  // The ⋯ menu of the user's own message: shown on hover (desktop) or after a tap (touch).
+  function addMessageMenu(bubble) {
+    if (bubble.querySelector(":scope > .msg-menu")) return;
+    const host = document.createElement("div");
+    host.className = "msg-menu";
+    const more = document.createElement("ha-icon-button");
+    more.className = "msg-more";
+    more.label = t("message_actions");
+    more.setAttribute("aria-label", t("message_actions"));
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    const dots = document.createElement("ha-icon");
+    dots.setAttribute("icon", "mdi:dots-horizontal");
+    more.appendChild(dots);
+    more.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      let menu = host.querySelector("ha-dropdown");
+      if (!menu) {
+        menu = document.createElement("ha-dropdown");
+        menu.className = "msg-dropdown";
+        menu.placement = "bottom-end";
+        more.slot = "trigger";
+        menu.addEventListener("click", (ev) => ev.stopPropagation());
+        menu.addEventListener("wa-show", () => more.setAttribute("aria-expanded", "true"));
+        menu.addEventListener("wa-hide", () => {
+          more.setAttribute("aria-expanded", "false");
+          bubble.classList.remove("menu-shown");
+        });
+        menu.addEventListener("wa-select", (ev) => {
+          if (ev.detail?.item?.value !== "continue") return;
+          const text = bubble.querySelector(":scope > .text")?.textContent || "";
+          openNewChatDialog(dialogState({ messageText: text }), { bubble });
+        });
+        const item = document.createElement("ha-dropdown-item");
+        item.value = "continue";
+        item.textContent = t("continue_in_new_chat");
+        menu.append(more, item);
+        host.appendChild(menu);
+      }
+      customElements.whenDefined("ha-dropdown").then(() => {
+        menu.open = !menu.open;
+      });
+    });
+    host.appendChild(more);
+    bubble.appendChild(host);
+  }
+
+  // Touch screens: a tap on a message of the user shows its ⋯ button (another tap elsewhere hides it).
+  function onMessageTap(event) {
+    if (!menuOnTap(window.matchMedia?.bind(window))) return;
+    const bubble = event.target?.closest?.(".bubble.user");
+    if (event.target?.closest?.(".msg-menu, a, button, ha-icon-button")) return;
+    for (const other of logEl.querySelectorAll(".bubble.user.menu-shown")) {
+      if (other !== bubble) other.classList.remove("menu-shown");
+    }
+    if (bubble && bubble.querySelector(":scope > .msg-menu")) bubble.classList.toggle("menu-shown");
+  }
+
+  async function dismissNewChat(id, hint) {
+    hint?.remove();
+    const owner = sessionId;
+    const response = await apiFetch(`${API}/sessions/${owner}/new_chat/${encodeURIComponent(id)}/dismiss`, {
+      method: "POST",
+      body: "{}",
+    });
+    if (response && !response.ok && response.status !== 204) showNotice(await errorText(response));
+    clearChatCache(localStorage, chatCacheSlot(), { id: owner });
+  }
+
+  // The dialog (style of the sidebar's delete confirm): title, editable task, Switch / Start in background.
+  function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
+    const owner = sessionId;
+    if (!owner) return;
+    const dialog = document.createElement("ha-dialog");
+    dialog.setAttribute("header-title", t("continue_in_new_chat"));
+    dialog.setAttribute("width", "small");
+    dialog.classList.add("new-chat-dialog");
+    const form = document.createElement("div");
+    form.className = "new-chat-form";
+    const titleLabel = document.createElement("label");
+    titleLabel.className = "new-chat-label";
+    titleLabel.textContent = t("new_chat_title_label");
+    const title = document.createElement("input");
+    title.className = "dialog-field";
+    title.type = "text";
+    title.maxLength = NEW_CHAT_TITLE_MAX;
+    title.value = state.title;
+    titleLabel.appendChild(title);
+    const briefLabel = document.createElement("label");
+    briefLabel.className = "new-chat-label";
+    briefLabel.textContent = t("new_chat_brief_label");
+    const brief = document.createElement("textarea");
+    brief.className = "dialog-field new-chat-brief";
+    brief.rows = 6;
+    brief.maxLength = NEW_CHAT_BRIEF_MAX;
+    brief.value = state.brief;
+    briefLabel.appendChild(brief);
+    form.append(titleLabel, briefLabel);
+    const footer = document.createElement("ha-dialog-footer");
+    footer.slot = "footer";
+    const background = document.createElement("ha-button");
+    background.setAttribute("appearance", "plain");
+    background.slot = "secondaryAction";
+    background.textContent = t("new_chat_background");
+    const go = document.createElement("ha-button");
+    go.setAttribute("variant", "brand");
+    go.slot = "primaryAction";
+    go.textContent = t("new_chat_switch");
+    footer.append(background, go);
+    dialog.append(form, footer);
+    const sync = () => {
+      const ok = canStart(title.value, brief.value);
+      go.disabled = !ok;
+      background.disabled = !ok;
+    };
+    title.addEventListener("input", sync);
+    brief.addEventListener("input", sync);
+    sync();
+    let busy = false;
+    const start = async (inBackground) => {
+      if (busy || !canStart(title.value, brief.value)) return;
+      busy = true;
+      go.disabled = true;
+      background.disabled = true;
+      const body = continueBody(state, {
+        title: title.value,
+        brief: brief.value,
+        background: inBackground,
+        language: speechLanguage(),
+        origin: window.location.origin,
+      });
+      const response = await apiFetch(`${API}/sessions/${owner}/continue`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (!response?.ok) {
+        busy = false;
+        sync();
+        showNotice(await errorText(response));
+        return;
+      }
+      const created = await response.json().catch(() => null);
+      dialog.open = false;
+      if (!created?.id) return;
+      const link = { type: "new_chat", status: "used", target: created.id, target_title: created.title };
+      if (state.suggestionId) {
+        if (bubble?.isConnected) showNewChatHint(bubble, { ...link, id: state.suggestionId });
+        else hint?.remove();
+      } else if (bubble?.isConnected) {
+        showUserLink(bubble, { ...link, manual: true });
+      }
+      clearChatCache(localStorage, chatCacheSlot(), { id: owner });
+      if (inBackground) {
+        // Stays here; the sidebar shows the new chat running, then unread.
+        await loadSessions();
+        return;
+      }
+      await loadSessions();
+      openSession(created.id);
+    };
+    go.addEventListener("click", () => start(false));
+    background.addEventListener("click", () => start(true));
+    dialog.addEventListener("opened", () => brief.focus(), { once: true });
+    dialog.addEventListener("closed", () => dialog.remove());
+    openDialog(dialog);
+  }
+
   function addBubble(role, content, events, opts = {}) {
     const empty = logEl.querySelector(".empty");
     if (empty) empty.remove();
@@ -3404,7 +3672,8 @@ export async function mountAiWorkspace(root, options = {}) {
         event.type !== "error" &&
         event.type !== "interrupted" &&
         event.type !== "fallback" &&
-        event.type !== "steer",
+        event.type !== "steer" &&
+        !isNewChatEvent(event),
     );
     const fallback = storedFallback(events);
     if (fallback && role === "assistant") fallbackNote(bubble, fallback);
@@ -3426,6 +3695,8 @@ export async function mountAiWorkspace(root, options = {}) {
       bubble.appendChild(md);
       if (content) bubble.classList.add("has-text");
       if ((events || []).some((event) => event && event.type === "interrupted")) markReplyCut(bubble);
+      const suggestion = suggestionOf(events);
+      if (suggestion) showNewChatHint(bubble, suggestion);
     } else if (content && !((pics.length || files.length) && isDefaultImageCaption(content))) {
       const text = document.createElement("div");
       text.className = "text";
@@ -3444,6 +3715,14 @@ export async function mountAiWorkspace(root, options = {}) {
       note.className = "steer-note";
       note.textContent = t("steer_injected");
       bubble.appendChild(note);
+    }
+    if (role === "user") {
+      // "Continue in a new chat" (new_chat.js): where this chat came from, where this message went on.
+      const source = sourceOf(events);
+      if (source) showUserLink(bubble, source);
+      const continued = continuedOf(events);
+      if (continued) showUserLink(bubble, continued);
+      if (content && !opts.noMenu) addMessageMenu(bubble);
     }
     const parent = opts.parent || logEl;
     parent.appendChild(bubble);
@@ -6166,6 +6445,8 @@ export async function mountAiWorkspace(root, options = {}) {
           if (!prev?.classList?.contains("job-notice") || prev.dataset.notice !== noticeSignature(data)) {
             logEl.insertBefore(noticeBubble(data, { animate: caughtUp }), bubble);
           }
+        } else if (name === "new_chat") {
+          showNewChatHint(bubble, data);
         } else if (name === "steer") {
           onSteer(data, id);
         } else if (name === "title" && data.title) {
@@ -7727,6 +8008,8 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data, assistant);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "new_chat") {
+          showNewChatHint(assistant, data);
         } else if (name === "steer") {
           onSteer(data, chatId);
         } else if (name === "error" && data.connection && !streamFull) {
@@ -9363,6 +9646,7 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(mqNarrow, "change", () => setNarrow(options.narrow));
 
   logEl.addEventListener("click", onReplyAction);
+  logEl.addEventListener("click", onMessageTap);
   logEl.addEventListener("animationend", (event) => {
     if (event.target?.classList?.contains("reply-actions")) event.target.classList.remove("is-fresh");
   });
