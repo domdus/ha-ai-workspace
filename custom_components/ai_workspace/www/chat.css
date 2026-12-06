@@ -824,6 +824,12 @@ ha-button.new-chat {
   scroll-padding-bottom: calc(8rem + var(--ha-space-6));
 }
 
+/* Reading older messages (not pinned to the bottom): native scroll anchoring keeps the visible
+   bubble in place while skipped (content-visibility) bubbles above it render at real height. */
+.chat.reading {
+  overflow-anchor: auto;
+}
+
 .chat.welcome {
   overflow: hidden;
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4b10
+
+- **Rotation keeps your place:** turning the phone (or resizing the window, opening split screen) no longer throws a long chat far up and then scrolls visibly through the history back down. At the bottom you stay at the bottom, instantly; while reading older messages the topmost visible message stays where it was. The position is kept as an anchor (bottom, or a message + offset) instead of a px `scrollTop`, and written back without animation until the new layout has settled (`scroll_anchor.js`).
+- **No more crawling to the bottom:** the follow-to-bottom easing jumps when the end is more than a screen away instead of scrolling at ≤ 720 px/s through the whole history.
+- **Reading history is stable:** while you read older messages the browser's scroll anchoring keeps the visible message in place when skipped (`content-visibility`) bubbles above it render at their real height.
+
 ## 1.6.4b9
 
 - **Long chats stay fast:** opening a chat loads the newest ~40 turns first; older turns load when you scroll up (with a stable scroll position) or via **Load older messages**. Finished bubbles off the live tail use `content-visibility` so the browser skips layout work on hundreds of rows.

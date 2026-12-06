@@ -43,6 +43,7 @@ const {
   sessionMessagesUrl,
   syncContentVisibility,
 } = await import(`./chat_history.js${CACHE}`);
+const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
 const {
   draftStoreKey,
   draftSlot,
@@ -1325,6 +1326,8 @@ export async function mountAiWorkspace(root, options = {}) {
   const bannerEl = root.querySelector(".banner");
   const form = root.querySelector(".composer");
   const scrollBottomBtn = root.querySelector(".scroll-bottom");
+  // Keeps the reading position across rotation / resize (scroll_anchor.js); set up below.
+  let layoutKeeper = null;
   let messageEl = root.querySelector("#ai-message") || root.querySelector("#message-input");
   function syncComposerField() {
     const haField = root.querySelector("#message-input");
@@ -1627,7 +1630,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     syncSendButton();
     setComposerDisabled(".attach", pending.length >= MAX_ATTACH);
-    chatEl.scrollTop = holdTop;
+    if (!layoutKeeper?.settling()) chatEl.scrollTop = holdTop;
   }
 
   // The prompt is one row (text, then the buttons) while the text fits beside the buttons;
@@ -4170,6 +4173,8 @@ export async function mountAiWorkspace(root, options = {}) {
   function clipToBottom() {
     holdFollow = false;
     pinBottom = true;
+    // Pinned: the follow logic owns the position; native scroll anchoring would fight it.
+    chatEl.classList.remove("reading");
   }
 
   let scrollLock = 0;
@@ -4216,6 +4221,9 @@ export async function mountAiWorkspace(root, options = {}) {
   function releaseFollow() {
     holdFollow = true;
     pinBottom = false;
+    // Reading the history: let the browser keep the visible bubble in place while skipped
+    // (content-visibility) bubbles above it render at their real height.
+    chatEl.classList.add("reading");
     jumping = false;
     if (jumpTimer) {
       window.clearTimeout(jumpTimer);
@@ -5128,6 +5136,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function easeToBottom(dt) {
     if (holdFollow || !pinBottom || keyboardOpen) return false;
+    if (layoutKeeper?.settling()) return false;
     if (reduceMotion) {
       stickToBottom();
       return false;
@@ -5138,14 +5147,27 @@ export async function mountAiWorkspace(root, options = {}) {
       if (dist > 0) writeScrollTop(max);
       return false;
     }
+    // Far away (layout change, repaint): snap. Easing at <= 720 px/s would crawl visibly
+    // through the whole history.
+    if (dist > farFollowPx()) {
+      writeScrollTop(max);
+      return false;
+    }
     const eased = dist * (1 - Math.exp(-dt * 5.5));
     const step = Math.min(dist, Math.max(eased, 48 * dt), 720 * dt);
     writeScrollTop(chatEl.scrollTop + step);
     return true;
   }
 
+  /** Beyond this distance the follow jumps instead of easing (about one screen). */
+  function farFollowPx() {
+    return Math.max(240, chatEl.clientHeight || 0);
+  }
+
   function followBottom() {
     if (holdFollow || !pinBottom || followRaf || streamDrainRaf || keyboardOpen) return;
+    // A rotation / resize is being settled: the layout keeper pins the bottom instantly.
+    if (layoutKeeper?.settling()) return;
     followLast = 0;
     const tick = (now) => {
       if (!followLast) followLast = now;
@@ -8274,7 +8296,54 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   });
 
+  // Rotation / resize: keep the reading position (bottom, or the topmost visible bubble)
+  // instead of the px scrollTop, and write it back instantly until the layout settles.
+  function afterLayoutWrite() {
+    scrollLock += 1;
+    lastScrollTop = chatEl.scrollTop;
+    acceptedTop = lastScrollTop;
+    requestAnimationFrame(() => {
+      scrollLock = Math.max(0, scrollLock - 1);
+    });
+  }
+  layoutKeeper = createLayoutKeeper({
+    chatEl,
+    logEl,
+    isPinned: () => pinBottom && !holdFollow,
+    onWrite: afterLayoutWrite,
+    onSettled: () => {
+      lastScrollTop = chatEl.scrollTop;
+      acceptedTop = lastScrollTop;
+      syncHeaderShadow();
+      syncScrollBottomBtn();
+    },
+  });
+  // The on-screen keyboard changes only the height; its own logic (applyKeyboardInset) owns that.
+  function layoutWatch() {
+    return { watchHeight: !keyboardOpen && !composerFocused() };
+  }
+  function settleLayout(opts = layoutWatch()) {
+    if (!layoutKeeper.checkLayout(opts)) return false;
+    if (followRaf) {
+      cancelAnimationFrame(followRaf);
+      followRaf = 0;
+    }
+    return true;
+  }
+
   chatEl.addEventListener("scroll", () => {
+    if (settleLayout()) {
+      syncHeaderShadow();
+      lastScrollTop = chatEl.scrollTop;
+      acceptedTop = lastScrollTop;
+      syncScrollBottomBtn();
+      return;
+    }
+    onChatScroll();
+    layoutKeeper.capture();
+  }, { passive: true });
+
+  function onChatScroll() {
     const top = chatEl.scrollTop;
     syncHeaderShadow();
     if (!scrollLock && typingGuard() && Math.abs(top - acceptedTop) > 0.5) {
@@ -8303,7 +8372,7 @@ export async function mountAiWorkspace(root, options = {}) {
       clipToBottom();
       followBottom();
     }
-  }, { passive: true });
+  }
   syncHeaderShadow();
 
   let lastTouchY = 0;
@@ -8323,7 +8392,10 @@ export async function mountAiWorkspace(root, options = {}) {
 
   chatEl.addEventListener("touchstart", (event) => {
     lastTouchY = event.touches[0]?.clientY || 0;
-    if (!fromComposer(event)) markUserScroll();
+    if (!fromComposer(event)) {
+      markUserScroll();
+      layoutKeeper.cancel();
+    }
   }, { passive: true });
   chatEl.addEventListener("touchmove", (event) => {
     onLeaveClip(event, event.touches[0]?.clientY || 0);
@@ -8331,7 +8403,10 @@ export async function mountAiWorkspace(root, options = {}) {
   chatEl.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
     lastTouchY = event.clientY;
-    if (!fromComposer(event)) markUserScroll();
+    if (!fromComposer(event)) {
+      markUserScroll();
+      layoutKeeper.cancel();
+    }
   }, { passive: true });
   chatEl.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
@@ -8341,6 +8416,7 @@ export async function mountAiWorkspace(root, options = {}) {
   chatEl.addEventListener("wheel", (event) => {
     if (fromComposer(event)) return;
     markUserScroll();
+    layoutKeeper.cancel();
     if (event.deltaY < 0) releaseFollow();
   }, { passive: true });
 
@@ -8357,7 +8433,13 @@ export async function mountAiWorkspace(root, options = {}) {
       }, 60);
     });
   }
-  listen(window.visualViewport, "resize", syncKeyboardInset);
+  listen(window.visualViewport, "resize", () => {
+    settleLayout();
+    syncKeyboardInset();
+  });
+  // Fires before the new size is laid out on some phones: start holding the position now.
+  listen(window, "orientationchange", () => settleLayout({ force: true }));
+  listen(window.screen?.orientation, "change", () => settleLayout({ force: true }));
   listen(window.visualViewport, "scroll", () => {
     if (composerFocused()) syncKeyboardInset();
   });
@@ -8508,14 +8590,24 @@ export async function mountAiWorkspace(root, options = {}) {
     jumpToBottom();
   });
   const scrollBtnWatch = new ResizeObserver(() => {
+    // The chat's own box changed (rotation, resize): restore the anchor, no follow animation.
+    if (settleLayout()) {
+      syncScrollBottomBtn();
+      return;
+    }
+    onLogResize();
+    layoutKeeper.capture();
+  });
+  function onLogResize() {
     if (keyboardOpen || composerFocused()) {
       syncScrollBottomBtn();
       if (!pinBottom || holdFollow || !nearBottom()) return;
     }
     if (pinBottom && nearBottom()) followBottom();
     else syncScrollBottomBtn();
-  });
+  }
   scrollBtnWatch.observe(logEl);
+  scrollBtnWatch.observe(chatEl);
   teardown.push(() => scrollBtnWatch.disconnect());
 
   function startNewChat() {
@@ -9814,6 +9906,8 @@ export async function mountAiWorkspace(root, options = {}) {
   });
   startPendingPoll();
   listen(window, "resize", () => {
+    // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
+    settleLayout();
     if (messageEl) resizeComposer();
   });
   listen(document, "visibilitychange", onSpeakVisibility);
