@@ -350,17 +350,29 @@ def test_continued_chat_gets_source_context_and_links_back(tmp_path, monkeypatch
     store.close()
 
 
-def test_manual_path_links_the_user_message(tmp_path) -> None:
+def test_manual_path_links_the_reply(tmp_path) -> None:
+    """1.6.4b15: the button in a reply's row; the reply (not the user's message) shows "Continued in"."""
     store = Store(tmp_path / "db.sqlite")
     chat = _chat(store, 0)
-    store.add_message(chat, "user", "Mach einen Netzwerk-Audit")
-    store.add_message(chat, "assistant", "ok")
-    assert new_chat.link_user_message(store, chat, "Mach einen Netzwerk-Audit", "t1", "Audit")
-    events = json.loads(store.list_messages(chat)[0].events)
-    assert events == [{"type": "new_chat", "manual": True, "status": "used", "target": "t1", "target_title": "Audit"}]
-    assert not new_chat.link_user_message(store, chat, "gibt es nicht", "t2", "x")
-    # A manual continue is no agent suggestion: it does not count for the limits.
+    store.add_message(chat, "user", "Welche Ports sind offen?")
+    first = store.add_message(chat, "assistant", "Drei Ports.")
+    store.add_message(chat, "user", "Und jetzt?")
+    store.add_message(chat, "assistant", "Teil eins.")
+    last = store.add_message(chat, "assistant", "Teil zwei.")
+    used = {"type": "new_chat", "manual": True, "status": "used", "target": "t1", "target_title": "Ports"}
+    # By id (the page knew it).
+    assert new_chat.link_reply(store, chat, first.id, "egal", "t1", "Ports")
+    assert json.loads(store.get_message(first.id).events) == [used]
+    # By text: a steered turn's joined text ends with its last part.
+    assert new_chat.link_reply(store, chat, "", "Teil eins.\n\nTeil zwei.", "t2", "Weiter")
+    assert json.loads(store.get_message(last.id).events)[0]["target"] == "t2"
+    # Unknown id falls back to the text; nothing matching: no link.
+    assert new_chat.link_reply(store, chat, "999999", "Drei Ports.", "t3", "x")
+    assert not new_chat.link_reply(store, chat, "", "gibt es nicht", "t4", "x")
+    # The user's messages stay as they were; a manual continue is no agent suggestion.
+    assert all(json.loads(m.events or "[]") == [] for m in store.list_messages(chat) if m.role == "user")
     assert store.list_new_chat_suggestions(chat) == []
+    assert not hasattr(new_chat, "link_user_message")
     store.close()
 
 
@@ -667,3 +679,72 @@ def test_busy_existing_chat_with_steering_goes_into_the_running_reply(tmp_path, 
     [item] = http.steer_box(hass, other.id).items
     assert item.state == "pending" and told and told[-1]["state"] == "pending"
     store.close()
+
+
+def test_continue_a_reply_in_a_new_chat(tmp_path, monkeypatch) -> None:
+    """1.6.4b15: the reply row's button. The page sends question + quoted reply as the brief and the reply's
+    text; the new chat starts with it, gets the source context, and the reply shows "Continued in"."""
+    store, data, hass, settings, agent, sent = _setup(tmp_path, monkeypatch)
+    source = _chat(store, 5)
+    store.add_message(source, "user", "Welche Ports sind offen?")
+    reply = store.add_message(source, "assistant", "Die Fritzbox hat 3 offene Ports.", "[]")
+    brief = (
+        "Welche Ports sind offen?\n\nAntwort aus dem Chat „Tailscale“:\n> Die Fritzbox hat 3 offene Ports."
+        "\n\nLass uns hier damit weitermachen."
+    )
+    body = {"brief": brief, "reply_text": "Die Fritzbox hat 3 offene Ports.", "start": True, "background": True}
+
+    async def body_of(_request):
+        return dict(body)
+
+    async def create(_hass, request, provider, model):
+        return store.create_session("u1", provider)
+
+    monkeypatch.setattr(http, "_hass", lambda request: hass)
+    monkeypatch.setattr(http, "_json_body", body_of)
+    monkeypatch.setattr(http, "_create_chat", create)
+
+    async def run():
+        view = object.__new__(http.NewChatContinueView)
+        response = await view.post(_view_request(), source)
+        await asyncio.gather(*list(data["chat_jobs"]))
+        return json.loads(response.body)
+
+    created = asyncio.run(run())
+    first = store.list_messages(created["id"])[0]
+    assert first.role == "user" and first.content == brief
+    # Titled from its first message like every new chat: the question.
+    assert store.get_session("u1", created["id"]).title == new_chat_titles.title_from_prompt(brief)
+    assert created["title"].startswith("Welche Ports")
+    # The agent gets the source chat's title and id for read_chat.
+    assert f"chat id {source}" in agent.seen[-1] and "read_chat" in agent.seen[-1]
+    [event] = json.loads(store.get_message(reply.id).events)
+    assert event == {
+        "type": "new_chat",
+        "manual": True,
+        "status": "used",
+        "target": created["id"],
+        "target_title": created["title"],
+    }
+    # No agent suggestion involved: the limits are untouched.
+    assert store.list_new_chat_suggestions(source) == []
+    store.close()
+
+
+def test_new_chat_button_option_defaults_on() -> None:
+    from custom_components.ai_workspace import const
+    from custom_components.ai_workspace.models import Settings
+
+    assert const.CONF_NEW_CHAT_BUTTON == "new_chat_button"
+    assert Settings.__dataclass_fields__["new_chat_button"].default is True
+    base = Path(__file__).resolve().parents[1] / "custom_components" / "ai_workspace"
+    files = [base / "strings.json", *sorted((base / "translations").glob("*.json"))]
+    assert len(files) == 16
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for step in (data["config"]["step"]["user"], data["options"]["step"]["init"]):
+            chat = step["sections"]["chat"]
+            assert chat["data"]["new_chat_button"], path.name
+            assert chat["data_description"]["new_chat_button"], path.name
+            # The suggestion's text no longer points to the removed ⋯ menu.
+            assert "⋯" not in chat["data_description"]["new_chat_suggest"], path.name

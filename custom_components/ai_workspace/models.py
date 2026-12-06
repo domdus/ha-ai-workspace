@@ -120,6 +120,8 @@ class Settings:
     job_followup: bool = True
     # The agent may suggest continuing a new topic in its own chat (new_chat.py).
     new_chat_suggest: bool = True
+    # The "Continue in a new chat" button under every finished reply.
+    new_chat_button: bool = True
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

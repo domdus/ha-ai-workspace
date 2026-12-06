@@ -6,6 +6,9 @@ The page shows "<title> – start its own chat" under the reply; a click opens a
 the new chat (same agent and model) with the brief, unchanged, as its first message. The new chat is
 titled like every new chat (1.6.4b14); the agent's title only names the topic in the confirm.
 
+Manual path (1.6.4b15): a button in every finished reply's row opens the same confirm; the page sends the
+question and the reply (quoted) as the first message, and the reply shows "Continued in: ..." (link_reply).
+
 Anti-spam is decided here, never by the model: no suggestion in a chat's first turns, at most one
 per ``GAP_TURNS`` turns, never a second one with a similar title, none with an empty or too short
 title or brief, and none at all in a chat where the user dismissed one. A dropped call answers the
@@ -263,15 +266,24 @@ def mark_suggestion(
         store.set_message_events(message.id, json.dumps(events, ensure_ascii=False))
 
 
-def link_user_message(store, session_id: str, text: str, target: str, target_title: str) -> bool:
-    """Manual path: the user's message that was continued elsewhere shows "Continued in: ..."."""
-    wanted = str(text or "").strip()
-    rows = [row for row in store.list_messages(session_id) if row.role == "user"]
+def link_reply(store, session_id: str, reply_id: Any, reply_text: str, target: str, target_title: str) -> bool:
+    """Manual path (the button in a reply's row): that reply shows "Continued in: ...".
+
+    ``reply_id``: the stored reply when the page knew it; else the reply that ends ``reply_text`` (a reply
+    the page just finished has no id yet; the last part of a steered turn ends the joined text).
+    """
+    rows = [row for row in store.list_messages(session_id) if row.role == "assistant"]
     found = None
-    for row in reversed(rows):
-        if wanted and str(row.content or "").strip() == wanted:
-            found = row
-            break
+    wanted_id = str(reply_id or "").strip()
+    if wanted_id:
+        found = next((row for row in rows if str(row.id) == wanted_id), None)
+    wanted = str(reply_text or "").strip()
+    if found is None and wanted:
+        for row in reversed(rows):
+            content = str(row.content or "").strip()
+            if content and (content == wanted or wanted.endswith(content) or content.endswith(wanted)):
+                found = row
+                break
     if found is None:
         return False
     events = _events(found)

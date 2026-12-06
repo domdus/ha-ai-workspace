@@ -1,7 +1,9 @@
 /**
  * "Continue in a new chat" (1.6.4b8): the hint under a reply, the confirm dialog's state, text and
- * request body, the ⋯ menu of the user's own message, and the links between the two chats.
+ * request body and the links between the two chats.
  * 1.6.4b14: a small confirm (rollback look), no title field, the brief goes in unchanged.
+ * 1.6.4b15: the manual path is a button in every reply's row (question + quoted reply), the ⋯ menu of
+ * the user's message is gone.
  * Run: node tests/test_new_chat.mjs
  */
 import assert from "node:assert/strict";
@@ -14,18 +16,20 @@ import {
   continuedOf,
   sourceOf,
   hintView,
-  titleFromText,
+  replyBrief,
+  cutEnd,
   dialogState,
   canStart,
   confirmView,
   continueBody,
   withStatus,
   hintSignature,
-  menuOnTap,
   existingOf,
   liveExisting,
   lastActive,
   BRIEF_MAX,
+  REPLY_MAX,
+  QUESTION_MAX,
 } from "../custom_components/ai_workspace/www/new_chat.js";
 import { chatSignature } from "../custom_components/ai_workspace/www/chat_cache.js";
 import { I18N } from "../custom_components/ai_workspace/www/i18n.js";
@@ -50,7 +54,7 @@ assert.equal(hintView({ ...open, status: "dismissed" }), null);
 assert.equal(hintView({ ...open, title: " " }), null);
 assert.equal(hintView(tool), null);
 
-// The user's message: manual link and source of a continued chat.
+// A reply continued by hand (or a user message before 1.6.4b15): manual link; source of a continued chat.
 const manual = { type: NEW_CHAT, manual: true, status: "used", target: "c3", target_title: "Backup" };
 assert.equal(continuedOf([manual]), manual);
 assert.equal(suggestionOf([manual]), null, "a manual link is no suggestion");
@@ -59,21 +63,36 @@ const source = { type: SOURCE_CHAT, id: "c1", title: "Tailscale" };
 assert.equal(sourceOf([source]), source);
 assert.deepEqual(hintView(source), { kind: "source", target: "c1", title: "Tailscale" });
 
-// Dialog state: from a suggestion, or the user's message. The topic only names it in the sentence.
+// Dialog state: from a suggestion, or a reply (the button in its row). The topic only names it in the sentence.
 assert.deepEqual(dialogState({ suggestion: hintView(open) }), {
   topic: "Netzwerk-Audit",
   brief: "Alle Geräte prüfen.",
   suggestionId: "s1",
-  messageText: "",
 });
-const text = "Kannst du einen kompletten Netzwerk-Audit machen, mit allen offenen Ports?\nDanke";
-const fromMessage = dialogState({ messageText: text });
+const de = (key, vars = {}) => I18N.de[key].replace(/\{(\w+)\}/g, (_m, name) => vars[name]);
+const answer = "Die Fritzbox hat 3 offene Ports.\n\nSoll ich ein Audit aufsetzen?";
+const text = replyBrief({ question: "Welche Ports sind offen?", answer, chatTitle: "Tailscale" }, de);
+// The question first (it names the new chat), then the reply as a quote with its chat, then one line.
+assert.equal(
+  text,
+  "Welche Ports sind offen?\n\nAntwort aus dem Chat „Tailscale“:\n> Die Fritzbox hat 3 offene Ports.\n>\n> Soll ich ein Audit aufsetzen?\n\nLass uns hier damit weitermachen.",
+);
+// No question (a job notice before the reply), no chat title: still a marked quote.
+assert.equal(replyBrief({ answer: "Fertig." }, de), "Antwort aus einem anderen Chat:\n> Fertig.\n\nLass uns hier damit weitermachen.");
+// A long reply keeps its end (the conclusion); a long question its start; all within BRIEF_MAX.
+const long = `${"Anfang ".repeat(800)}\nSCHLUSS: drei Ports offen.`;
+const cut = cutEnd(long);
+assert.ok(cut.startsWith("… ") && cut.endsWith("SCHLUSS: drei Ports offen.") && cut.length <= REPLY_MAX + 2);
+assert.equal(cutEnd("kurz"), "kurz");
+const huge = replyBrief({ question: "Frage ".repeat(400), answer: long, chatTitle: "T".repeat(80) }, de);
+assert.ok(huge.length <= BRIEF_MAX && huge.includes("SCHLUSS: drei Ports offen.") && huge.startsWith("Frage Frage"));
+assert.ok(huge.split("\n\n")[0].length <= QUESTION_MAX + 2);
+const fromMessage = dialogState({ reply: { brief: text, text: answer, id: 42 } });
 assert.equal(fromMessage.brief, text);
-assert.equal(fromMessage.topic, "Kannst du einen kompletten Netzwerk-Audit machen");
+assert.equal(fromMessage.topic, "");
 assert.equal(fromMessage.suggestionId, "");
-assert.equal(dialogState({ messageText: "x".repeat(BRIEF_MAX + 50) }).brief.length, BRIEF_MAX);
-assert.equal(titleFromText("  \n Hallo, Welt!  "), "Hallo, Welt");
-assert.equal(titleFromText(""), "");
+assert.deepEqual(fromMessage.reply, { text: answer, id: "42" });
+assert.equal(dialogState({ reply: { brief: "x".repeat(BRIEF_MAX + 50) } }).brief.length, BRIEF_MAX);
 
 // Only the brief is needed.
 assert.ok(canStart(fromMessage));
@@ -88,13 +107,28 @@ assert.deepEqual(confirmView(dialogState({ suggestion: hintView(open) })), {
   actions: ["background", "switch"],
 });
 assert.deepEqual(confirmView({ topic: " ", brief: "x" }).text, { key: "new_chat_confirm_plain" });
+// A reply: the neutral sentence, the same two buttons.
+assert.deepEqual(confirmView(fromMessage), {
+  heading: "continue_in_new_chat",
+  text: { key: "new_chat_confirm_reply" },
+  lastActive: "",
+  actions: ["background", "switch"],
+});
+assert.equal(I18N.de.new_chat_confirm_reply, "Diese Antwort in einem eigenen Chat fortsetzen?");
 
 // Request body: the brief unchanged, no title (the new chat is titled like every new chat).
 assert.deepEqual(
   continueBody(dialogState({ suggestion: hintView(open) }), { background: true, language: "de", origin: "https://ha.local" }),
   { brief: "Alle Geräte prüfen.", start: true, background: true, suggestion_id: "s1", language: "de", origin: "https://ha.local" },
 );
-assert.deepEqual(continueBody(fromMessage), { brief: text, start: true, background: false, message_text: text });
+assert.deepEqual(continueBody(fromMessage), { brief: text, start: true, background: false, reply_id: "42", reply_text: answer });
+// A reply that just finished has no id yet: its text finds it.
+assert.deepEqual(continueBody(dialogState({ reply: { brief: text, text: answer } })), {
+  brief: text,
+  start: true,
+  background: false,
+  reply_text: answer,
+});
 assert.equal("title" in continueBody(fromMessage), false);
 
 // Local state change and the cache fingerprint: a used or dismissed hint repaints a cached chat.
@@ -107,13 +141,7 @@ const cached = { id: "c", title: "T", messages: [{ id: 1, role: "assistant", con
 const fresh = { ...cached, messages: [{ ...cached.messages[0], events: used }] };
 assert.notEqual(chatSignature(cached), chatSignature(fresh));
 
-// Touch screens open the message menu with a tap; desktop on hover.
-assert.equal(menuOnTap((query) => ({ matches: query === "(hover: none)" })), true);
-assert.equal(menuOnTap(() => ({ matches: false })), false);
-assert.equal(menuOnTap(undefined), false);
-
-// chat.js: the hint goes above the reply row, the dialog has both actions, the ⋯ menu its one item,
-// and no new always-visible button in the reply row.
+// chat.js: the hint goes above the reply row, the dialog has both actions, the reply row its button.
 const chat = readFileSync(new URL("../custom_components/ai_workspace/www/chat.js", import.meta.url), "utf8");
 const fn = (name) => {
   const start = chat.indexOf(`function ${name}(`);
@@ -149,24 +177,54 @@ for (const gone of ['createElement("textarea")', 'createElement("input")', "new_
 }
 // The X only closes: closing never dismisses the suggestion.
 assert.ok(!dialog.includes("dismissNewChat"), "X is no dismiss");
-const menu = fn("addMessageMenu");
-assert.ok(menu.includes('t("continue_in_new_chat")') && menu.includes("dialogState({ messageText: text })"));
 assert.ok(chat.includes('name === "new_chat"'), "live event handled");
-assert.ok(chat.includes('logEl.addEventListener("click", onMessageTap)'));
+// The ⋯ menu of the user's message is gone (one path: the reply row).
+for (const gone of ["addMessageMenu", "onMessageTap", "menuOnTap", "msg-menu", "messageText", "message_actions"]) {
+  assert.ok(!chat.includes(gone), `chat.js without ${gone}`);
+}
+// The reply row: copy, read aloud, then the branch button (same kind of button), hidden by the option,
+// on an error reply and outside a saved chat; the running turn's row stays hidden (is-pending).
 const replyRow = fn("syncReplyRows");
-assert.ok(!replyRow.includes("new_chat") && !replyRow.includes("continue"), "reply row unchanged");
+const speakAt = replyRow.indexOf('replyActionButton("speak"');
+const branchAt = replyRow.indexOf('replyActionButton("branch", "mdi:call-split", t("continue_in_new_chat"))');
+assert.ok(speakAt > 0 && branchAt > speakAt, "branch button right after read aloud");
+assert.ok(replyRow.includes("branchBtn.hidden = !newChatButton || entries[info.index].error || !sessionId"));
+assert.ok(replyRow.includes('row.classList.toggle("is-pending", info.pending)'));
+assert.ok(fn("onReplyAction").includes('btn.dataset.action === "branch") continueReply(bubble, text)'));
+const branch = fn("continueReply");
+assert.ok(branch.includes("replyBrief(") && branch.includes("questionOf(bubble)") && branch.includes("dialogState({ reply:"));
+assert.ok(branch.includes("openNewChatDialog("), "the same confirm");
+assert.ok(fn("openNewChatDialog").includes("showReplyLink(bubble, { ...link, manual: true })"));
+assert.ok(fn("showReplyLink").includes("bubble.insertBefore(hint, replyRowOf(bubble))"));
+assert.ok(chat.includes("body.new_chat_button !== false"), "option from /ui, on by default");
+const question = fn("questionOf");
+assert.ok(question.includes('!node.classList.contains("steered")') && question.includes("turnPartsOf(bubble)"));
 
 const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8");
-assert.ok(css.includes(".bubble.user:hover .msg-menu"), "menu on hover");
-assert.ok(css.includes(".bubble.user.menu-shown .msg-menu"), "menu after a tap");
-assert.ok(/\.bubble\.user \.msg-menu \{[^}]*opacity: 0;/.test(css), "hidden by default");
+assert.ok(!css.includes(".msg-menu") && !css.includes("menu-shown"), "message menu css gone");
+// The row never wraps; its buttons keep their size, the time shrinks.
+assert.ok(/\.reply-actions \{[^}]*flex-wrap: nowrap;/.test(css), "reply row on one line");
+assert.ok(/\.reply-actions > ha-icon-button \{[^}]*flex: 0 0 auto;[^}]*--mdc-icon-button-size: 32px;/.test(css));
+assert.ok(/\.reply-actions \.reply-time \{[^}]*flex: 0 1 auto;/.test(css));
 
 // Every language has the strings.
 for (const [lang, strings] of Object.entries(I18N)) {
-  for (const key of ["continue_in_new_chat", "new_chat_hint_action", "new_chat_switch", "new_chat_background", "new_chat_continued"]) {
+  for (const key of [
+    "continue_in_new_chat",
+    "new_chat_hint_action",
+    "new_chat_switch",
+    "new_chat_background",
+    "new_chat_continued",
+    "new_chat_confirm_reply",
+    "new_chat_reply_from",
+    "new_chat_reply_plain",
+    "new_chat_reply_go_on",
+  ]) {
     assert.ok(strings[key], `${lang}.${key}`);
   }
   assert.ok(strings.new_chat_continued.includes("{title}"), `${lang}.new_chat_continued`);
+  assert.ok(strings.new_chat_reply_from.includes("{title}"), `${lang}.new_chat_reply_from`);
+  assert.equal(strings.message_actions, undefined, `${lang}.message_actions removed`);
 }
 assert.equal(I18N.de.new_chat_switch, "Wechseln");
 assert.equal(I18N.de.new_chat_background, "Im Hintergrund");
@@ -189,7 +247,7 @@ assert.equal(suggestionOf([tool, withChat]), withChat);
 
 const state = dialogState({ suggestion: seen });
 assert.deepEqual(state.existing, seen.existing);
-assert.equal(dialogState({ messageText: "Hallo" }).existing, undefined);
+assert.equal(dialogState({ reply: { brief: "Hallo" } }).existing, undefined);
 // The existing-chat question: "Continue in <chat>? (last active …)", with "New chat" to switch.
 assert.deepEqual(confirmView(state, { mode: "existing", existing: seen.existing }), {
   heading: "continue_topic",
@@ -205,7 +263,7 @@ assert.equal(intoExisting.suggestion_id, "s1");
 assert.equal(intoExisting.background, true);
 assert.equal(intoExisting.brief, "Alle Geräte prüfen.");
 assert.equal(continueBody(state).existing_id, undefined, "new chat: no existing_id");
-assert.equal(continueBody(dialogState({ messageText: "Hi" }), { existing: true }).existing_id, undefined);
+assert.equal(continueBody(dialogState({ reply: { brief: "Hi" } }), { existing: true }).existing_id, undefined);
 
 // The page's chat list has the newest title and time; a deleted chat is not offered.
 const list = [
@@ -287,4 +345,4 @@ assert.equal(I18N.de.new_chat_confirm_existing, "In „{title}“ fortsetzen?");
 assert.equal(I18N.de.new_chat_choice_new, "Neuer Chat");
 assert.equal(I18N.de.new_chat_last_active, "zuletzt aktiv {time}");
 
-console.log("new chat: hint, confirm dialog, message menu and links ok");
+console.log("new chat: hint, confirm dialog, reply button and links ok");

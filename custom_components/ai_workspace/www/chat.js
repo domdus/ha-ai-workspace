@@ -127,7 +127,7 @@ const {
   liveExisting,
   lastActive,
   confirmView,
-  menuOnTap,
+  replyBrief,
 } = await import(`./new_chat.js${CACHE}`);
 
 const API = "/api/ai_workspace";
@@ -3407,7 +3407,7 @@ export async function mountAiWorkspace(root, options = {}) {
   // The agent's suggestion under a reply, or "Continued in: <title> →" once it was used.
   function showNewChatHint(bubble, event) {
     if (!bubble) return;
-    bubble.querySelector(":scope > .new-chat-hint")?.remove();
+    bubble.querySelector(":scope > .new-chat-hint:not(.is-branch)")?.remove();
     const view = hintView(event);
     if (!view) return;
     const hint = document.createElement("div");
@@ -3489,67 +3489,46 @@ export async function mountAiWorkspace(root, options = {}) {
         ? chatLink(t("new_chat_source", { title: displayTitle(view.title) }), view.target, "")
         : chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"),
     );
-    const menu = bubble.querySelector(":scope > .msg-menu");
-    bubble.insertBefore(note, menu);
+    bubble.appendChild(note);
   }
 
-  // The ⋯ menu of the user's own message: shown on hover (desktop) or after a tap (touch).
-  function addMessageMenu(bubble) {
-    if (bubble.querySelector(":scope > .msg-menu")) return;
-    const host = document.createElement("div");
-    host.className = "msg-menu";
-    const more = document.createElement("ha-icon-button");
-    more.className = "msg-more";
-    more.label = t("message_actions");
-    more.setAttribute("aria-label", t("message_actions"));
-    more.setAttribute("aria-haspopup", "menu");
-    more.setAttribute("aria-expanded", "false");
-    const dots = document.createElement("ha-icon");
-    dots.setAttribute("icon", "mdi:dots-horizontal");
-    more.appendChild(dots);
-    more.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      let menu = host.querySelector("ha-dropdown");
-      if (!menu) {
-        menu = document.createElement("ha-dropdown");
-        menu.className = "msg-dropdown";
-        menu.placement = "bottom-end";
-        more.slot = "trigger";
-        menu.addEventListener("click", (ev) => ev.stopPropagation());
-        menu.addEventListener("wa-show", () => more.setAttribute("aria-expanded", "true"));
-        menu.addEventListener("wa-hide", () => {
-          more.setAttribute("aria-expanded", "false");
-          bubble.classList.remove("menu-shown");
-        });
-        menu.addEventListener("wa-select", (ev) => {
-          if (ev.detail?.item?.value !== "continue") return;
-          const text = bubble.querySelector(":scope > .text")?.textContent || "";
-          openNewChatDialog(dialogState({ messageText: text }), { bubble });
-        });
-        const item = document.createElement("ha-dropdown-item");
-        item.value = "continue";
-        item.textContent = t("continue_in_new_chat");
-        menu.append(more, item);
-        host.appendChild(menu);
+  // On a reply continued by hand (the button in its row): "Continued in: <title> →". Its own element, so an
+  // open suggestion of the agent under the same reply stays.
+  function showReplyLink(bubble, event) {
+    const view = hintView(event);
+    if (!bubble || !view || view.kind !== "continued") return;
+    bubble.querySelector(":scope > .new-chat-hint.is-branch")?.remove();
+    const hint = document.createElement("div");
+    hint.className = "new-chat-hint is-continued is-branch";
+    hint.appendChild(chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"));
+    bubble.insertBefore(hint, replyRowOf(bubble));
+  }
+
+  // The user's message that led to a reply: the nearest earlier message of the user that was not
+  // steered into the reply (job notices have no .text and are skipped too).
+  function questionOf(bubble) {
+    const parts = turnPartsOf(bubble);
+    let node = (parts[0] || bubble)?.previousElementSibling;
+    while (node) {
+      if (node.classList?.contains("bubble") && node.classList.contains("user") && !node.classList.contains("steered")) {
+        const text = node.querySelector(":scope > .text")?.textContent || "";
+        if (text.trim()) return text;
       }
-      customElements.whenDefined("ha-dropdown").then(() => {
-        menu.open = !menu.open;
-      });
-    });
-    host.appendChild(more);
-    bubble.appendChild(host);
+      if (node.classList?.contains("bubble") && node.classList.contains("assistant") && !node.classList.contains("reply-part")) {
+        return "";
+      }
+      node = node.previousElementSibling;
+    }
+    return "";
   }
 
-  // Touch screens: a tap on a message of the user shows its ⋯ button (another tap elsewhere hides it).
-  function onMessageTap(event) {
-    if (!menuOnTap(window.matchMedia?.bind(window))) return;
-    const bubble = event.target?.closest?.(".bubble.user");
-    if (event.target?.closest?.(".msg-menu, a, button, ha-icon-button")) return;
-    for (const other of logEl.querySelectorAll(".bubble.user.menu-shown")) {
-      if (other !== bubble) other.classList.remove("menu-shown");
-    }
-    if (bubble && bubble.querySelector(":scope > .msg-menu")) bubble.classList.toggle("menu-shown");
+  // The button in a reply's row: the question and the reply go into a new chat (same confirm as a suggestion).
+  function continueReply(bubble, text) {
+    const brief = replyBrief(
+      { question: questionOf(bubble), answer: text, chatTitle: realTitle(titleEl.textContent, t("new_chat")) },
+      t,
+    );
+    openNewChatDialog(dialogState({ reply: { brief, text, id: bubble.dataset.messageId || "" } }), { bubble });
   }
 
   async function dismissNewChat(id, hint) {
@@ -3655,7 +3634,7 @@ export async function mountAiWorkspace(root, options = {}) {
         if (bubble?.isConnected) showNewChatHint(bubble, { ...link, id: state.suggestionId });
         else hint?.remove();
       } else if (bubble?.isConnected) {
-        showUserLink(bubble, { ...link, manual: true });
+        showReplyLink(bubble, { ...link, manual: true });
       }
       clearChatCache(localStorage, chatCacheSlot(), { id: owner });
       if (intoExisting) clearChatCache(localStorage, chatCacheSlot(), { id: created.id });
@@ -3728,6 +3707,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if ((events || []).some((event) => event && event.type === "interrupted")) markReplyCut(bubble);
       const suggestion = suggestionOf(events);
       if (suggestion) showNewChatHint(bubble, suggestion);
+      const continued = continuedOf(events);
+      if (continued) showReplyLink(bubble, continued);
     } else if (content && !((pics.length || files.length) && isDefaultImageCaption(content))) {
       const text = document.createElement("div");
       text.className = "text";
@@ -3748,12 +3729,12 @@ export async function mountAiWorkspace(root, options = {}) {
       bubble.appendChild(note);
     }
     if (role === "user") {
-      // "Continue in a new chat" (new_chat.js): where this chat came from, where this message went on.
+      // "Continue in a new chat" (new_chat.js): where this chat came from; a message continued from its
+      // ⋯ menu before 1.6.4b15 keeps its "Continued in" link.
       const source = sourceOf(events);
       if (source) showUserLink(bubble, source);
       const continued = continuedOf(events);
       if (continued) showUserLink(bubble, continued);
-      if (content && !opts.noMenu) addMessageMenu(bubble);
     }
     const parent = opts.parent || logEl;
     parent.appendChild(bubble);
@@ -3850,6 +3831,7 @@ export async function mountAiWorkspace(root, options = {}) {
         row.setAttribute("aria-label", t("reply_actions"));
         row.appendChild(replyActionButton("copy", "mdi:content-copy", t("copy_reply")));
         row.appendChild(replyActionButton("speak", "mdi:volume-high", t("speak_reply")));
+        row.appendChild(replyActionButton("branch", "mdi:call-split", t("continue_in_new_chat")));
         const timeEl = document.createElement("time");
         timeEl.className = "reply-time";
         row.appendChild(timeEl);
@@ -3869,6 +3851,9 @@ export async function mountAiWorkspace(root, options = {}) {
       if (!info.pending) bubble._replyFresh = false;
       const speakBtn = row.querySelector(".reply-speak");
       if (speakBtn) speakBtn.hidden = !voice.tts;
+      // "Continue in a new chat" (option, on by default): not on an error, only in a saved chat.
+      const branchBtn = row.querySelector(".reply-branch");
+      if (branchBtn) branchBtn.hidden = !newChatButton || entries[info.index].error || !sessionId;
       // Time labels are cached per day: "today"/"yesterday" only change at midnight.
       const at = bubble.dataset.createdAt || "";
       const timeEl = row.querySelector(".reply-time");
@@ -3962,7 +3947,9 @@ export async function mountAiWorkspace(root, options = {}) {
         return;
       }
       await speakReply(text, true, bubble);
+      return;
     }
+    if (btn.dataset.action === "branch") continueReply(bubble, text);
   }
 
   let replyRowsQueued = false;
@@ -5252,6 +5239,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let chatModel = "";
   let defaultAgentId = "";
   let modelSwitcher = false;
+  // The "Continue in a new chat" button under every finished reply (integration option).
+  let newChatButton = true;
   let providerItems = [];
   const modelLists = new Map();
   let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
@@ -7885,6 +7874,11 @@ export async function mountAiWorkspace(root, options = {}) {
         headerUsageOn = body.show_chat_usage !== false;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
+        const nextBranch = body.new_chat_button !== false;
+        if (nextBranch !== newChatButton) {
+          newChatButton = nextBranch;
+          syncCopyChat();
+        }
         busyMode = busyModeOf(body.busy_input);
         checkVersion(body.version);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
@@ -9863,7 +9857,6 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(mqNarrow, "change", () => setNarrow(options.narrow));
 
   logEl.addEventListener("click", onReplyAction);
-  logEl.addEventListener("click", onMessageTap);
   logEl.addEventListener("animationend", (event) => {
     if (event.target?.classList?.contains("reply-actions")) event.target.classList.remove("is-fresh");
   });

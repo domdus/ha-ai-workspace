@@ -2,18 +2,24 @@
 // The agent may suggest a new chat for a new topic: the reply then carries a "new_chat" event, drawn as a
 // small hint under the reply ("<title> – start its own chat"). A click opens a small confirm dialog
 // (the look of the history's rollback confirm): one sentence naming the topic, "In background" / "Switch".
-// Once used, the hint becomes "Continued in: <title> →". The user's own message offers the same dialog in
-// its ⋯ menu (manual path). The new chat's first message carries a "source_chat" event ("From: <title>").
+// Once used, the hint becomes "Continued in: <title> →". The new chat's first message carries a
+// "source_chat" event ("From: <title>").
 // No DOM here, so tests run it in Node.
 // 1.6.4b11: a suggestion may name an existing chat where the topic is already handled ("existing":
 // { id, title, updated_at }). Still one hint; the dialog then asks "Continue in <chat>?" and sends the
 // brief into that chat (queued or steered there when a reply runs); "New chat" switches the dialog.
 // 1.6.4b14: no title field, no editable task. The brief (or the message) goes in unchanged; the new chat
 // is titled like every new chat. The suggested title only names the topic in the dialog's sentence.
+// 1.6.4b15: the manual path is a button in every finished reply's row (next to read aloud), no longer the
+// ⋯ menu of the user's message. The new chat's first message is the question that led to the reply plus
+// the reply, quoted (replyBrief); the reply then shows "Continued in: <title> →".
 
 export const NEW_CHAT = "new_chat";
 export const SOURCE_CHAT = "source_chat";
 export const BRIEF_MAX = 4000;
+// The manual path's first message: the question and the reply, cut so both fit into BRIEF_MAX.
+export const QUESTION_MAX = 800;
+export const REPLY_MAX = 2600;
 
 // Events that never become tool chips.
 export function isNewChatEvent(event) {
@@ -33,7 +39,7 @@ export function suggestionOf(events) {
   return lastOf(events, (event) => event.type === NEW_CHAT && !event.manual && event.id);
 }
 
-// A user message the user continued in a new chat by hand, or null.
+// A message continued in a new chat by hand (a reply; a user message before 1.6.4b15), or null.
 export function continuedOf(events) {
   return lastOf(events, (event) => event.type === NEW_CHAT && event.manual && event.target);
 }
@@ -117,31 +123,57 @@ export function lastActive(updatedAt, { now = Date.now(), locale = "en" } = {}) 
   }
 }
 
-// The topic the dialog names for the manual path: the first words of the user's message.
-export function titleFromText(text, maxWords = 6, maxChars = 60) {
-  const line = String(text || "")
-    .split("\n")
-    .map((part) => part.trim())
-    .find(Boolean);
-  if (!line) return "";
-  const words = line.replace(/\s+/g, " ").split(" ").slice(0, maxWords).join(" ");
-  const cut = words.length > maxChars ? `${words.slice(0, maxChars).trimEnd()}…` : words;
-  return cut.replace(/[\s,;:.!?-]+$/u, "");
+function cutStart(text, max) {
+  const value = String(text || "").trim();
+  if (value.length <= max) return value;
+  return `${value.slice(0, max).replace(/\s+\S*$/u, "").trimEnd()} …`;
 }
 
-// The dialog's state, for an agent suggestion or for a user message. ``topic`` only names it in the text.
-export function dialogState({ suggestion = null, messageText = "" } = {}) {
+// The end of a long reply is kept (its conclusion), cut at a line or word start.
+export function cutEnd(text, max = REPLY_MAX) {
+  const value = String(text || "").trim();
+  if (value.length <= max) return value;
+  let tail = value.slice(value.length - max);
+  const line = tail.indexOf("\n");
+  if (line >= 0 && line < max / 4) tail = tail.slice(line + 1);
+  else tail = tail.replace(/^\S*\s+/u, "");
+  return `… ${tail.trim()}`;
+}
+
+// The manual path's first message: the question first (it names the new chat, like every first message),
+// then the reply as a quote, marked with the chat it comes from, and one line asking to go on with it.
+// ``t`` is the page's translate function. The agent also gets the chat's id (source_note on the server).
+export function replyBrief({ question = "", answer = "", chatTitle = "" } = {}, t = (key) => key) {
+  const quote = cutEnd(answer)
+    .split("\n")
+    .map((line) => (line.trim() ? `> ${line}` : ">"))
+    .join("\n");
+  const parts = [];
+  const asked = cutStart(question, QUESTION_MAX);
+  if (asked) parts.push(asked);
+  const title = String(chatTitle || "").trim();
+  parts.push(`${title ? t("new_chat_reply_from", { title }) : t("new_chat_reply_plain")}\n${quote}`);
+  parts.push(t("new_chat_reply_go_on"));
+  return parts.join("\n\n").slice(0, BRIEF_MAX);
+}
+
+// The dialog's state, for an agent suggestion or for a reply (the button in its row). ``topic`` only names
+// it in the text; a reply has none (a neutral sentence). ``reply``: { brief, text, id }.
+export function dialogState({ suggestion = null, reply = null } = {}) {
   if (suggestion) {
     return {
       topic: String(suggestion.title || "").trim(),
       brief: String(suggestion.brief || "").slice(0, BRIEF_MAX),
       suggestionId: String(suggestion.id || ""),
-      messageText: "",
       ...(suggestion.existing && suggestion.existing.id ? { existing: { ...suggestion.existing } } : {}),
     };
   }
-  const text = String(messageText || "");
-  return { topic: titleFromText(text), brief: text.slice(0, BRIEF_MAX), suggestionId: "", messageText: text };
+  return {
+    topic: "",
+    brief: String(reply?.brief || "").slice(0, BRIEF_MAX),
+    suggestionId: "",
+    reply: { text: String(reply?.text || ""), id: reply?.id != null ? String(reply.id) : "" },
+  };
 }
 
 export function canStart(state) {
@@ -160,6 +192,9 @@ export function confirmView(state, { mode = "new", existing = null } = {}) {
     };
   }
   const topic = String(state?.topic || "").trim();
+  if (state?.reply) {
+    return { heading: "continue_in_new_chat", text: { key: "new_chat_confirm_reply" }, lastActive: "", actions: ["background", "switch"] };
+  }
   return {
     heading: "continue_in_new_chat",
     text: topic ? { key: "new_chat_confirm", topic } : { key: "new_chat_confirm_plain" },
@@ -178,7 +213,11 @@ export function continueBody(state, { background = false, language = "", origin 
   };
   if (existing && state.existing?.id) body.existing_id = state.existing.id;
   if (state.suggestionId) body.suggestion_id = state.suggestionId;
-  else body.message_text = state.messageText || "";
+  else if (state.reply) {
+    // Which reply shows "Continued in": its id when the page has it, else its text (a reply just finished).
+    if (state.reply.id) body.reply_id = state.reply.id;
+    body.reply_text = String(state.reply.text || "").slice(-BRIEF_MAX);
+  }
   if (language) body.language = language;
   if (origin) body.origin = origin;
   return body;
@@ -207,13 +246,4 @@ export function hintSignature(messages) {
     }
   }
   return parts.join(",");
-}
-
-// Desktop shows the message menu on hover; touch screens on a tap of the message.
-export function menuOnTap(matchMedia) {
-  try {
-    return Boolean(matchMedia && matchMedia("(hover: none)").matches);
-  } catch (_error) {
-    return false;
-  }
 }

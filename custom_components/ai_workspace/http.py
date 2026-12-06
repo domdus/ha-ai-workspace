@@ -1010,6 +1010,8 @@ class UiView(HomeAssistantView):
                 "ui_theme": ui_theme_of(getattr(settings, "ui_theme", "standard")),
                 "default_agent": _default_agent(_hass(request), runtime),
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
+                # The "Continue in a new chat" button under every finished reply (new_chat.js).
+                "new_chat_button": bool(getattr(settings, "new_chat_button", True)),
                 # Messages sent while a reply runs: "queue" (after the reply) or "steer" (into it).
                 "busy_input": busy_mode_of(getattr(settings, "busy_input", "")),
                 # The chat header shows the active agent as a badge while the fallback list is on.
@@ -2345,7 +2347,7 @@ class NewChatContinueView(HomeAssistantView):
     requires_auth = True
 
     async def post(self, request: web.Request, session_id: str) -> web.Response:
-        from .new_chat import STATUS_USED, clean_brief, link_user_message, mark_suggestion
+        from .new_chat import STATUS_USED, clean_brief, link_reply, mark_suggestion
 
         hass: HomeAssistant = _hass(request)
         data = _runtime(hass)
@@ -2387,8 +2389,15 @@ class NewChatContinueView(HomeAssistantView):
         if row is not None:
             await hass.async_add_executor_job(mark_suggestion, store, row, STATUS_USED, session.id, session.title)
         else:
+            # The button in a reply's row: that reply shows "Continued in: ...".
             await hass.async_add_executor_job(
-                link_user_message, store, source.id, str(body.get("message_text") or ""), session.id, session.title
+                link_reply,
+                store,
+                source.id,
+                body.get("reply_id"),
+                str(body.get("reply_text") or ""),
+                session.id,
+                session.title,
             )
         return self.json({**_session_dict(session), "pending": started, "started": started}, status_code=201)
 

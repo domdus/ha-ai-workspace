@@ -314,6 +314,8 @@ CONF_APPROVAL_NOTIFY = "approval_notify"
 CONF_JOB_FOLLOWUP = "job_followup"
 # The agent may suggest continuing a new topic in its own chat (new_chat.py).
 CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
+# The "Continue in a new chat" button under every finished reply (new_chat.js, 1.6.4b15).
+CONF_NEW_CHAT_BUTTON = "new_chat_button"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"

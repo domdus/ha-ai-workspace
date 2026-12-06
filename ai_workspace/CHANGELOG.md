@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4b15
+
+- **"Continue in a new chat" button under every reply:** next to read aloud, each finished reply has a new button (branch icon, "Continue in a new chat"). It opens the same small confirm as the agent's suggestion ("Continue this reply in a separate chat?" – **In background** / **Switch**, ×). The new chat starts with your question and the reply, quoted and marked with the chat it comes from (a long reply keeps its end); the agent also gets that chat's title and id for read_chat. No extra model call. The new chat is titled like every new chat (from your question), and the reply shows "Continued in: <title> →". Not shown on a running reply or an error; the row stays on one line on narrow phones.
+- **One clear path:** the ⋯ menu on your own message ("Continue in a new chat") is gone, with its strings and styles. Links made with it before still show. The agent's suggestion hint is unchanged.
+- **New option** "“Continue in a new chat” button under replies" (chat section, on by default, separate from "Suggest a new chat"); off hides the button. Translated in all 15 languages.
+
 ## 1.6.4b14
 
 - **"Continue in a new chat" is a small confirm:** the full-screen dialog with a title field and an editable task is gone. A click on the hint (or ⋯ → "Continue in a new chat" on your own message) opens a small centered dialog in the look of the change history's rollback confirm – heading and ×, one sentence, buttons bottom right; the same on desktop and phone, light and dark. It names the topic ("Continue “Fuel prices & Tankerkönig” in a separate chat?") with **In background** and **Switch**. × only closes it; the suggestion stays.

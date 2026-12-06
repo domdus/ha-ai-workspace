@@ -1061,10 +1061,12 @@ h1 {
   color: var(--primary-text-color);
 }
 
-/* Action row under each finished reply: copy, read aloud, time. Subtle on desktop
-   (full on hover/focus), always visible on touch screens. */
+/* Action row under each finished reply: copy, read aloud, continue in a new chat, time. Subtle on
+   desktop (full on hover/focus), always visible on touch screens. One line, also on narrow phones:
+   the time shrinks and hides first. */
 .reply-actions {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   align-self: stretch;
   min-width: 0;
@@ -3373,44 +3375,6 @@ ha-date-range-picker.usage-filter-dates {
 .bubble.user .new-chat-note.is-source .new-chat-goto {
   border-color: transparent;
   padding-inline: 0;
-}
-
-/* The ⋯ menu of the user's own message, left of the bubble: on hover (desktop) or after a tap (touch). */
-.bubble.user {
-  position: relative;
-}
-
-.bubble.user .msg-menu {
-  position: absolute;
-  inset-inline-end: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  padding-inline-end: 2px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease;
-}
-
-.bubble.user .msg-more {
-  --mdc-icon-button-size: 28px;
-  --ha-icon-button-size: 28px;
-  --mdc-icon-size: 18px;
-  color: var(--secondary-text-color);
-}
-
-.bubble.user:hover .msg-menu,
-.bubble.user.menu-shown .msg-menu,
-.bubble.user .msg-menu:focus-within,
-.bubble.user .msg-menu:has([aria-expanded="true"]) {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .bubble.user:hover:not(.menu-shown) .msg-menu:not(:focus-within):not(:has([aria-expanded="true"])) {
-    opacity: 0;
-    pointer-events: none;
-  }
 }
 
 /* "Continue in a new chat": the rollback confirm's look (ha-dialog type "alert"). The plain buttons
