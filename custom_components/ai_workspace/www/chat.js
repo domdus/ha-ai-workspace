@@ -9795,6 +9795,7 @@ export async function mountAiWorkspace(root, options = {}) {
         apiFetch,
         openPath: openHaPath,
         openChat: (id) => goToSession(id),
+        confirm: askConfirm,
       });
     }
     await tasksPage.load();

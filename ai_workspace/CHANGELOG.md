@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.4b16
+
+- **Deleting a task uses the app's own dialog:** "Delete" on the Tasks page no longer opens the browser's system dialog (on Android titled "Home Assistant" with Cancel/OK). It opens the same confirm as deleting a chat in the sidebar – heading "Delete task", one sentence ("Delete “<name>” and its automation?"), **Cancel** and a red **Delete**; light and dark, desktop and phone. Translated in all 15 languages.
+- No other native browser dialogs (confirm/alert/prompt) are left in the frontend; a test keeps it that way.
+
 ## 1.6.4b15
 
 - **"Continue in a new chat" button under every reply:** next to read aloud, each finished reply has a new button (branch icon, "Continue in a new chat"). It opens the same small confirm as the agent's suggestion ("Continue this reply in a separate chat?" – **In background** / **Switch**, ×). The new chat starts with your question and the reply, quoted and marked with the chat it comes from (a long reply keeps its end); the agent also gets that chat's title and id for read_chat. No extra model call. The new chat is titled like every new chat (from your question), and the reply shows "Continued in: <title> →". Not shown on a running reply or an error; the row stays on one line on narrow phones.

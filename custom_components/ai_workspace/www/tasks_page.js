@@ -38,6 +38,11 @@ export function formHeading(row, s) {
   return row ? s.task_edit_title : s.tasks_new;
 }
 
+/** The sentence of the delete confirm: "„<name>“ und die zugehörige Automation löschen?". */
+export function deleteText(row, s) {
+  return s.delete_confirm.replace("{name}", row?.name || "");
+}
+
 /** Index of the task with this automation id in the list, or -1. */
 export function taskIndexById(tasks, id) {
   if (!id) return -1;
@@ -56,7 +61,8 @@ export function formPlace(editing, tasks) {
 }
 
 /**
- * mountTasksPage(el, { hass, lang, apiFetch, openPath, openChat })
+ * mountTasksPage(el, { hass, lang, apiFetch, openPath, openChat, confirm })
+ * confirm(title, text, label) resolves true to go ahead (chat.js passes its askConfirm dialog).
  * Returns { load, el }.
  */
 export function mountTasksPage(el, options) {
@@ -380,7 +386,8 @@ export function mountTasksPage(el, options) {
     } else if (event.target.closest(".task-editor")) {
       options.openPath(`/config/automation/edit/${encodeURIComponent(row.id)}`);
     } else if (event.target.closest(".task-delete")) {
-      if (!window.confirm(s.delete_confirm.replace("{name}", row.name))) return;
+      // The sidebar's chat-delete confirm (chat.js askConfirm): heading, one sentence, Cancel and a red Delete.
+      if (!(await options.confirm(s.delete_title, deleteText(row, s), s.delete))) return;
       try {
         await hass().callApi("DELETE", `config/automation/config/${encodeURIComponent(row.id)}`);
       } catch (err) {

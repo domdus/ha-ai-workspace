@@ -3,8 +3,8 @@
  * Run: node tests/test_tasks_page.mjs
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { formHeading, formPlace, scheduleText, taskIndexById } from "../custom_components/ai_workspace/www/tasks_page.js";
+import { readFileSync, readdirSync } from "node:fs";
+import { deleteText, formHeading, formPlace, scheduleText, taskIndexById } from "../custom_components/ai_workspace/www/tasks_page.js";
 import { TASK_I18N, TASK_KEYS, TASK_VALUE_COUNTS, taskStrings } from "../custom_components/ai_workspace/www/tasks_i18n.js";
 
 const www = new URL("../custom_components/ai_workspace/www/", import.meta.url);
@@ -59,5 +59,32 @@ assert.match(page, /task-save-editor/, "save and open in automation editor stays
 const css = read("tasks.css");
 assert.match(css, /\.task-card > \.tasks-form/, "form inside a card has no second card surface");
 assert.match(css, /prefers-reduced-motion: no-preference[\s\S]*task-saved/, "saved highlight animates only without reduced motion");
+
+
+// --- delete confirm: the sidebar's chat-delete dialog, never a native browser dialog ---
+for (const lang of Object.keys(TASK_VALUE_COUNTS)) {
+  const t = TASK_I18N[lang];
+  assert.ok(t.delete_title, `${lang}: delete_title`);
+  assert.notEqual(t.delete_title, t.delete, `${lang}: heading names the task`);
+  assert.match(t.delete_confirm, /\{name\}/, `${lang}: delete sentence names the task`);
+}
+assert.equal(de.delete_title, "Aufgabe löschen");
+assert.equal(de.delete, "Löschen");
+assert.equal(
+  deleteText({ name: "Welt-Nachrichten: Was ist über Nacht passiert" }, de),
+  "„Welt-Nachrichten: Was ist über Nacht passiert“ und die zugehörige Automation löschen?",
+);
+assert.equal(deleteText({}, de), "„“ und die zugehörige Automation löschen?");
+assert.match(page, /await options\.confirm\(s\.delete_title, deleteText\(row, s\), s\.delete\)/, "delete asks via the passed dialog");
+const chat = read("chat.js");
+assert.match(chat, /openChat: \(id\) => goToSession\(id\),\s*confirm: askConfirm,/, "chat.js passes its askConfirm");
+const ask = chat.slice(chat.indexOf("function askConfirm("), chat.indexOf("function askAlert("));
+assert.match(ask, /setAttribute\("variant", "danger"\)/, "red destructive primary button");
+assert.match(ask, /t\("cancel"\)/, "Cancel button");
+// No native confirm/alert/prompt anywhere in the frontend.
+for (const name of readdirSync(www).filter((f) => f.endsWith(".js"))) {
+  const code = read(name).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /(^|[^\w.$])(window\.)?(confirm|alert|prompt)\s*\(/m, `${name}: native dialog`);
+}
 
 console.log("tasks page: ok");
