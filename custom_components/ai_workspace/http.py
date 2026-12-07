@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .assist_agents import assist_agent_ids, async_assist_events, list_assist_agents
-from .discovery import async_bind_runtime
+from .discovery import async_bind_runtime, version_info
 from .const import (
     VERSION,
     ACTIVITY_ROLLBACK,
@@ -1047,6 +1047,8 @@ class HealthView(HomeAssistantView):
                 "codex": any(getattr(item, "kind", "") == "codex" and item.info.available for item in providers),
                 "overlay": settings.enable_overlay,
                 "dictate": settings.enable_dictate,
+                # Integration and Runtime have separate versions; only min_runtime matters.
+                **version_info(data),
             }
         )
 

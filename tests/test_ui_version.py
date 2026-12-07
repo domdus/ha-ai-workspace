@@ -21,11 +21,12 @@ def test_ui_view_reports_integration_version():
     assert isinstance(keys.get("version"), ast.Name) and keys["version"].id == "VERSION"
 
 
-def test_versions_match_and_panel_url_carries_it():
-    manifest = json.loads((INTEGRATION / "manifest.json").read_text(encoding="utf-8"))["version"]
+def test_panel_url_carries_the_integration_version():
+    """The panel URL uses the integration version. The Runtime has its own version (config.yaml,
+    app/version.py) that only moves with the Runtime image; see test_bps_key and AGENTS.md."""
     const = (INTEGRATION / "const.py").read_text(encoding="utf-8")
     assert 'panel.js?v={VERSION}' in const
     runtime = (ROOT / "ai_workspace" / "app" / "version.py").read_text(encoding="utf-8")
     config = (ROOT / "ai_workspace" / "config.yaml").read_text(encoding="utf-8")
-    assert f'"{manifest}"' in runtime
-    assert f'version: "{manifest}"' in config
+    version = config.split('version: "', 1)[1].split('"', 1)[0]
+    assert f'"{version}"' in runtime

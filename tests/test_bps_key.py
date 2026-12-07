@@ -9,7 +9,8 @@ from pathlib import Path
 
 from custom_components.ai_workspace import bps_key
 from custom_components.ai_workspace.bps_key import current_key, note_guide, prepare_write
-from custom_components.ai_workspace.discovery import runtime_notice
+from custom_components.ai_workspace.const import VERSION
+from custom_components.ai_workspace.discovery import MIN_RUNTIME, runtime_notice, runtime_ok, version_info
 
 _ROOT = Path(__file__).resolve().parents[1]
 _KEY = "I-HAVE-READ-THE-BEST-PRACTICES-GUIDE-ffe08dca"
@@ -26,12 +27,16 @@ def test_both_copies_are_the_same() -> None:
     assert home == (_ROOT / "ai_workspace/app/bps_key.py").read_text()
 
 
-def test_runtime_version_matches_the_release() -> None:
+def test_runtime_version_is_consistent() -> None:
+    """The Runtime has its own version: config.yaml and app/version.py agree, and it lies between
+    MIN_RUNTIME and the integration version (it is only bumped when the image changes)."""
     from app.version import RUNTIME_VERSION
+    from custom_components.ai_workspace.discovery import MIN_RUNTIME, _version_key
 
     config = re.search(r'^version: "([^"]+)"', (_ROOT / "ai_workspace/config.yaml").read_text(), re.M).group(1)
     manifest = json.loads((_ROOT / "custom_components/ai_workspace/manifest.json").read_text())["version"]
-    assert RUNTIME_VERSION == config == manifest
+    assert RUNTIME_VERSION == config
+    assert _version_key(MIN_RUNTIME) <= _version_key(config) <= _version_key(manifest)
 
 
 def test_nothing_changes_before_the_guide_was_read() -> None:
@@ -148,17 +153,28 @@ def test_runtime_proxy_relays_the_key(tmp_path: Path) -> None:
 
 
 def test_outdated_runtime_gets_a_notice() -> None:
-    assert runtime_notice("1.4.2", "1.5.0b1") is not None
-    assert runtime_notice("", "1.5.0b1") == ("outdated_runtime", {"have": "", "want": "1.5.0b1"})
-    assert runtime_notice("1.4.3b1", "1.4.3b1") is None
-    assert runtime_notice("1.4.3", "1.4.3b1") is None
-    assert runtime_notice("1.4.3b1", "1.4.3") is None
-    assert runtime_notice("1.5.0b7", "1.5.0b8") is None
-    assert runtime_notice("1.5.0", "1.4.3") is None
-    assert runtime_notice("1.4.2", "1.4.3b1") is None
-    # A release that changed the Runtime raises the floor, and older betas of the same minor are told.
-    assert runtime_notice("1.5.0b12", "1.5.0b13", "1.5.0b13") is not None
-    assert runtime_notice("1.5.0b13", "1.5.0b14", "1.5.0b13") is None
-    assert runtime_notice("1.5.0b14", "1.5.0b13", "1.5.0b13") is None
-    assert runtime_notice("1.5.0b25", "1.5.0b26", "1.5.0b26") is not None
-    assert runtime_notice("1.5.0b26", "1.5.0b26", "1.5.0b26") is None
+    assert runtime_notice("1.4.2", "1.5.0b1", "1.5.0b3") == (
+        "outdated_runtime",
+        {"have": "1.4.2", "want": "1.5.0b1", "integration": "1.5.0b3"},
+    )
+    assert runtime_notice("", "1.5.0b1", "1.5.0b3") == (
+        "outdated_runtime",
+        {"have": "", "want": "1.5.0b1", "integration": "1.5.0b3"},
+    )
+    assert runtime_notice("1.5.0b12", "1.5.0b13") is not None
+    assert runtime_notice("1.5.0b13", "1.5.0b13") is None
+    assert runtime_notice("1.5.0b14", "1.5.0b13") is None
+    assert runtime_notice("1.5.0", "1.5.0b13") is None
+    assert runtime_notice("1.5.0b26", "1.5.0") is not None
+
+
+def test_runtime_version_differs_from_integration_on_purpose() -> None:
+    """Only MIN_RUNTIME counts: an older Runtime than the integration is fine, also across minors."""
+    assert runtime_notice("1.6.4b17", "1.6.3", "1.6.4b18") is None
+    assert runtime_notice("1.6.3", "1.6.3", "1.7.0b1") is None
+    assert runtime_notice("1.6.4b17", "1.6.4b17", "1.6.4b18") is None
+    assert runtime_notice("1.6.4b16", "1.6.4b17", "1.6.4b18") is not None
+    assert runtime_ok("1.6.4b17", "1.6.3") and not runtime_ok("", "1.6.3")
+    info = version_info({"runtime_version": "1.6.4b17"})
+    assert info["runtime_version"] == "1.6.4b17" and info["runtime_ok"] is True
+    assert info["integration_version"] == VERSION and info["min_runtime"] == MIN_RUNTIME

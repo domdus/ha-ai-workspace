@@ -25,6 +25,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
+  runtime-version:
+    # Release rule (AGENTS.md): the Runtime app version moves only with the Runtime image,
+    # and MIN_RUNTIME never points past it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Runtime version vs. Runtime changes since the previous v* tag
+        run: python3 scripts/check_runtime_version.py
+
   tests:
     runs-on: ubuntu-latest
     steps:

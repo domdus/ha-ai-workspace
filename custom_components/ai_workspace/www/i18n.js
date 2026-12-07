@@ -82,7 +82,7 @@ export const I18N = {
     model: "Model",
     configure_provider: "Add an agent under AI Workspace in Devices & services.",
     outdated_runtime:
-      "The AI Workspace Runtime is {have}, this integration is {want}. Update the Runtime (App or Docker image) so Cursor agents get the same fixes.",
+      "The AI Workspace Runtime is {have}; AI Workspace {integration} needs Runtime {want} or newer. Update the Runtime (App or Docker image).",
     outdated_runtime_unknown: "older than 1.4.3",
     tool_one: "tool",
     tool_many: "tools",
@@ -340,7 +340,7 @@ export const I18N = {
     close: "Schließen",
     configure_provider: "Füge unter Geräte & Dienste bei AI Workspace einen Agenten hinzu.",
     outdated_runtime:
-      "Die AI-Workspace-Runtime ist {have}, diese Integration ist {want}. Aktualisiere die Runtime (App oder Docker-Image), damit Cursor-Agenten dieselben Fixes bekommen.",
+      "Die AI-Workspace-Runtime ist {have}; AI Workspace {integration} braucht Runtime {want} oder neuer. Aktualisiere die Runtime (App oder Docker-Image).",
     outdated_runtime_unknown: "älter als 1.4.3",
     tool_one: "Tool",
     tool_many: "Tools",
@@ -576,7 +576,7 @@ export const I18N = {
     close: "Fermer",
     configure_provider: "Ajoutez un agent dans AI Workspace sous Appareils et services.",
     outdated_runtime:
-      "La runtime AI Workspace est {have}, cette intégration est {want}. Mettez à jour la runtime (application ou image Docker) pour que les agents Cursor reçoivent les mêmes correctifs.",
+      "La runtime AI Workspace est {have} ; AI Workspace {integration} nécessite la runtime {want} ou plus récente. Mettez à jour la runtime (application ou image Docker).",
     outdated_runtime_unknown: "antérieure à 1.4.3",
     add_image: "Joindre un fichier",
     attach: "Joindre un fichier",
@@ -837,7 +837,7 @@ export const I18N = {
     close: "Cerrar",
     configure_provider: "Añade un agente en AI Workspace dentro de Dispositivos y servicios.",
     outdated_runtime:
-      "El runtime de AI Workspace es {have} y esta integración es {want}. Actualiza el runtime (app o imagen Docker) para que los agentes Cursor reciban las mismas correcciones.",
+      "El runtime de AI Workspace es {have}; AI Workspace {integration} necesita el runtime {want} o posterior. Actualiza el runtime (app o imagen Docker).",
     outdated_runtime_unknown: "anterior a 1.4.3",
     attach: "Adjuntar archivo",
     attach_unsupported: "Ese tipo de archivo no es compatible.",
@@ -1097,7 +1097,7 @@ export const I18N = {
     close: "Chiudi",
     configure_provider: "Aggiungi un agente in AI Workspace da Dispositivi e servizi.",
     outdated_runtime:
-      "Il runtime di AI Workspace è {have}, questa integrazione è {want}. Aggiorna il runtime (app o immagine Docker) così gli agenti Cursor ricevono le stesse correzioni.",
+      "Il runtime di AI Workspace è {have}; AI Workspace {integration} richiede il runtime {want} o successivo. Aggiorna il runtime (app o immagine Docker).",
     outdated_runtime_unknown: "precedente alla 1.4.3",
     attach: "Allega file",
     attach_unsupported: "Questo tipo di file non è supportato.",
@@ -1357,7 +1357,7 @@ export const I18N = {
     close: "Sluiten",
     configure_provider: "Voeg een agent toe bij AI Workspace onder Apparaten en diensten.",
     outdated_runtime:
-      "De AI Workspace-runtime is {have}, deze integratie is {want}. Werk de runtime bij (app of Docker-image) zodat Cursor-agents dezelfde fixes krijgen.",
+      "De AI Workspace-runtime is {have}; AI Workspace {integration} heeft runtime {want} of nieuwer nodig. Werk de runtime bij (app of Docker-image).",
     outdated_runtime_unknown: "ouder dan 1.4.3",
     attach: "Bestand bijvoegen",
     attach_unsupported: "Dit bestandstype wordt niet ondersteund.",
@@ -1617,7 +1617,7 @@ export const I18N = {
     close: "Zamknij",
     configure_provider: "Dodaj agenta w AI Workspace w sekcji Urządzenia i usługi.",
     outdated_runtime:
-      "Runtime AI Workspace to {have}, a ta integracja to {want}. Zaktualizuj runtime (aplikacja lub obraz Dockera), aby agenci Cursor dostali te same poprawki.",
+      "Runtime AI Workspace to {have}; AI Workspace {integration} wymaga runtime {want} lub nowszego. Zaktualizuj runtime (aplikacja lub obraz Dockera).",
     outdated_runtime_unknown: "starszy niż 1.4.3",
     attach: "Dołącz plik",
     attach_unsupported: "Ten typ pliku nie jest obsługiwany.",
@@ -1877,7 +1877,7 @@ export const I18N = {
     close: "Zavřít",
     configure_provider: "Přidejte agenta v AI Workspace v části Zařízení a služby.",
     outdated_runtime:
-      "Runtime AI Workspace je {have}, tato integrace je {want}. Aktualizujte runtime (aplikace nebo Docker image), aby agenti Cursor dostali stejné opravy.",
+      "Runtime AI Workspace je {have}; AI Workspace {integration} potřebuje runtime {want} nebo novější. Aktualizujte runtime (aplikace nebo Docker image).",
     outdated_runtime_unknown: "starší než 1.4.3",
     attach: "Přiložit soubor",
     attach_unsupported: "Tento typ souboru není podporován.",
@@ -2137,7 +2137,7 @@ export const I18N = {
     close: "Stäng",
     configure_provider: "Lägg till en agent under AI Workspace i Enheter och tjänster.",
     outdated_runtime:
-      "AI Workspace-runtime är {have}, den här integrationen är {want}. Uppdatera runtime (app eller Docker-avbild) så Cursor-agenter får samma fixar.",
+      "AI Workspace-runtime är {have}; AI Workspace {integration} kräver runtime {want} eller nyare. Uppdatera runtime (app eller Docker-avbild).",
     outdated_runtime_unknown: "äldre än 1.4.3",
     attach: "Bifoga fil",
     attach_unsupported: "Filtypen stöds inte.",
@@ -2397,7 +2397,7 @@ export const I18N = {
     close: "Закрыть",
     configure_provider: "Добавьте агента в AI Workspace в разделе «Устройства и службы».",
     outdated_runtime:
-      "Runtime AI Workspace — {have}, эта интеграция — {want}. Обновите runtime (приложение или Docker-образ), чтобы агенты Cursor получали те же исправления.",
+      "Runtime AI Workspace — {have}; AI Workspace {integration} требует runtime {want} или новее. Обновите runtime (приложение или Docker-образ).",
     outdated_runtime_unknown: "старше 1.4.3",
     attach: "Прикрепить файл",
     attach_unsupported: "Этот тип файла не поддерживается.",
@@ -2657,7 +2657,7 @@ export const I18N = {
     close: "닫기",
     configure_provider: "기기 및 서비스의 AI Workspace에서 에이전트를 추가하세요.",
     outdated_runtime:
-      "AI Workspace 런타임은 {have}, 이 통합은 {want}입니다. Cursor 에이전트가 같은 수정을 받도록 런타임(앱 또는 Docker 이미지)을 업데이트하세요.",
+      "AI Workspace 런타임은 {have}입니다. AI Workspace {integration}에는 런타임 {want} 이상이 필요합니다. 런타임(앱 또는 Docker 이미지)을 업데이트하세요.",
     outdated_runtime_unknown: "1.4.3보다 이전",
     attach: "파일 첨부",
     attach_unsupported: "이 파일 형식은 지원되지 않습니다.",
@@ -2917,7 +2917,7 @@ export const I18N = {
     close: "关闭",
     configure_provider: "请在“设备与服务”的 AI Workspace 中添加代理。",
     outdated_runtime:
-      "AI Workspace 运行时为 {have}，此集成为 {want}。请更新运行时（应用或 Docker 镜像），以便 Cursor 智能体获得相同的修复。",
+      "AI Workspace 运行时为 {have}；AI Workspace {integration} 需要运行时 {want} 或更新版本。请更新运行时（应用或 Docker 镜像）。",
     outdated_runtime_unknown: "早于 1.4.3",
     attach: "附加文件",
     attach_unsupported: "不支持该文件类型。",
@@ -3177,7 +3177,7 @@ export const I18N = {
     close: "關閉",
     configure_provider: "請在「裝置與服務」的 AI Workspace 中新增代理。",
     outdated_runtime:
-      "AI Workspace 執行階段為 {have}，此整合為 {want}。請更新執行階段（App 或 Docker 映像），讓 Cursor 代理程式取得相同修正。",
+      "AI Workspace 執行階段為 {have}；AI Workspace {integration} 需要執行階段 {want} 或更新版本。請更新執行階段（App 或 Docker 映像）。",
     outdated_runtime_unknown: "早於 1.4.3",
     attach: "附加檔案",
     attach_unsupported: "不支援此檔案類型。",
@@ -3437,7 +3437,7 @@ export const I18N = {
     close: "Bağla",
     configure_provider: "Cihazlar və xidmətlər bölməsində AI Workspace-ə agent əlavə edin.",
     outdated_runtime:
-      "AI Workspace runtime {have}, bu inteqrasiya {want}-dir. Cursor agentləri eyni düzəlişləri alsın deyə runtime-u (tətbiq və ya Docker image) yeniləyin.",
+      "AI Workspace runtime {have}-dir; AI Workspace {integration} üçün runtime {want} və ya daha yenisi lazımdır. Runtime-u (tətbiq və ya Docker image) yeniləyin.",
     outdated_runtime_unknown: "1.4.3-dən köhnə",
     attach: "Fayl əlavə et",
     attach_unsupported: "Bu fayl növü dəstəklənmir.",
@@ -3697,7 +3697,7 @@ export const I18N = {
     close: "Fermi",
     configure_provider: "Aldonu agenton ĉe AI Workspace en Aparatoj kaj servoj.",
     outdated_runtime:
-      "La AI Workspace-runtime estas {have}, ĉi tiu integrado estas {want}. Ĝisdatigu la runtime (app aŭ Docker-bildo) por ke Cursor-agentoj ricevu la samajn riparojn.",
+      "La AI Workspace-runtime estas {have}; AI Workspace {integration} bezonas runtime {want} aŭ pli novan. Ĝisdatigu la runtime (app aŭ Docker-bildo).",
     outdated_runtime_unknown: "pli malnova ol 1.4.3",
     attach: "Aldoni dosieron",
     attach_unsupported: "Tiu dosiertipo ne estas subtenata.",
