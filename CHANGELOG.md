@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b19
+
+- **Back to the previous chat works again:** going back (Android back gesture or browser back) after opening another chat from the sidebar shows that chat with its messages, title and usage. Before, an empty "New chat" could show up with the numbers (tokens, $, turns) of the long chat.
+- **The usage line in the header always belongs to the chat on screen:** it is cleared on every switch, a late answer for another chat is ignored, and a new chat never shows a usage line. A reply finishing in a chat you have left no longer writes into the header of the open one.
+- Frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b18
 
 - **Runtime updates only when needed:** the Runtime app (App / Docker image) now has its own version and is only updated when the Runtime itself changes. Releases that only change the integration or the chat no longer offer an App update in Home Assistant – no restart, no interrupted chats. This release keeps Runtime **1.6.4b17**.

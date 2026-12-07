@@ -64,6 +64,7 @@ const { countedTokens, fitUsageLine, formatMoney, formatTokens, headerCost, isPl
   `./chat_usage.js${CACHE}`,
 );
 const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
+const { createUsageBinding, routeAction } = await import(`./chat_route.js${CACHE}`);
 const {
   routeSend,
   nextToDrain,
@@ -1504,32 +1505,26 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const route = workspaceRoute();
-    if (route.view === "usage") {
+    const leavingPage = wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks");
+    const action = routeAction(route, sessionId, { leavingPage, tasksAllowed });
+    if (action === "usage") {
       haltSpeech();
       closeTasksPage();
       openUsagePage();
       return;
     }
-    if (route.view === "tasks" && tasksAllowed) {
+    if (action === "tasks") {
       haltSpeech();
       closeUsagePage();
       openTasksPage();
       return;
     }
-    const leavingUsage = wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks");
     closeUsagePage();
     closeTasksPage();
-    const id = route.sessionId;
-    if (id === sessionId && !leavingUsage) return;
-    if (id) openSession(id, true);
-    else {
-      leaveChat();
-      sessionId = "";
-      switchComposer("");
-      freshChat = true;
-      titleEl.textContent = t("new_chat");
-      showEmpty();
-    }
+    if (action === "none") return;
+    // Back/forward to a chat loads it; to "/ai-workspace" it is a real new chat. Both go through
+    // loadSession, which resets the header (title, agent, usage line) for the chat now on screen.
+    openSession(action === "open" ? route.sessionId : "", true);
   }
   let streaming = false;
   let liveStream = false;
@@ -2181,6 +2176,21 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // The chat's usage line; for a plan agent the $ part becomes the plan chip (same place, no new row).
   let chatUsageShown = null;
+  // The line belongs to one chat id (chat_route.js): cleared on every switch, late answers dropped.
+  const usageBinding = createUsageBinding();
+
+  function clearChatUsageLine() {
+    chatUsageShown = null;
+    if (!chatUsageEl) return;
+    chatUsageEl.hidden = true;
+    chatUsageEl.replaceChildren();
+    chatUsageEl.title = "";
+  }
+
+  // The screen now shows chat ``id`` ("" = new chat): another chat's numbers must not stay.
+  function bindChatUsage(id) {
+    if (usageBinding.bind(id)) clearChatUsageLine();
+  }
 
   // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part (no
   // label; the explanation is the amount's title). bits: { tokens, turns } texts (tokens = new tokens,
@@ -5208,6 +5218,7 @@ export async function mountAiWorkspace(root, options = {}) {
     nextTurns = chatQueues.of("");
     renderNext();
     sessionId = "";
+    bindChatUsage("");
     freshChat = true;
     goToSession("", true);
     selectSessionRow("");
@@ -6144,6 +6155,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return null;
     }
     sessionId = session.id;
+    bindChatUsage(session.id);
     adoptNewChat(session.id);
     freshChat = false;
     chatAgent = session.provider || chatAgent;
@@ -6302,6 +6314,7 @@ export async function mountAiWorkspace(root, options = {}) {
       resetChatHistory();
       routeGen += 1;
       sessionId = "";
+      bindChatUsage("");
       if (switching || draftOwner == null) switchComposer("");
       freshChat = true;
       setChatChoice("", "");
@@ -6317,6 +6330,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const initial = firstLoad;
     firstLoad = false;
     sessionId = id;
+    bindChatUsage(id);
     if (switching || draftOwner == null) switchComposer(id);
     freshChat = false;
     const listed = sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`);
@@ -6357,9 +6371,13 @@ export async function mountAiWorkspace(root, options = {}) {
       chatQueues.drop(id);
       dropDraft(id);
       sessionId = "";
+      bindChatUsage("");
+      freshChat = true;
+      setChatChoice("", "");
       switchComposer("");
       titleEl.textContent = t("new_chat");
       showEmpty();
+      selectSessionRow("");
       goToSession("", true);
       return;
     }
@@ -8236,7 +8254,7 @@ export async function mountAiWorkspace(root, options = {}) {
           applySessionTitle(chatId, data.title);
           bumpSession(chatId, data.title);
         } else if (name === "usage") {
-          applyTurnUsage(data);
+          applyTurnUsage(data, chatId);
         }
         if (name !== "text") scrollChatToBottom();
       });
@@ -8652,6 +8670,7 @@ export async function mountAiWorkspace(root, options = {}) {
     routeGen += 1;
     watchGen += 1;
     sessionId = "";
+    bindChatUsage("");
     if (!wasNew) switchComposer("");
     freshChat = true;
     setChatChoice("", "");
@@ -8977,8 +8996,10 @@ export async function mountAiWorkspace(root, options = {}) {
     return [...before, ...(cost ? [cost] : []), ...after].join(" · ");
   }
 
-  function applyTurnUsage(data) {
+  function applyTurnUsage(data, chatId = sessionId) {
     if (!data || !usageTracking) return;
+    // A turn of a chat that is no longer on screen does not paint this chat's header.
+    if (!usageBinding.owns(chatId, sessionId)) return;
     // A worker job's usage is stored on its own; the "last" line stays this turn's.
     if (chatUsageEl && showChatUsage && !data.worker) {
       const plan = isPlanItem(providerItems.find((item) => item.id === (data.agent_id || selectedAgent())));
@@ -9021,26 +9042,27 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   async function refreshChatUsage() {
+    bindChatUsage(sessionId);
     if (!chatUsageEl || !usageTracking || !showChatUsage) {
-      if (chatUsageEl) {
-        chatUsageEl.hidden = true;
-        chatUsageEl.textContent = "";
-      }
+      clearChatUsageLine();
       return;
     }
-    if (!sessionId) {
-      chatUsageEl.hidden = true;
-      chatUsageEl.textContent = "";
+    // A new chat has no turns: no line at all, never the last chat's numbers.
+    const ticket = usageBinding.ticket(sessionId);
+    if (!ticket) {
+      clearChatUsageLine();
       return;
     }
     try {
-      const resp = await apiFetch(`${API}/usage?session_id=${encodeURIComponent(sessionId)}`);
-      if (!resp?.ok) return;
+      const resp = await apiFetch(`${API}/usage?session_id=${encodeURIComponent(ticket.id)}`);
+      if (!resp?.ok || !usageBinding.accepts(ticket, sessionId)) return;
       const body = await resp.json();
       if (body.plan_quota && typeof body.plan_quota === "object") lastPlanQuota = body.plan_quota;
+      // The user switched chats (sidebar, back gesture) while this was on its way.
+      if (!usageBinding.accepts(ticket, sessionId)) return;
       const summary = body.session;
       if (!summary || !summary.turns) {
-        chatUsageEl.hidden = true;
+        clearChatUsageLine();
         return;
       }
       showChatSummary(summary);

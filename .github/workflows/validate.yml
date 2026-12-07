@@ -76,5 +76,6 @@ jobs:
           node tests/test_job_notice.mjs
           node tests/test_new_chat.mjs
           node tests/test_chat_history.mjs
+          node tests/test_chat_route.mjs
           node tests/test_chat_history_perf.mjs
           node tests/test_scroll_anchor.mjs
