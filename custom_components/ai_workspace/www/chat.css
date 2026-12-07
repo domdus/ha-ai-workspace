@@ -792,6 +792,18 @@ ha-button.new-chat {
   color: var(--primary-text-color);
 }
 
+/* Confirm heading without a close X (HA's dialog-box look): the title lines up with the text below. */
+.confirm-title {
+  display: block;
+  padding: 0 var(--ha-space-2, 8px);
+}
+
+@media all and (min-width: 450px) and (min-height: 500px) {
+  .confirm-title {
+    padding: 0 var(--ha-space-1, 4px);
+  }
+}
+
 .dialog-field,
 .ui-theme-standard .dialog-field {
   box-sizing: border-box;

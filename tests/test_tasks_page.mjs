@@ -81,6 +81,7 @@ assert.match(chat, /openChat: \(id\) => goToSession\(id\),\s*confirm: askConfirm
 const ask = chat.slice(chat.indexOf("function askConfirm("), chat.indexOf("function askAlert("));
 assert.match(ask, /setAttribute\("variant", "danger"\)/, "red destructive primary button");
 assert.match(ask, /t\("cancel"\)/, "Cancel button");
+assert.match(ask, /confirmHeading\(dialog, title\)/, "HA confirm heading without close X");
 // No native confirm/alert/prompt anywhere in the frontend.
 for (const name of readdirSync(www).filter((f) => f.endsWith(".js"))) {
   const code = read(name).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

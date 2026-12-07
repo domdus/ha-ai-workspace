@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4b17
+
+- **Confirm dialogs in Home Assistant's look:** pure confirms have no close × any more, like HA's own "Delete automation?" box – heading, one sentence, **Cancel** and the action button. Applies to deleting a chat, deleting a task, the rollback "Restore" confirms and "Continue in a new chat" / "Continue in <chat>". The heading sits where it belongs, no gap where the × was. Escape and tapping the backdrop still cancel, exactly like **Cancel**.
+- **"Continue in a new chat" gets a Cancel button** (left of the other buttons; they wrap to a second row on narrow phones). Cancel, Escape and the backdrop only close the dialog – an agent suggestion stays.
+- Escape with a dialog open only closes the dialog, never the history or page behind it. Forms and panels keep their ×.
+
 ## 1.6.4b16
 
 - **Deleting a task uses the app's own dialog:** "Delete" on the Tasks page no longer opens the browser's system dialog (on Android titled "Home Assistant" with Cancel/OK). It opens the same confirm as deleting a chat in the sidebar – heading "Delete task", one sentence ("Delete “<name>” and its automation?"), **Cancel** and a red **Delete**; light and dark, desktop and phone. Translated in all 15 languages.

@@ -175,8 +175,21 @@ for (const needle of ['dialog.setAttribute("width", "small")', 'dialog.setAttrib
 for (const gone of ['createElement("textarea")', 'createElement("input")', "new_chat_title_label", "new_chat_brief_label"]) {
   assert.ok(!dialog.includes(gone), `dialog without ${gone}`);
 }
-// The X only closes: closing never dismisses the suggestion.
-assert.ok(!dialog.includes("dismissNewChat"), "X is no dismiss");
+// HA confirm look: no close X, own heading; Cancel (like Escape/backdrop) only closes, never dismisses.
+assert.ok(!dialog.includes("dismissNewChat"), "closing is no dismiss");
+assert.ok(dialog.includes('confirmHeading(dialog, "")') && dialog.includes("setHeading(t(view.heading))"), "own heading");
+assert.ok(!dialog.includes('setAttribute("header-title"'), "no default header (it carries the X)");
+assert.ok(dialog.includes('button(t("cancel")') && dialog.includes("plain.replaceChildren(cancel,"), "Cancel button");
+const heading = fn("confirmHeading");
+assert.ok(heading.includes('createElement("ha-dialog-header")') && heading.includes('header.slot = "header"'));
+assert.ok(heading.includes('heading.slot = "title"') && !heading.includes("navigationIcon") && !heading.includes("mdi:close"));
+assert.ok(heading.includes('dialog.setAttribute("header-title", text)'), "accessible name stays");
+assert.ok(confirm.includes("confirmHeading(dialog, title)") && !confirm.includes('setAttribute("header-title"'), "askConfirm without X");
+assert.ok(!confirm.includes("prevent-scrim-close") && !dialog.includes("prevent-scrim-close"), "backdrop cancels");
+// Escape with a dialog open goes to the dialog only (it cancels); nothing behind it closes too.
+const esc = chat.slice(chat.lastIndexOf('listen(window, "keydown"'));
+assert.ok(esc.indexOf('ha-dialog[open]') < esc.indexOf("history-open"), "dialog first on Escape");
+assert.ok(/\.confirm-title \{[^}]*padding/.test(readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8")));
 assert.ok(chat.includes('name === "new_chat"'), "live event handled");
 // The ⋯ menu of the user's message is gone (one path: the reply row).
 for (const gone of ["addMessageMenu", "onMessageTap", "menuOnTap", "msg-menu", "messageText", "message_actions"]) {
