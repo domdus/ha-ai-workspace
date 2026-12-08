@@ -5,6 +5,7 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
   `./speech.js${CACHE}`
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
+const { createDictation } = await import(`./dictation.js${CACHE}`);
 const {
   MAX_ATTACH,
   MAX_QUEUE,
@@ -4604,7 +4605,7 @@ export async function mountAiWorkspace(root, options = {}) {
     setComposerText("");
     dropDraft(chat);
     // Microphone only — TTS of the current reply keeps going.
-    stopSpeech();
+    stopSpeech({ discard: true });
     renderThumbs();
     renderNext();
     resizeComposer();
@@ -4696,7 +4697,7 @@ export async function mountAiWorkspace(root, options = {}) {
     setComposerText("");
     dropDraft(sessionId);
     // Microphone only — TTS of the current reply keeps going.
-    stopSpeech();
+    stopSpeech({ discard: true });
     renderThumbs();
     renderNext();
     resizeComposer();
@@ -6756,12 +6757,14 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
   let capture = null;
   let captureStarting = false;
   let captureTicket = 0;
+  // Bumped whenever the composer text is sent/consumed: dictation results still on their
+  // way (late browser results, a pending STT request) belong to the old text and are dropped.
+  let dictationEpoch = 0;
   let listening = false;
-  let speechBase = "";
+  let dictation = null;
 
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -7020,17 +7023,24 @@ export async function mountAiWorkspace(root, options = {}) {
     return hass?.locale?.language || hass?.language || navigator.language || "en";
   }
 
-  function stopSpeech() {
+  function resetMicUi() {
     listening = false;
     for (const btn of composerControls(".mic")) {
       btn.classList.remove("listening");
       btn.label = t("dictate");
       btn.querySelector("ha-icon")?.setAttribute("icon", "mdi:microphone");
     }
-    try {
-      recognition?.stop();
-    } catch (_err) {
-      /* already stopped */
+  }
+
+  // discard: the composer text was just sent (or queued/steered) — end the dictation for
+  // good so nothing it still delivers can refill the composer.
+  function stopSpeech({ discard = false } = {}) {
+    resetMicUi();
+    if (discard) {
+      dictationEpoch += 1;
+      dictation?.cancel();
+    } else {
+      dictation?.stop();
     }
     captureTicket += 1;
     const active = capture;
@@ -7066,49 +7076,29 @@ export async function mountAiWorkspace(root, options = {}) {
       showMicHelp();
       return;
     }
-    if (!recognition) {
-      recognition = new SpeechRecognitionAPI();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.onresult = (event) => {
-        let finals = "";
-        let interim = "";
-        for (let i = 0; i < event.results.length; i += 1) {
-          const chunk = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) finals += chunk;
-          else interim += chunk;
-        }
-        const parts = [speechBase, finals, interim].filter((part) => String(part).trim());
-        const spoken = parts.join(" ").replace(/\s+/g, " ").trim();
-        setComposerText(interim ? `${spoken} ` : spoken);
-        resizeComposer();
-      };
-      recognition.onerror = (event) => {
-        if (event.error === "not-allowed") {
-          for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
+    if (!dictation) {
+      dictation = createDictation({
+        Recognition: SpeechRecognitionAPI,
+        getText: () => messageEl.value,
+        setText: (text) => {
+          setComposerText(text);
+          resizeComposer();
+        },
+        language: speechLanguage,
+        onState: (active) => {
+          if (active) {
+            listening = true;
+            setMicListening(true);
+          } else resetMicUi();
+        },
+        onBlocked: () => {
           showMicHelp();
-        }
-        if (event.error !== "no-speech") stopSpeech();
-      };
-      recognition.onend = () => {
-        if (!listening) return;
-        try {
-          recognition.start();
-        } catch (_err) {
-          stopSpeech();
-        }
-      };
+          for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
+        },
+        onFail: showMicHelp,
+      });
     }
-    recognition.lang = speechLanguage();
-    speechBase = messageEl.value.trim();
-    listening = true;
-    setMicListening(true);
-    try {
-      recognition.start();
-    } catch (_err) {
-      stopSpeech();
-      showMicHelp();
-    }
+    dictation.start();
   }
 
   agentMenu?.addEventListener("wa-select", (event) => {
@@ -7269,6 +7259,7 @@ export async function mountAiWorkspace(root, options = {}) {
     capture = null;
     stopSpeech();
     if (!active) return;
+    const epoch = dictationEpoch;
     let wav;
     try {
       wav = await active.stop();
@@ -7287,7 +7278,8 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     const body = await response.json();
     const said = String(body.text || "").trim();
-    if (!said) return;
+    // Sent (or the chat changed) while the text was being recognized: not for this composer.
+    if (!said || epoch !== dictationEpoch) return;
     const base = messageEl.value.trim();
     setComposerText([base, said].filter(Boolean).join(" "));
     resizeComposer();
@@ -7983,6 +7975,9 @@ export async function mountAiWorkspace(root, options = {}) {
       text = messageEl.value.trim();
       attachments = pending.slice();
       if (text || attachments.length) {
+        // What is in the field now is what goes out. End the dictation before any wait, so
+        // a late result (Android sends the final words after stop) cannot refill the field.
+        stopSpeech({ discard: true });
         // Strict FIFO: while prompts wait, a new one goes to the end of the line, never ahead.
         // Steering only applies while a turn runs.
         const route = routeSend({
@@ -8046,7 +8041,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const token = streamToken;
     const abort = new AbortController();
     streamAbort = abort;
-    stopSpeech();
+    stopSpeech({ discard: !keepComposer });
     const speechPlaying = Boolean(
       speakBusy || (replyAudio && !replyAudio.paused && !replyAudio.ended && replyObjectUrl),
     );
@@ -10036,7 +10031,7 @@ export async function mountAiWorkspace(root, options = {}) {
     destroyed = true;
     // Queued prompts of the open chat still go out there, also with the panel closed.
     if (openChat) sendQueueInBackground(openChat);
-    stopSpeech();
+    stopSpeech({ discard: true });
     watchGen += 1;
     routeGen += 1;
     for (const undo of teardown.splice(0)) undo();

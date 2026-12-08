@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b20
+
+- **Dictation no longer refills the input after sending:** when a dictated prompt was sent (send button, Enter, queued or steered), the same text could show up in the input again (mostly on Android). The speech recognizer still delivered its final words after it was stopped and wrote them back. Sending now ends the dictation for good: the recognizer is aborted, late results of that dictation are ignored, the mic button resets. What was in the field at the moment of sending is what goes out; a new dictation afterwards starts normally. A pending speech-to-text result (HA STT engine) is also dropped once the text was sent.
+- Words dictated before Android restarts the recognizer on its own are kept.
+- Frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b19
 
 - **Back to the previous chat works again:** going back (Android back gesture or browser back) after opening another chat from the sidebar shows that chat with its messages, title and usage. Before, an empty "New chat" could show up with the numbers (tokens, $, turns) of the long chat.
