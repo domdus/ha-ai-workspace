@@ -152,7 +152,8 @@ def test_a_cut_off_reply_is_saved_with_a_marker(tmp_path: Path, monkeypatch) -> 
         assert [row.role for row in rows] == ["user", "assistant"]
         assert rows[-1].content == "Half an answer"
         events = json.loads(rows[-1].events)
-        assert events[-1] == {"type": "interrupted"}
+        # Not stopped in the chat: the turn went down with a reload/restart, and the marker says so.
+        assert events[-1] == {"type": "interrupted", "reason": "restart"}
         assert [item.get("name") for item in events[:-1]] == ["GetLiveContext"]
         store.close()
 
@@ -162,8 +163,33 @@ def test_a_cut_off_reply_is_saved_with_a_marker(tmp_path: Path, monkeypatch) -> 
 def test_the_chat_marks_saved_and_live_cut_off_replies() -> None:
     www = Path(__file__).resolve().parents[1] / "custom_components" / "ai_workspace" / "www"
     chat = (www / "chat.js").read_text(encoding="utf-8")
-    assert 'event.type === "interrupted")) markReplyCut(bubble)' in chat
+    assert "const cutKey = cutNoteKey(events);" in chat
     assert 'event.type !== "interrupted"' in chat
-    assert "markReplyCut(assistant);" in chat
+    # A dropped stream alone never writes the note; the server's stored reply does (test_reply_recovery.mjs).
+    assert "markReplyCut(assistant);" not in chat
     i18n = (www / "i18n.js").read_text(encoding="utf-8")
-    assert i18n.count("reply_cut:") == i18n.count("reply_lost:") == 15
+    for key in ("reply_cut", "reply_lost", "reply_cut_stopped", "reply_cut_unknown", "reply_unconfirmed"):
+        assert i18n.count(f"    {key}:") == 15, key
+
+
+def test_a_stopped_reply_is_marked_as_stopped() -> None:
+    async def run():
+        data = {"chat_jobs": set()}
+        seen: list = []
+
+        async def turn():
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                seen.append("s1" in data.get("stopped_chats", ()))
+                raise
+
+        job = asyncio.create_task(turn(), name=http.chat_job_name("s1"))
+        data["chat_jobs"].add(job)
+        await asyncio.sleep(0)
+        assert await http.cancel_chat_job(data, "s1") is True
+        assert seen == [True]
+        assert "s1" not in data["stopped_chats"]
+        assert await http.cancel_chat_job(data, "s2") is False
+
+    asyncio.run(run())

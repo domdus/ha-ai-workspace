@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b21
+
+- **No more false "reply cut off" after switching apps (Android):** when the HA app went to the background while a reply was running, Android cut the connection, and the chat often marked the reply with the red note "The reply stopped here: Home Assistant restarted …" or "The connection dropped before the reply arrived" – although the server finished the reply. Now a dropped connection decides nothing on its own: while the page is hidden the reply keeps waiting ("Thinking"); once the chat is back on screen (visibilitychange, pageshow, focus, online) it asks Home Assistant and shows the stored reply, or follows the one still running.
+- A note only shows when the server confirms it: the stored reply carries the interrupted marker, or no reply was stored at all. Failed requests right after the resume (network not back yet) are retried with backoff (1 s … 15 s); if Home Assistant stays unreachable, a neutral note says so and is replaced as soon as the reply is there.
+- **The note says the real cause:** "Home Assistant restarted or AI Workspace reloaded" only when that happened; a reply stopped in the chat says "Reply stopped here"; older stored replies get a neutral text. Translated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b20
 
 - **Dictation no longer refills the input after sending:** when a dictated prompt was sent (send button, Enter, queued or steered), the same text could show up in the input again (mostly on Android). The speech recognizer still delivered its final words after it was stopped and wrote them back. Sending now ends the dictation for good: the recognizer is aborted, late results of that dictation are ignored, the mic button resets. What was in the field at the moment of sending is what goes out; a new dictation afterwards starts normally. A pending speech-to-text result (HA STT engine) is also dropped once the text was sent.

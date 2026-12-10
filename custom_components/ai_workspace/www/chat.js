@@ -45,6 +45,7 @@ const {
   syncContentVisibility,
 } = await import(`./chat_history.js${CACHE}`);
 const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
+const { pollSession, recoveryStep, cutNoteKey } = await import(`./reply_recovery.js${CACHE}`);
 const {
   draftStoreKey,
   draftSlot,
@@ -1530,6 +1531,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let streaming = false;
   let liveStream = false;
   let watchGen = 0;
+  // The reply whose stream dropped: { id, bubble } until the server said what became of it (reply_recovery.js).
+  let recovering = null;
   let turnStopping = false;
   let turnStopDone = null;
   // Queued prompts belong to their chat; nextTurns is the open chat's own list.
@@ -3373,13 +3376,17 @@ export async function mountAiWorkspace(root, options = {}) {
     return files;
   }
 
-  // A reply that stopped in the middle (Home Assistant restarted or the integration reloaded).
-  function markReplyCut(bubble) {
-    if (!bubble || bubble.querySelector(":scope > .reply-cut")) return;
-    const note = document.createElement("div");
-    note.className = "reply-cut";
-    note.textContent = t("reply_cut");
-    bubble.appendChild(note);
+  // A reply that stopped in the middle. The key says why, as the server stored it (cutNoteKey).
+  function markReplyCut(bubble, key = "reply_cut_unknown") {
+    if (!bubble) return;
+    let note = bubble.querySelector(":scope > .reply-cut");
+    if (!note) {
+      note = document.createElement("div");
+      note.className = "reply-cut";
+      bubble.appendChild(note);
+    }
+    note.dataset.key = key;
+    note.textContent = t(key);
   }
 
   // An automatic notice of a background worker job (job_notice.js): a small system chip, not a user bubble.
@@ -3720,7 +3727,8 @@ export async function mountAiWorkspace(root, options = {}) {
       md.hidden = !content;
       bubble.appendChild(md);
       if (content) bubble.classList.add("has-text");
-      if ((events || []).some((event) => event && event.type === "interrupted")) markReplyCut(bubble);
+      const cutKey = cutNoteKey(events);
+      if (cutKey) markReplyCut(bubble, cutKey);
       const suggestion = suggestionOf(events);
       if (suggestion) showNewChatHint(bubble, suggestion);
       const continued = continuedOf(events);
@@ -6517,6 +6525,8 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!messages.length) return false;
     const lastBubble = bubbles[bubbles.length - 1];
     if (lastBubble.classList.contains("streaming") || lastBubble.classList.contains("error")) return true;
+    // A note the chat added itself (not from the stored reply) gives way to what the server has.
+    if (lastBubble.classList.contains("reply-unconfirmed")) return true;
     // A reply split by steered messages: all its parts together are the stored text.
     const shown = turnText(lastBubble).trim();
     const stored = String(messages[messages.length - 1].content || "").trim();
@@ -6647,73 +6657,121 @@ export async function mountAiWorkspace(root, options = {}) {
     // an already-finished chat (overlay resume, visibility, etc.).
     let sawPending = Boolean(logEl.querySelector(".bubble.assistant.streaming"));
     // Polling every 2 seconds for up to an hour; following a live reply does not use up attempts.
-    for (let attempt = 0; attempt < 1800; attempt += 1) {
-      if (gen !== watchGen || sessionId !== id || liveStream || !chatVisible()) return false;
-      let session;
-      try {
-        const pendingResponse = await apiFetch(sessionMessagesUrl(API, id));
-        if (gen !== watchGen || sessionId !== id || liveStream) return false;
-        if (pendingResponse?.status === 404) {
-          chatGone();
-          return false;
-        }
-        if (!pendingResponse?.ok) return false;
-        session = await pendingResponse.json();
-      } catch (error) {
-        if (!isDisconnect(error) && attempt > 2) return false;
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        continue;
-      }
-      if (session.pending) {
+    // Failed fetches (network not back yet after a resume) are tried again with backoff.
+    const result = await pollSession({
+      fetchSession: () => apiFetch(sessionMessagesUrl(API, id)),
+      follow: () => followLive(id, gen),
+      isStale: () => gen !== watchGen || sessionId !== id || liveStream,
+      isVisible: chatVisible,
+      sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+      now: () => performance.now(),
+      onPending: () => {
         sawPending = true;
         ensureThinkingBubble();
-        const followed = performance.now();
-        if (await followLive(id, gen)) {
-          // A follow that ends at once (dropped connection) must not turn into a tight loop.
-          if (performance.now() - followed < 2000) await new Promise((resolve) => window.setTimeout(resolve, 1000));
-          else attempt -= 1;
-          continue;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        continue;
-      }
-      mergeHistoryTail(chatHistory, session);
-      const merged = { ...session, messages: chatHistory.messages };
-      if (needsPaint(merged)) paintSession(merged);
-      else {
-        const live = logEl.querySelector(".bubble.assistant.streaming");
-        if (live) {
-          live.classList.remove("streaming");
-          stampReply(live);
-          setActivity(live, "");
-        }
-        // Nothing runs any more, so no tool chip can still be busy. Without this a reply
-        // followed after a dropped connection kept "Calling N tools" and its shimmer.
-        settleTools(logEl);
-      }
-      streaming = false;
-      resizeComposer();
-      syncCopyChat();
-      applySessionTitle(id, session.title);
-      bumpSession(id, session.title, session.pinned);
-      writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
-      markRead(id, chatHistory.messages);
-      if (sawPending) {
-        // A reply that ended while the page was away may have left a steer message queued.
-        syncSteers(id).then((added) => {
-          if (added && id === sessionId) resumeQueue(id);
-        });
-      }
-      if (sawPending && voice.speak && voice.tts) {
-        const leftover = speechTail(speakRaw, lastAssistantText());
-        if (leftover) {
-          feedSpeech(leftover);
-          drainSpeech(true);
-        }
-      }
-      return true;
+      },
+    });
+    if (result.kind === "gone") {
+      if (recovering?.id === id) recovering = null;
+      chatGone();
+      return false;
     }
-    return false;
+    if (result.kind === "gave_up") {
+      if (gen === watchGen && sessionId === id) replyUnconfirmed(id);
+      return false;
+    }
+    if (result.kind !== "session") return false;
+    const session = result.session;
+    const step = recovering?.id === id ? recoveryStep(result) : "";
+    mergeHistoryTail(chatHistory, session);
+    const merged = { ...session, messages: chatHistory.messages };
+    if (needsPaint(merged)) paintSession(merged);
+    else {
+      const live = logEl.querySelector(".bubble.assistant.streaming");
+      if (live) {
+        live.classList.remove("streaming");
+        stampReply(live);
+        setActivity(live, "");
+      }
+      // Nothing runs any more, so no tool chip can still be busy. Without this a reply
+      // followed after a dropped connection kept "Calling N tools" and its shimmer.
+      settleTools(logEl);
+    }
+    if (step) finishRecovery(id, step);
+    streaming = false;
+    resizeComposer();
+    syncCopyChat();
+    applySessionTitle(id, session.title);
+    bumpSession(id, session.title, session.pinned);
+    writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
+    markRead(id, chatHistory.messages);
+    if (sawPending) {
+      // A reply that ended while the page was away may have left a steer message queued.
+      syncSteers(id).then((added) => {
+        if (added && id === sessionId) resumeQueue(id);
+      });
+    }
+    if (sawPending && voice.speak && voice.tts) {
+      const leftover = speechTail(speakRaw, lastAssistantText());
+      if (leftover) {
+        feedSpeech(leftover);
+        drainSpeech(true);
+      }
+    }
+    return true;
+  }
+
+  // The stream of a reply dropped: the bubble stays neutral ("Thinking") until the server says
+  // what became of it. Hidden page: nothing is decided now; visibilitychange/pageshow/focus/online look again.
+  function awaitRecovery(id, bubble) {
+    recovering = { id, bubble };
+    bubble.classList.remove("error", "reply-unconfirmed");
+    bubble.querySelector(":scope > .reply-cut")?.remove();
+    bubble.classList.add("streaming");
+    ensureActivitySlot(bubble);
+    setActivity(bubble, t("thinking"));
+    streaming = true;
+    resizeComposer();
+  }
+
+  // Back on screen (or online again) with a reply still undecided: ask the server.
+  function retryRecovery() {
+    if (recovering && recovering.id === sessionId && !liveStream && chatVisible()) watchPending(sessionId);
+  }
+
+  // The server answered after a dropped stream. The chat was painted from it already (complete
+  // reply, or the stored reply with its interrupted note); only "nothing stored" needs a note here.
+  function finishRecovery(id, step) {
+    if (recovering?.id !== id) return;
+    recovering = null;
+    // Prompts queued behind the reply go out now (no-op when the send itself already flushes them).
+    if (nextTurns.length) window.setTimeout(() => resumeQueue(id), 0);
+    if (step !== "lost") return;
+    const last = [...logEl.querySelectorAll(".bubble")].pop();
+    if (!last || !last.classList.contains("user")) return;
+    const bubble = addBubble("assistant", "", [], { animate: false, follow: false });
+    const node = bubble.querySelector(".text");
+    if (node) {
+      setMarkdown(node, t("reply_lost"));
+      node.hidden = false;
+    }
+    bubble.classList.add("error", "has-text");
+    stampReply(bubble);
+  }
+
+  // Home Assistant did not answer for about a minute: say so without guessing a cause. The
+  // reply stays wanted: the next visibilitychange, focus or online event looks again.
+  function replyUnconfirmed(id) {
+    if (recovering?.id !== id) return;
+    const bubble = recovering.bubble?.isConnected ? recovering.bubble : logEl.querySelector(".bubble.assistant.streaming");
+    streaming = false;
+    resizeComposer();
+    if (!bubble) return;
+    bubble.classList.remove("streaming");
+    settleTools(bubble);
+    settleTurnParts(bubble);
+    setActivity(bubble, "");
+    bubble.classList.add("reply-unconfirmed");
+    markReplyCut(bubble, "reply_unconfirmed");
   }
 
   async function readSSE(response, onEvent) {
@@ -8089,6 +8147,7 @@ export async function mountAiWorkspace(root, options = {}) {
     let busyRetry = false;
     let chatId = "";
     liveStream = true;
+    recovering = null;
     try {
       if (token !== streamToken) return;
       if (!sessionId) {
@@ -8285,31 +8344,12 @@ export async function mountAiWorkspace(root, options = {}) {
       liveStream = false;
       let followUp = true;
       if (recover && sessionId === chatId) {
-        assistant.classList.remove("error");
+        // The stream dropped (Android pauses a hidden page, a network blip): only the server
+        // knows whether the reply still runs, is complete, or was cut off. Until it said so the
+        // bubble stays neutral; a hidden page is asked again once it is back (retryRecovery).
+        awaitRecovery(chatId, assistant);
         const found = await watchPending(chatId);
         followUp = found;
-        if (!found) {
-          streaming = false;
-          assistant.classList.remove("streaming");
-          stampReply(assistant);
-          settleTools(assistant);
-          settleTurnParts(assistant);
-          setActivity(assistant, "");
-          if (!streamFull) {
-            assistant.classList.add("error");
-            const node = assistant.querySelector(".text");
-            if (node && !node.content) {
-              // The connection dropped and the reply did not show up; say so instead of "Thinking".
-              setMarkdown(node, t("reply_lost"));
-              node.hidden = false;
-              assistant.classList.add("has-text");
-            } else {
-              // Part of the reply arrived, then it stopped: do not let it look finished.
-              assistant.classList.remove("error");
-              markReplyCut(assistant);
-            }
-          }
-        }
       } else {
         streaming = false;
         settleTools(assistant);
@@ -9939,6 +9979,7 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(window, "focus", loadDictate);
   listen(window, "beforeunload", warnUnsaved);
   listen(window, "online", reconcileQueue);
+  listen(window, "online", retryRecovery);
   const reconcileTimer = window.setInterval(reconcileQueue, 10000);
   teardown.push(() => window.clearInterval(reconcileTimer));
   listen(document, "visibilitychange", () => {
@@ -9975,6 +10016,7 @@ export async function mountAiWorkspace(root, options = {}) {
   // Android app (WebView) back in front: not every resume fires visibilitychange.
   listen(window, "focus", () => {
     if (!document.hidden) refreshPending();
+    retryRecovery();
   });
 
   const startRoute = compact || !routed ? { view: "chat", sessionId: "" } : workspaceRoute();

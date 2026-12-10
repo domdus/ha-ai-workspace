@@ -1299,11 +1299,17 @@ async def cancel_chat_job(data: dict[str, Any], session_id: str) -> bool:
     """Stop the in-flight turn so the next message can use the chat lock."""
     name = chat_job_name(session_id)
     jobs = [job for job in list(data.get("chat_jobs") or set()) if job.get_name() == name and not job.done()]
-    for job in jobs:
-        job.cancel()
     if not jobs:
         return False
-    await asyncio.gather(*jobs, return_exceptions=True)
+    # Asked for in this chat: the stored reply says "stopped", not "Home Assistant restarted".
+    stopped = data.setdefault("stopped_chats", set())
+    stopped.add(session_id)
+    for job in jobs:
+        job.cancel()
+    try:
+        await asyncio.gather(*jobs, return_exceptions=True)
+    finally:
+        stopped.discard(session_id)
     return True
 
 
@@ -2188,7 +2194,13 @@ class ChatView(HomeAssistantView):
                     answer = merge_reply_text("".join(parts), final)
                     if answer or tools:
                         # Marked, so the chat says the reply was cut off instead of looking finished.
-                        cut = [*tools, *([fallback_line] if fallback_line else []), {"type": "interrupted"}]
+                        # Why: stopped in the chat, or the turn went down with Home Assistant / the integration.
+                        reason = "stopped" if session.id in (data.get("stopped_chats") or ()) else "restart"
+                        cut = [
+                            *tools,
+                            *([fallback_line] if fallback_line else []),
+                            {"type": "interrupted", "reason": reason},
+                        ]
                         try:
                             await asyncio.shield(_store_reply(hass, store, session.id, answer, cut))
                         except Exception:
