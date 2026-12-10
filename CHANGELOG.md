@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b24
+
+- **Swipe direction swapped (slider model):** the composer bar is now pushed like a slider, not paged like a gallery. Swipe from left to right (bar pushed to the right) = **next** chat in the carousel order (unread newest first, then pinned, then the rest by recency); swipe from right to left (bar pushed to the left) = **previous** chat / back to where you started. The bounce at either end follows the finger as before; the 24px screen-edge exclusion (Android back gesture) is unchanged.
+- First-time hint: the composer now slides about 40px to the **right** and springs back, twice (text only with "reduce motion"); the hint text stays "← → Swipe to switch between chats".
+- Option description under Chat updated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b23
 
 - **Swipe through all chats (carousel):** swiping on the empty message box now goes through every chat, not only those with a new reply. Order: chats with an unread reply (newest first), then pinned chats (sidebar pin order), then all other chats by recency, as in the sidebar. Swipe left = next chat, swipe right = previous one, back to the chat you started from. At either end a short rubber-band bounce, no wrap-around.

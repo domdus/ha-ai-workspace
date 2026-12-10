@@ -4,7 +4,8 @@
  * Pure helpers (no DOM), so the gesture rules, the order and the carousel are testable:
  *   swipeStart / swipeMove / swipeEnd – horizontal intent on the composer bar
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
- *   createSwipeCarousel             – frozen order per swipe sequence, left = next, right = back
+ *   swipeStepOf                     – finger direction → carousel step (right = next, left = back)
+ *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
  *   swipeNudgeFrames                – the first-time hint animation
  */
 
@@ -56,7 +57,7 @@ export function swipeMove(state, x, y) {
   return next;
 }
 
-/** The finger lifted: "left" (next chat), "right" (previous chat) or null (nothing). */
+/** The finger lifted: "left" / "right" (the direction the finger moved) or null (nothing). */
 export function swipeEnd(state, x, y) {
   if (!state) return null;
   const done = Number.isFinite(x) && Number.isFinite(y) ? swipeMove(state, x, y) : state;
@@ -71,6 +72,16 @@ export function swipeFollow(dx) {
   const value = Number(dx) || 0;
   const moved = Math.min(SWIPE_FOLLOW_MAX_PX, Math.abs(value) * SWIPE_FOLLOW_FACTOR);
   return value < 0 ? -moved : moved;
+}
+
+/**
+ * Slider model (1.6.4b24): the bar is pushed like a pointer, not a gallery page.
+ * Finger left→right ("right") = the next chat in the carousel order; right→left ("left") = back.
+ */
+export function swipeStepOf(dir) {
+  if (dir === "right") return "next";
+  if (dir === "left") return "prev";
+  return "";
 }
 
 function stamp(value) {
@@ -112,7 +123,7 @@ export function unreadTargets(chats, currentId = "") {
 
 /**
  * A carousel over all chats with a frozen order. The first swipe of a sequence takes a snapshot:
- * [open chat, ...swipeOrder()]. Left = next, right = previous (back to where the sequence began);
+ * [open chat, ...swipeOrder()]. "next" goes forward, "prev" back to where the sequence began;
  * no wrap-around, the ends bounce. Opening or reading a chat does not reshuffle it while swiping.
  * The snapshot is dropped after `ttl` ms without a swipe, when the open chat is no longer the one
  * the carousel stands on, or by reset() (a chat opened by other means).
@@ -128,7 +139,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
     live && now - last < ttl && String(currentId || "") === (index >= 0 ? ids[index] : "");
   return {
     /**
-     * One swipe. build(currentId) gives the current order (swipeOrder); exists(id) says the chat
+     * One swipe (step: "next" | "prev", see swipeStepOf). build(currentId) gives the current order (swipeOrder); exists(id) says the chat
      * still exists. Returns the chat to open, or "" (an end: bounce).
      */
     step(dir, { currentId = "", build, exists = () => true, now = Date.now() } = {}) {
@@ -140,7 +151,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
         live = true;
       }
       last = now;
-      const delta = dir === "left" ? 1 : -1;
+      const delta = dir === "next" ? 1 : -1;
       for (let at = index + delta; at >= 0 && at < ids.length; at += delta) {
         if (!exists(ids[at])) continue;
         index = at;
@@ -163,7 +174,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
         list = current ? [current, ...order.filter((id) => id !== current)] : [...order];
         at = current ? 0 : -1;
       }
-      const delta = dir === "left" ? 1 : -1;
+      const delta = dir === "next" ? 1 : -1;
       for (let i = at + delta; i >= 0 && i < list.length; i += delta) if (exists(list[i])) return list[i];
       return "";
     },
@@ -173,7 +184,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
   };
 }
 
-// First-time hint: the composer slides ~40px left and springs back, twice with a short pause.
+// First-time hint: the composer slides ~40px right (towards "next") and springs back, twice.
 export const SWIPE_NUDGE_PX = 40;
 export const SWIPE_NUDGE_MS = 1700;
 
@@ -181,15 +192,15 @@ export const SWIPE_NUDGE_MS = 1700;
 export function swipeNudgeFrames(reduceMotion = false) {
   if (reduceMotion) return [];
   const x = (px) => ({ transform: `translateX(${px}px)` });
-  const out = -SWIPE_NUDGE_PX;
+  const out = SWIPE_NUDGE_PX;
   return [
     { ...x(0), offset: 0 },
     { ...x(out), offset: 0.16, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(6), offset: 0.3 },
+    { ...x(-6), offset: 0.3 },
     { ...x(0), offset: 0.38 },
     { ...x(0), offset: 0.56 },
     { ...x(out), offset: 0.72, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(6), offset: 0.86 },
+    { ...x(-6), offset: 0.86 },
     { ...x(0), offset: 1 },
   ];
 }

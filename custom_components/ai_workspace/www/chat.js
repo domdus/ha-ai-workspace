@@ -49,6 +49,7 @@ const {
   swipeStart,
   swipeMove,
   swipeEnd,
+  swipeStepOf,
   swipeFollow,
   swipeOrder,
   createSwipeCarousel,
@@ -8587,7 +8588,8 @@ export async function mountAiWorkspace(root, options = {}) {
   }, { capture: true });
   // --- Swipe on the composer between chats (touch only, chat_swipe.js) ---
   // A carousel over all chats: unread replies (newest first), then pinned, then the rest by
-  // recency. The order is frozen per swipe sequence. Left: next, right: previous; the ends bounce.
+  // recency. The order is frozen per swipe sequence. Slider model: finger left→right = next chat,
+  // right→left = previous; the ends bounce.
   // Only on the input row, only while it is empty; vertical moves and taps stay with the browser.
 
   function swipeAllowed() {
@@ -8682,7 +8684,7 @@ export async function mountAiWorkspace(root, options = {}) {
     });
   }
 
-  // Nothing to go to: a short rubber band, nothing else.
+  // Nothing to go to: a short rubber band in the direction the finger pushed (dir), nothing else.
   function swipeBounce(dir, fromX = 0) {
     resetSwipeDrag();
     if (reduceMotion || typeof box?.animate !== "function") return;
@@ -8768,7 +8770,7 @@ export async function mountAiWorkspace(root, options = {}) {
     swipeNudge();
   }
 
-  // The hint also shows the gesture: the composer slides left and springs back, twice.
+  // The hint also shows the gesture: the composer slides right (next) and springs back, twice.
   // Reduced motion: text only.
   function swipeNudge() {
     const frames = swipeNudgeFrames(reduceMotion);
@@ -8794,7 +8796,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function runSwipe(dir, fromX) {
     markSwipeHintSeen();
-    const id = swipeCarousel.step(dir, {
+    const id = swipeCarousel.step(swipeStepOf(dir), {
       currentId: freshChat ? "" : sessionId,
       build: (current) => swipeOrder(swipeChatsList(), current),
       exists: swipeExists,
