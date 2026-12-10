@@ -2,6 +2,17 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b26
+
+- **Swipe between chats like Android's gesture bar:** while you drag on the empty message box, the **whole chat view** (header with title and usage line, messages, composer) follows the finger, and the neighbouring chat slides in right next to it as a live preview (its title and newest ~10 messages; skeleton lines until it has loaded, then filled in). Subtle gap, rounded corners and a slight scale-down while dragging.
+- **Direction as on Android:** finger left → right = **next** chat in the carousel order (unread newest first, then pinned, then the rest by recency); the open chat slides out to the right, the next one comes in from the left. Right → left = back to the chat you came from. At either end a rubber band. The order stays frozen while you swipe, as before.
+- **Release:** past about 35 % of the width or with a quick flick the chat switches (snap ~250 ms, ease-out); otherwise it springs back. The switch uses the normal open path (address/history, cache, paged history, usage line, marked as read) and swaps preview and real view without a jump, at the bottom of the chat. A reply that is still running in the target shows live after the switch.
+- Both neighbours are prefetched when a drag starts, the next ones after every switch (memory only, newest page).
+- The title toast on a switch is gone (the preview shows the title, with the unread dot or pin); light haptic stays.
+- First-time hint: the whole view slides about 40px to the **right** and back, twice (text only with "reduce motion"; snaps are instant then too).
+- Touch only; desktop unchanged. Same option (**Swipe between chats**, on by default); description updated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b25
 
 - **Swipe direction back to the 1.6.4b23 mapping (gallery/carousel):** swipe from right to left (bar pushed to the left) = **next** chat in the carousel order; swipe from left to right = **previous** chat / back to where you started. Everything else from 1.6.4b24 stays (bounce follows the finger, 24px edge exclusion, carousel order).

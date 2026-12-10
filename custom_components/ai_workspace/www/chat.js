@@ -26,6 +26,7 @@ const {
   clearChatCache,
   sameChat,
   olderCount,
+  trimChatForCache,
   loadOutcome,
   anyUnread,
   timeoutSignal,
@@ -48,9 +49,17 @@ const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
 const {
   swipeStart,
   swipeMove,
-  swipeEnd,
+  swipeDirOf,
   swipeStepOf,
-  swipeFollow,
+  swipeTrack,
+  swipeVelocity,
+  swipeRelease,
+  swipeFrame,
+  swipeSnapTarget,
+  swipeSnapMs,
+  swipePeekPlan,
+  createPeekStore,
+  SWIPE_SNAP_EASING,
   swipeOrder,
   createSwipeCarousel,
   swipeNudgeFrames,
@@ -1408,7 +1417,12 @@ export async function mountAiWorkspace(root, options = {}) {
   let swipeToastTimer = 0;
   let swipeHintShown = false;
   let swipeOpening = "";
+  let swipeDrag = null;
+  let swipeSettling = false;
   const swipeCarousel = createSwipeCarousel();
+  // Newest pages of neighbouring chats for the swipe preview (memory only, chat_swipe.js).
+  const peekStore = createPeekStore();
+  const peekLoads = new Map();
   let sessionId = "";
   let sessionLoad = Promise.resolve();
   let freshChat = false;
@@ -5759,6 +5773,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     clearChatCache(localStorage, chatCacheSlot(), { id: session.id });
+    peekStore.drop(session.id);
     if (session.id === sessionId) startNewChat();
     chatQueues.drop(session.id);
     dropDraft(session.id);
@@ -6375,7 +6390,8 @@ export async function mountAiWorkspace(root, options = {}) {
     if (compact) localStorage.setItem("ai_workspace_session", id);
     if (!fromUrl) goToSession(id);
     // The last chat seen in this browser paints at once; the server's answer replaces it if it differs.
-    const cached = readChatCache(localStorage, chatCacheSlot(), id);
+    // Swiped to (or prefetched for the swipe preview): the same newest page, kept in memory.
+    const cached = readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id);
     if (cached) {
       setChatChoice(cached.provider, cached.model);
       paintSession(cached, gen);
@@ -6404,6 +6420,7 @@ export async function mountAiWorkspace(root, options = {}) {
       clearLoadState();
       // Only a chat that is really gone falls back to a new chat.
       clearChatCache(localStorage, chatCacheSlot(), { id });
+      peekStore.drop(id);
       chatQueues.drop(id);
       dropDraft(id);
       sessionId = "";
@@ -6432,6 +6449,8 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     ensureHistoryLoadMore();
     writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
+    const peekRow = trimChatForCache(sessionForCache(session));
+    if (peekRow) peekStore.set(id, peekRow);
     if (Array.isArray(session.approvals)) syncApprovals(session.approvals, id);
     selectSessionRow(id);
     // Queued prompts of this chat (written before switching away) go on from here.
@@ -8587,9 +8606,11 @@ export async function mountAiWorkspace(root, options = {}) {
     form.requestSubmit();
   }, { capture: true });
   // --- Swipe on the composer between chats (touch only, chat_swipe.js) ---
-  // A carousel over all chats: unread replies (newest first), then pinned, then the rest by
-  // recency. The order is frozen per swipe sequence. Gallery model: finger right→left = next chat,
-  // left→right = previous; the ends bounce.
+  // Like Android's gesture bar: the whole chat view follows the finger and the neighbouring chat
+  // slides in next to it as a live preview (title + newest messages; skeleton lines until loaded).
+  // Finger left→right = next chat in the carousel order (unread newest first, pinned, the rest by
+  // recency; frozen per swipe sequence), it comes in from the left; right→left = back. Release past
+  // ~35 % of the width or with a flick switches, anything else springs back; the ends rubber-band.
   // Only on the input row, only while it is empty; vertical moves and taps stay with the browser.
 
   function swipeAllowed() {
@@ -8601,7 +8622,7 @@ export async function mountAiWorkspace(root, options = {}) {
     wrap?.classList.toggle("swipe-chats", swipeAllowed());
     if (!swipeChats) {
       swipeCarousel.reset();
-      resetSwipeDrag();
+      dropSwipeDrag();
       root.querySelector(".swipe-toast.is-hint")?.remove();
     }
   }
@@ -8650,10 +8671,12 @@ export async function mountAiWorkspace(root, options = {}) {
     return sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`) || null;
   }
 
-  function swipeTitle(id) {
-    const row = swipeRow(id);
-    const listed = cachedSessions.find((session) => session?.id === id);
-    return displayTitle(row?.dataset.title || listed?.title || "");
+  function swipeCarouselArgs() {
+    return {
+      currentId: freshChat ? "" : sessionId,
+      build: (current) => swipeOrder(swipeChatsList(), current),
+      exists: swipeExists,
+    };
   }
 
   function inSwipeArea(event) {
@@ -8669,37 +8692,269 @@ export async function mountAiWorkspace(root, options = {}) {
     return area;
   }
 
-  function resetSwipeDrag() {
-    if (!box) return;
-    box.classList.remove("is-swiping");
-    box.style.transform = "";
+  // Newest page of a neighbour, fetched once when a drag starts (and after each switch), so its
+  // preview and the switch itself paint at once. Low priority: the open chat goes first.
+  function swipePrefetch(id) {
+    if (!id || peekStore.fresh(id)) return null;
+    if (peekLoads.has(id)) return peekLoads.get(id);
+    const work = apiFetch(sessionMessagesUrl(API, id), { priority: "low" }, { timeout: LOAD_TIMEOUT_MS })
+      .then(async (response) => (response?.ok ? response.json() : null))
+      .catch(() => null)
+      .then((body) => {
+        peekLoads.delete(id);
+        const row = body ? trimChatForCache({ ...body, id }) : null;
+        if (row) peekStore.set(id, row);
+        if (row) fillSwipePeek(id);
+        return row;
+      });
+    peekLoads.set(id, work);
+    return work;
   }
 
-  function settleSwipe(fromX) {
-    resetSwipeDrag();
-    if (reduceMotion || !fromX || typeof box?.animate !== "function") return;
-    box.animate([{ transform: `translateX(${fromX}px)` }, { transform: "translateX(0)" }], {
-      duration: 180,
-      easing: "cubic-bezier(0.2, 0, 0, 1)",
+  function prefetchSwipeNeighbours() {
+    if (!swipeAllowed() || !touchScreen()) return;
+    const args = swipeCarouselArgs();
+    swipePrefetch(swipeCarousel.peek("next", args));
+    swipePrefetch(swipeCarousel.peek("prev", args));
+  }
+
+  // What a chat looked like when it was last open here (so swiping back has its preview).
+  function rememberOpenChat() {
+    if (freshChat || !sessionId) return;
+    const base = peekStore.get(sessionId) || readChatCache(localStorage, chatCacheSlot(), sessionId);
+    if (!base) return;
+    const messages = chatHistory.messages.length ? chatHistory.messages : base.messages;
+    const row = trimChatForCache({ ...base, title: base.title, messages });
+    if (row) peekStore.set(sessionId, row);
+  }
+
+  function swipePeekRow(id) {
+    return peekStore.get(id) || readChatCache(localStorage, chatCacheSlot(), id);
+  }
+
+  // The preview card: built once per drag (plain text, no markdown, at most ~10 messages).
+  function buildSwipePeek(id, rect, host) {
+    const el = document.createElement("div");
+    el.className = "swipe-peek";
+    el.dataset.sessionId = id;
+    el.setAttribute("aria-hidden", "true");
+    el.style.left = `${rect.left - host.left}px`;
+    el.style.top = `${rect.top - host.top}px`;
+    el.style.width = `${rect.width}px`;
+    el.style.height = `${rect.height}px`;
+    const headHeight = headerEl && !chatEl.classList.contains("welcome") ? headerEl.offsetHeight : 0;
+    if (headHeight) el.style.setProperty("--swipe-peek-head", `${headHeight}px`);
+    if (box) el.style.setProperty("--swipe-peek-composer", `${box.offsetHeight}px`);
+    const head = document.createElement("div");
+    head.className = "swipe-peek-head";
+    const title = document.createElement("h1");
+    title.className = "swipe-peek-title";
+    head.append(title);
+    const log = document.createElement("div");
+    log.className = "swipe-peek-log";
+    const bar = document.createElement("div");
+    bar.className = "swipe-peek-composer";
+    el.append(head, log, bar);
+    fillSwipePeekEl(el, id);
+    wrap.append(el);
+    return el;
+  }
+
+  function fillSwipePeekEl(el, id) {
+    const plan = swipePeekPlan(swipePeekRow(id), swipeRow(id)?.dataset.title || "");
+    const title = el.querySelector(".swipe-peek-title");
+    title.textContent = displayTitle(plan.title);
+    const mark = swipeMark(id);
+    if (mark === "unread") {
+      const dot = document.createElement("span");
+      dot.className = "swipe-peek-dot";
+      title.append(dot);
+    } else if (mark === "pinned") {
+      const pin = document.createElement("ha-icon");
+      pin.className = "swipe-peek-pin";
+      pin.setAttribute("icon", "mdi:pin-outline");
+      title.append(pin);
+    }
+    const log = el.querySelector(".swipe-peek-log");
+    el.classList.toggle("is-loading", plan.skeleton);
+    if (plan.skeleton) {
+      const lines = [[["user", [58]]], [["assistant", [92, 78, 46]]], [["user", [40]]], [["assistant", [86, 60]]]];
+      log.innerHTML = lines
+        .map(([[role, widths]]) => `<div class="swipe-peek-msg ${role}"><div class="skeleton-text">${skeletonLines(widths)}</div></div>`)
+        .join("");
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const message of plan.messages) {
+      const item = document.createElement("div");
+      item.className = `swipe-peek-msg ${message.role}`;
+      item.textContent = message.text;
+      frag.append(item);
+    }
+    if (plan.empty) {
+      const empty = document.createElement("p");
+      empty.className = "swipe-peek-empty";
+      empty.textContent = t("empty");
+      frag.append(empty);
+    }
+    log.replaceChildren(frag);
+  }
+
+  // A neighbour arrived while its skeleton is on screen: fill it in.
+  function fillSwipePeek(id) {
+    for (const side of Object.values(swipeDrag?.peeks || {})) {
+      if (side?.id === id && side.el?.classList.contains("is-loading")) fillSwipePeekEl(side.el, id);
+    }
+  }
+
+  function swipeTargetOf(dir) {
+    if (!swipeDrag) return "";
+    return swipeDrag.targets[swipeStepOf(dir)] || "";
+  }
+
+  function beginSwipeDrag() {
+    dropSwipeDrag();
+    const rect = chatEl.getBoundingClientRect();
+    const host = wrap.getBoundingClientRect();
+    const args = swipeCarouselArgs();
+    const targets = { next: swipeCarousel.peek("next", args), prev: swipeCarousel.peek("prev", args) };
+    // "right" (next) comes in from the left, "left" (back) from the right.
+    const peeks = {};
+    for (const dir of ["right", "left"]) {
+      const id = targets[swipeStepOf(dir)];
+      if (id) peeks[dir] = { id, el: buildSwipePeek(id, rect, host) };
+    }
+    swipeDrag = { width: rect.width || 1, targets, peeks, dx: 0, raf: 0 };
+    swipePrefetch(targets.next);
+    swipePrefetch(targets.prev);
+    closeAttachMenu();
+    wrap.classList.add("swipe-dragging");
+    chatEl.classList.add("is-swipe-card");
+  }
+
+  function paintSwipeCards(frame, dir) {
+    chatEl.style.transform = `translate3d(${frame.x}px, 0, 0) scale(${frame.scale})`;
+    chatEl.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
+    for (const [side, peek] of Object.entries(swipeDrag?.peeks || {})) {
+      const shown = side === dir && frame.peekX != null;
+      peek.el.classList.toggle("is-shown", shown);
+      if (!shown) continue;
+      peek.el.style.transform = `translate3d(${frame.peekX}px, 0, 0) scale(${frame.scale})`;
+      peek.el.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
+    }
+  }
+
+  // One write per frame, whatever the pointer rate.
+  function moveSwipeDrag(dx) {
+    if (!swipeDrag) return;
+    swipeDrag.dx = dx;
+    if (swipeDrag.raf) return;
+    swipeDrag.raf = requestAnimationFrame(() => {
+      if (!swipeDrag) return;
+      swipeDrag.raf = 0;
+      const dir = swipeDirOf(swipeDrag.dx);
+      paintSwipeCards(swipeFrame(swipeDrag.dx, swipeDrag.width, { hasTarget: Boolean(swipeTargetOf(dir)) }), dir);
     });
   }
 
-  // Nothing to go to: a short rubber band in the direction the finger pushed (dir), nothing else.
-  function swipeBounce(dir, fromX = 0) {
-    resetSwipeDrag();
-    if (reduceMotion || typeof box?.animate !== "function") return;
-    const out = dir === "left" ? -14 : 14;
-    box.animate(
-      [
-        { transform: `translateX(${fromX || out}px)` },
-        { transform: `translateX(${-out * 0.35}px)` },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 280, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    );
+  function clearSwipeCard() {
+    chatEl.style.transition = "";
+    chatEl.style.transform = "";
+    chatEl.style.borderRadius = "";
+    chatEl.classList.remove("is-swipe-card");
+    wrap?.classList.remove("swipe-dragging");
   }
 
-  function swipeToast(text, { hint = false, icon = "", mark = "" } = {}) {
+  // Drop the gesture at once (option off, cancelled, teardown): no animation.
+  function dropSwipeDrag() {
+    const drag = swipeDrag;
+    swipeDrag = null;
+    if (drag?.raf) cancelAnimationFrame(drag.raf);
+    for (const peek of Object.values(drag?.peeks || {})) peek.el.remove();
+    clearSwipeCard();
+  }
+
+  // Both cards to where they end (commit: open chat out, preview in; else back), ~250 ms ease-out.
+  function snapSwipeCards(commit, dir) {
+    const drag = swipeDrag;
+    if (drag?.raf) {
+      cancelAnimationFrame(drag.raf);
+      drag.raf = 0;
+    }
+    const to = swipeSnapTarget(commit, dir, drag?.width || 1);
+    const ms = swipeSnapMs(reduceMotion);
+    const peek = drag?.peeks[dir]?.el || null;
+    const moving = [chatEl, peek].filter(Boolean);
+    for (const el of moving) el.style.transition = ms ? `transform ${ms}ms ${SWIPE_SNAP_EASING}, border-radius ${ms}ms ${SWIPE_SNAP_EASING}` : "none";
+    if (ms) chatEl.getBoundingClientRect();
+    chatEl.style.transform = to.x ? `translate3d(${to.x}px, 0, 0)` : "translate3d(0, 0, 0)";
+    chatEl.style.borderRadius = "";
+    if (peek && to.peekX != null) {
+      peek.classList.add("is-shown");
+      peek.style.transform = `translate3d(${to.peekX}px, 0, 0)`;
+      peek.style.borderRadius = "";
+    }
+    return new Promise((resolve) => (ms ? window.setTimeout(resolve, ms + 20) : resolve()));
+  }
+
+  async function cancelSwipeDrag(dir) {
+    if (!swipeDrag) return;
+    swipeSettling = true;
+    const drag = swipeDrag;
+    try {
+      await snapSwipeCards(false, dir || swipeDirOf(drag.dx));
+    } finally {
+      if (swipeDrag === drag) dropSwipeDrag();
+      swipeSettling = false;
+    }
+  }
+
+  // Commit: the preview takes the place of the chat view, the chat opens the normal way under it
+  // (URL/history, cache, paged history, usage line, mark read), then the preview fades away.
+  async function commitSwipeDrag(dir) {
+    const drag = swipeDrag;
+    if (!drag) return;
+    swipeSettling = true;
+    try {
+      await finishSwipeCommit(drag, dir);
+    } finally {
+      swipeSettling = false;
+      if (swipeDrag === drag) dropSwipeDrag();
+    }
+    prefetchSwipeNeighbours();
+  }
+
+  async function finishSwipeCommit(drag, dir) {
+    markSwipeHintSeen();
+    navigator.vibrate?.(10);
+    await snapSwipeCards(true, dir);
+    const peek = drag.peeks[dir]?.el || null;
+    const id = swipeCarousel.step(swipeStepOf(dir), swipeCarouselArgs());
+    if (!id) return;
+    // Keep the preview; everything else of the gesture goes.
+    if (peek) peek.classList.add("is-covering");
+    for (const [side, other] of Object.entries(drag.peeks)) if (side !== dir) other.el.remove();
+    if (drag.raf) cancelAnimationFrame(drag.raf);
+    swipeDrag = null;
+    rememberOpenChat();
+    swipeOpen(id);
+    // The real view is under the preview now: back to its place without a transition.
+    chatEl.style.transition = "none";
+    clearSwipeCard();
+    const painted = Boolean(swipePeekRow(id));
+    if (!painted) await Promise.race([sessionLoad, new Promise((resolve) => window.setTimeout(resolve, 700))]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    stickToBottom();
+    if (peek) {
+      if (reduceMotion) peek.remove();
+      else {
+        peek.classList.add("is-leaving");
+        window.setTimeout(() => peek.remove(), 180);
+      }
+    }
+  }
+
+  function swipeToast(text, { hint = false } = {}) {
     if (!form || !text) return;
     window.clearTimeout(swipeToastTimer);
     form.querySelector(".swipe-toast")?.remove();
@@ -8707,28 +8962,9 @@ export async function mountAiWorkspace(root, options = {}) {
     toast.className = `swipe-toast${hint ? " is-hint" : ""}`;
     toast.setAttribute("role", "status");
     toast.setAttribute("aria-live", "polite");
-    if (icon) {
-      const glyph = document.createElement("ha-icon");
-      glyph.setAttribute("icon", icon);
-      toast.append(glyph);
-    }
     const label = document.createElement("span");
     label.textContent = text;
     toast.append(label);
-    // Unread reply: the same blue dot as in the chat list; pinned: a pin.
-    if (mark === "unread") {
-      const dot = document.createElement("span");
-      dot.className = "swipe-toast-dot";
-      dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", t("unread_reply"));
-      toast.append(dot);
-    } else if (mark === "pinned") {
-      const pin = document.createElement("ha-icon");
-      pin.className = "swipe-toast-pin";
-      pin.setAttribute("icon", "mdi:pin-outline");
-      pin.setAttribute("aria-label", t("pinned"));
-      toast.append(pin);
-    }
     form.append(toast);
     requestAnimationFrame(() => toast.classList.add("is-visible"));
     swipeToastTimer = window.setTimeout(() => {
@@ -8770,12 +9006,12 @@ export async function mountAiWorkspace(root, options = {}) {
     swipeNudge();
   }
 
-  // The hint also shows the gesture: the composer slides left (next) and springs back, twice.
-  // Reduced motion: text only.
+  // The hint also shows the gesture: the whole chat view slides right (next) and springs back,
+  // twice. Reduced motion: text only.
   function swipeNudge() {
     const frames = swipeNudgeFrames(reduceMotion);
-    if (!frames.length || !box || typeof box.animate !== "function") return;
-    box.animate(frames, { duration: SWIPE_NUDGE_MS, delay: 250, easing: "ease-out" });
+    if (!frames.length || !chatEl || typeof chatEl.animate !== "function") return;
+    chatEl.animate(frames, { duration: SWIPE_NUDGE_MS, delay: 250, easing: "ease-out" });
   }
 
   function swipeMark(id) {
@@ -8787,30 +9023,14 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function swipeOpen(id) {
-    navigator.vibrate?.(10);
-    swipeToast(swipeTitle(id), { icon: "mdi:forum-outline", mark: swipeMark(id) });
     closeAttachMenu();
     swipeOpening = id;
     openSession(id);
   }
 
-  function runSwipe(dir, fromX) {
-    markSwipeHintSeen();
-    const id = swipeCarousel.step(swipeStepOf(dir), {
-      currentId: freshChat ? "" : sessionId,
-      build: (current) => swipeOrder(swipeChatsList(), current),
-      exists: swipeExists,
-    });
-    if (!id) {
-      swipeBounce(dir, fromX);
-      return;
-    }
-    settleSwipe(fromX);
-    swipeOpen(id);
-  }
-
   form.addEventListener("pointerdown", (event) => {
     swipe = null;
+    if (swipeSettling || swipeDrag) return;
     if (!swipeAllowed() || !inSwipeArea(event)) return;
     swipe = swipeStart({
       enabled: true,
@@ -8821,47 +9041,50 @@ export async function mountAiWorkspace(root, options = {}) {
       width: window.innerWidth || document.documentElement?.clientWidth || 0,
       inputEmpty: composerEmpty(),
     });
-    if (swipe) swipe.pointerId = event.pointerId;
+    if (!swipe) return;
+    swipe.pointerId = event.pointerId;
+    swipe.samples = swipeTrack([], event.timeStamp || performance.now(), event.clientX);
   }, { capture: true, passive: true });
   form.addEventListener("pointermove", (event) => {
     if (!swipe || event.pointerId !== swipe.pointerId) return;
     const before = swipe.phase;
-    swipe = swipeMove(swipe, event.clientX, event.clientY);
+    const samples = swipeTrack(swipe.samples, event.timeStamp || performance.now(), event.clientX);
+    swipe = { ...swipeMove(swipe, event.clientX, event.clientY), samples };
     if (swipe.phase === "cancelled") {
-      if (before === "horizontal") resetSwipeDrag();
+      if (before === "horizontal") cancelSwipeDrag();
       swipe = null;
       return;
     }
-    if (swipe.phase !== "horizontal" || !box) return;
-    box.classList.add("is-swiping");
-    box.style.transform = `translateX(${swipeFollow(swipe.dx)}px)`;
+    if (swipe.phase !== "horizontal") return;
+    if (before !== "horizontal") beginSwipeDrag();
+    moveSwipeDrag(swipe.dx);
   }, { capture: true, passive: true });
   const endSwipe = (event) => {
     if (!swipe || event.pointerId !== swipe.pointerId) return;
     const state = swipe;
     swipe = null;
-    if (event.type === "pointercancel") {
-      resetSwipeDrag();
-      return;
-    }
-    const dir = swipeEnd(state, event.clientX, event.clientY);
-    const moved = swipeMove(state, event.clientX, event.clientY);
-    if (moved.phase !== "horizontal") {
-      resetSwipeDrag();
-      return;
-    }
+    if (state.phase !== "horizontal") return;
     // A horizontal drag is never a tap on mic, attach or send.
     swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS;
-    const fromX = swipeFollow(moved.dx);
-    if (!dir) {
-      settleSwipe(fromX);
+    if (event.type === "pointercancel") {
+      cancelSwipeDrag();
       return;
     }
-    runSwipe(dir, fromX);
+    const moved = swipeMove(state, event.clientX, event.clientY);
+    const samples = swipeTrack(state.samples, event.timeStamp || performance.now(), event.clientX);
+    const release = swipeRelease({
+      dx: moved.dx,
+      dy: moved.dy,
+      width: swipeDrag?.width || chatEl.clientWidth,
+      velocity: swipeVelocity(samples),
+      hasTarget: Boolean(swipeTargetOf(swipeDirOf(moved.dx))),
+    });
+    if (release.commit) commitSwipeDrag(release.dir);
+    else cancelSwipeDrag(release.dir);
   };
   form.addEventListener("pointerup", endSwipe, { capture: true, passive: true });
   form.addEventListener("pointercancel", endSwipe, { capture: true, passive: true });
-  // While the composer follows the finger: no text selection, no scroll, no synthetic click/focus.
+  // While the view follows the finger: no text selection, no scroll, no synthetic click/focus.
   form.addEventListener("touchmove", (event) => {
     if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
   }, { capture: true, passive: false });
@@ -8878,7 +9101,11 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!composerEmpty()) return;
     maybeSwipeHint();
   });
-  teardown.push(() => window.clearTimeout(swipeToastTimer));
+  teardown.push(() => {
+    window.clearTimeout(swipeToastTimer);
+    dropSwipeDrag();
+    root.querySelectorAll(".swipe-peek").forEach((el) => el.remove());
+  });
   swipeReady = true;
 
   // --- Attach menu (touch screens) ---

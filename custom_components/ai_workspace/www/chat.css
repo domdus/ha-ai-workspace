@@ -1512,9 +1512,128 @@ h1 {
   touch-action: pan-y pinch-zoom;
 }
 
-.composer-box.is-swiping {
-  transition: none !important;
+/* Android gesture-bar style: while dragging, the whole chat view is a card that follows the finger,
+   the neighbouring chat (.swipe-peek) slides in next to it. Subtle gap, scale and corners. */
+.wrap.swipe-dragging {
+  background: color-mix(in srgb, var(--primary-text-color) 7%, var(--primary-background-color));
+}
+
+.chat.is-swipe-card {
+  background: var(--primary-background-color);
+  transform-origin: 50% 50%;
   will-change: transform;
+}
+
+.swipe-peek {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--primary-background-color);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  contain: layout paint;
+}
+
+.swipe-peek.is-shown,
+.swipe-peek.is-covering {
+  visibility: visible;
+}
+
+.swipe-peek.is-leaving {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.swipe-peek-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: var(--swipe-peek-head, 52px);
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  margin-inline: auto;
+  padding-inline: var(--ai-inline-pad);
+  box-sizing: border-box;
+}
+
+.swipe-peek-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ha-space-2, 8px);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.swipe-peek-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary-color);
+}
+
+.swipe-peek-pin {
+  flex: none;
+  --mdc-icon-size: 16px;
+  color: var(--secondary-text-color);
+}
+
+/* Newest messages at the bottom, right above the composer (as the real view after the switch). */
+.swipe-peek-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--ha-space-4);
+  overflow: hidden;
+  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
+  margin-inline: auto;
+  padding: var(--ha-space-3) var(--ai-inline-pad) var(--ha-space-4);
+  box-sizing: border-box;
+}
+
+.swipe-peek-msg {
+  flex: none;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+}
+
+.swipe-peek-msg.user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--ha-space-2) var(--ha-space-3);
+  border-radius: var(--ha-border-radius-xl, 16px);
+  background: color-mix(in srgb, var(--sidebar-selected-icon-color, var(--primary-color)) 14%, transparent);
+}
+
+.swipe-peek-msg.assistant {
+  align-self: stretch;
+  padding: var(--ha-space-1) 0 var(--ha-space-2);
+}
+
+.swipe-peek-empty {
+  align-self: center;
+  color: var(--secondary-text-color);
+}
+
+.swipe-peek-composer {
+  flex: none;
+  height: var(--swipe-peek-composer, 56px);
+  width: min(calc(var(--ai-chat-width)), calc(100% - 2 * var(--ai-inline-pad)));
+  margin: 0 auto calc(var(--ha-space-2) + 2px);
+  border: 1px solid var(--ha-color-border-neutral-normal, var(--divider-color));
+  border-radius: var(--ha-border-radius-3xl, 24px);
+  opacity: 0.6;
 }
 
 .swipe-toast {
@@ -1555,20 +1674,6 @@ h1 {
 .swipe-toast > ha-icon {
   flex: 0 0 auto;
   color: var(--primary-color);
-}
-
-/* Marker after the title: unread reply (the chat list's blue dot) or pinned. */
-.swipe-toast > .swipe-toast-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--primary-color);
-}
-
-.swipe-toast > ha-icon.swipe-toast-pin {
-  --mdc-icon-size: 16px;
-  color: var(--secondary-text-color);
 }
 
 .swipe-toast.is-visible {

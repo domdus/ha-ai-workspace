@@ -1,22 +1,42 @@
 /**
- * Swipe on the composer between chats (1.6.4b22, all chats as a carousel since 1.6.4b23): gesture
- * recognition (edge exclusion, empty input, taps and vertical scroll untouched), order (unread,
- * pinned, rest), frozen snapshot, back/forward, bouncing ends, hint nudge, option off.
+ * Swipe on the composer between chats (1.6.4b22, all chats as a carousel since 1.6.4b23, Android
+ * gesture-bar style with the whole view and a live preview since 1.6.4b26): gesture recognition
+ * (edge exclusion, empty input, taps and vertical scroll untouched), direction mapping, commit /
+ * cancel thresholds and flicks, rubber band at the ends, preview from cache vs skeleton, seamless
+ * swap, order (unread, pinned, rest), frozen snapshot, hint nudge, reduced motion, option off.
  * Run: node tests/test_chat_swipe.mjs
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { trimChatForCache, sameChat } from "../custom_components/ai_workspace/www/chat_cache.js";
 import {
   SWIPE_EDGE_PX,
   SWIPE_SLOP_PX,
-  SWIPE_TRIGGER_PX,
-  SWIPE_FOLLOW_MAX_PX,
   SWIPE_HINT_KEY,
+  SWIPE_COMMIT_SHARE,
+  SWIPE_FLICK_SPEED,
+  SWIPE_FLICK_MIN_PX,
+  SWIPE_SNAP_MS,
+  SWIPE_GAP_PX,
+  SWIPE_SCALE_MIN,
+  SWIPE_RUBBER_SHARE,
+  SWIPE_PREVIEW_MESSAGES,
+  SWIPE_PEEK_STORE_MAX,
+  SWIPE_PEEK_FRESH_MS,
   swipeStart,
   swipeMove,
-  swipeEnd,
+  swipeDirOf,
   swipeStepOf,
-  swipeFollow,
+  swipeTrack,
+  swipeVelocity,
+  swipeRelease,
+  swipeRubber,
+  swipeFrame,
+  swipeSnapTarget,
+  swipeSnapMs,
+  previewMessages,
+  swipePeekPlan,
+  createPeekStore,
   SWIPE_SNAPSHOT_TTL_MS,
   SWIPE_NUDGE_PX,
   SWIPE_NUDGE_MS,
@@ -31,13 +51,15 @@ import {
 const W = 400;
 const touch = (x, y = 600, extra = {}) => swipeStart({ x, y, width: W, inputEmpty: true, ...extra });
 
-function drag(x0, y0, points) {
+// A drag over the composer: the release decision (width W, no flick unless given).
+function drag(x0, y0, points, { velocity = 0, hasTarget = true } = {}) {
   let state = touch(x0, y0);
   assert.ok(state, "gesture starts");
-  for (const [x, y] of points.slice(0, -1)) state = swipeMove(state, x, y);
-  const [xe, ye] = points[points.length - 1];
-  return swipeEnd(state, xe, ye);
+  for (const [x, y] of points) state = swipeMove(state, x, y);
+  if (state.phase !== "horizontal") return null;
+  return swipeRelease({ dx: state.dx, dy: state.dy, width: W, velocity, hasTarget });
 }
+const far = Math.ceil(W * SWIPE_COMMIT_SHARE);
 
 // --- Start: touch only, primary, empty input, not at the screen edges, option on ---
 assert.ok(touch(200));
@@ -52,9 +74,19 @@ assert.equal(touch(200, 600, { isPrimary: false }), null, "second finger: no ges
 assert.equal(touch(200, 600, { enabled: false }), null, "option off: no gesture");
 assert.equal(swipeStart({ x: NaN, y: 1, width: W, inputEmpty: true }), null);
 
-// --- Direction ---
-assert.equal(drag(300, 600, [[250, 602], [200, 604]]), "left");
-assert.equal(drag(100, 600, [[150, 598], [200, 596]]), "right");
+// --- Direction (Android gesture bar): finger left→right = next chat, right→left = back ---
+assert.equal(swipeStepOf("right"), "next", "finger left→right: next chat (comes in from the left)");
+assert.equal(swipeStepOf("left"), "prev", "finger right→left: back to where you came from");
+assert.equal(swipeStepOf(null), "");
+assert.equal(swipeDirOf(30), "right");
+assert.equal(swipeDirOf(-30), "left");
+assert.equal(swipeDirOf(0), "");
+{
+  const next = drag(60, 600, [[100, 601], [60 + far, 602]]);
+  assert.deepEqual(next, { dir: "right", step: "next", commit: true });
+  const back = drag(340, 600, [[300, 599], [340 - far, 598]]);
+  assert.deepEqual(back, { dir: "left", step: "prev", commit: true });
+}
 // A tap (no movement, or a small jitter) is never a swipe: mic, attach, send, pickers keep their tap.
 assert.equal(drag(200, 600, [[200, 600]]), null);
 assert.equal(drag(200, 600, [[204, 603], [206, 602]]), null);
@@ -65,21 +97,131 @@ let vertical = swipeMove(touch(200), 202, 560);
 assert.equal(vertical.phase, "cancelled");
 vertical = swipeMove(vertical, 60, 560);
 assert.equal(vertical.phase, "cancelled");
-assert.equal(swipeEnd(vertical, 60, 560), null);
 // Diagonal (about 45°): not horizontal enough.
 assert.equal(drag(300, 600, [[280, 580], [200, 500]]), null);
-// Horizontal but too short to switch: the composer springs back.
-assert.equal(drag(300, 600, [[280, 600], [300 - SWIPE_TRIGGER_PX + 1, 600]]), null);
-assert.equal(drag(300, 600, [[280, 600], [300 - SWIPE_TRIGGER_PX, 600]]), "left");
-// Started horizontal, then drifted mostly vertical by the release: no switch.
-assert.equal(drag(300, 600, [[280, 600], [220, 760]]), null);
-assert.equal(swipeEnd(null, 0, 0), null);
 
-// --- The composer follows the finger a bit ---
-assert.equal(swipeFollow(0), 0);
-assert.ok(swipeFollow(-40) < 0 && swipeFollow(-40) > -40, "damped");
-assert.equal(swipeFollow(-1000), -SWIPE_FOLLOW_MAX_PX, "capped");
-assert.equal(swipeFollow(1000), SWIPE_FOLLOW_MAX_PX);
+// --- Commit / cancel on release: ~35 % of the width, or a flick that way ---
+assert.equal(SWIPE_COMMIT_SHARE, 0.35);
+assert.equal(drag(40, 600, [[60, 600], [40 + far - 2, 600]]).commit, false, "just short: springs back");
+assert.equal(drag(40, 600, [[60, 600], [40 + far, 600]]).commit, true, "past ~35 %: switches");
+assert.equal(drag(360, 600, [[340, 600], [360 - far + 2, 600]]).commit, false);
+assert.equal(drag(360, 600, [[340, 600], [360 - far, 600]]).commit, true);
+// Flick: short but fast in the drag direction switches; a twitch or a flick against it does not.
+assert.equal(drag(100, 600, [[115, 600], [160, 600]], { velocity: SWIPE_FLICK_SPEED }).commit, true, "flick right");
+assert.equal(drag(300, 600, [[285, 600], [240, 600]], { velocity: -SWIPE_FLICK_SPEED }).commit, true, "flick left");
+assert.equal(drag(100, 600, [[115, 600], [100 + SWIPE_FLICK_MIN_PX - 2, 600]], { velocity: 2 }).commit, false, "a twitch is no flick");
+assert.equal(drag(100, 600, [[115, 600], [160, 600]], { velocity: SWIPE_FLICK_SPEED * 0.8 }).commit, false, "too slow");
+assert.equal(drag(40, 600, [[60, 600], [40 + far + 40, 600]], { velocity: -1 }).commit, false, "far, but flung back: cancel");
+// Started horizontal, then drifted mostly vertical by the release: no switch.
+assert.equal(drag(100, 600, [[120, 600], [100 + far, 900]]).commit, false);
+// An end (no chat that way): never commits, however far.
+assert.equal(drag(40, 600, [[60, 600], [380, 600]], { hasTarget: false }).commit, false, "end: rubber band, back");
+assert.deepEqual(swipeRelease({}), { dir: "", step: "", commit: false });
+
+// --- Release velocity from the last finger samples ---
+{
+  let samples = [];
+  for (let t = 0; t <= 300; t += 16) samples = swipeTrack(samples, t, t < 200 ? 100 : 100 + (t - 200) * 2);
+  assert.ok(samples.length >= 2 && samples[samples.length - 1].t - samples[0].t <= 100, "only the last ~90 ms");
+  assert.ok(Math.abs(swipeVelocity(samples) - 2) < 0.01, "2 px/ms at the end of the drag");
+  assert.equal(swipeVelocity([]), 0);
+  assert.equal(swipeVelocity([{ t: 5, x: 1 }]), 0);
+  assert.equal(swipeVelocity([{ t: 5, x: 1 }, { t: 5, x: 9 }]), 0, "no time, no speed");
+}
+
+// --- While dragging: the whole view follows, the neighbour sits right next to it ---
+{
+  const f = swipeFrame(120, W);
+  assert.equal(f.x, 120, "1:1 with the finger");
+  assert.equal(f.peekX, 120 - W - SWIPE_GAP_PX, "next chat comes in from the left");
+  assert.ok(f.scale < 1 && f.scale >= SWIPE_SCALE_MIN, "a little smaller, subtle");
+  assert.ok(f.radius > 0, "rounded corners while dragging");
+  const b = swipeFrame(-120, W);
+  assert.equal(b.peekX, -120 + W + SWIPE_GAP_PX, "back: comes in from the right");
+  const rest = swipeFrame(0, W);
+  assert.deepEqual([rest.x, rest.peekX, rest.scale, rest.radius], [0, null, 1, 0]);
+  assert.ok(SWIPE_SCALE_MIN >= 0.9, "scale stays subtle");
+  assert.equal(swipeFrame(5000, W).x, W + SWIPE_GAP_PX, "never past the width");
+}
+// --- Ends: rubber band, no preview ---
+{
+  const limit = W * SWIPE_RUBBER_SHARE;
+  const r = swipeFrame(200, W, { hasTarget: false });
+  assert.equal(r.peekX, null, "nothing to show");
+  assert.ok(r.x > 0 && r.x < 200 / 2, "gives way, much less than the finger");
+  assert.ok(swipeRubber(5000, W) < limit, "capped");
+  assert.ok(swipeRubber(-5000, W) > -limit);
+  assert.ok(swipeRubber(100, W) > swipeRubber(50, W), "monotonic");
+  assert.equal(swipeRubber(0, W), 0);
+}
+// --- Snap: commit → view out, preview in; cancel → both back; ~250 ms, none with reduced motion ---
+{
+  assert.deepEqual(swipeSnapTarget(true, "right", W), { x: W + SWIPE_GAP_PX, peekX: 0, scale: 1, radius: 0 }, "current out to the right");
+  assert.deepEqual(swipeSnapTarget(true, "left", W), { x: -(W + SWIPE_GAP_PX), peekX: 0, scale: 1, radius: 0 });
+  assert.deepEqual(swipeSnapTarget(false, "right", W), { x: 0, peekX: -(W + SWIPE_GAP_PX), scale: 1, radius: 0 }, "spring back");
+  assert.deepEqual(swipeSnapTarget(false, "left", W), { x: 0, peekX: W + SWIPE_GAP_PX, scale: 1, radius: 0 });
+  assert.equal(swipeSnapTarget(true, "", W).peekX, null);
+  assert.equal(SWIPE_SNAP_MS, 250);
+  assert.equal(swipeSnapMs(false), 250);
+  assert.equal(swipeSnapMs(true), 0, "prefers-reduced-motion: no snap animation");
+}
+
+// --- Preview: newest ~10 messages from the cache, else title + skeleton ---
+{
+  const messages = [];
+  for (let i = 0; i < 30; i += 1) {
+    messages.push({ id: `u${i}`, role: "user", content: `Frage ${i}` });
+    messages.push({ id: `a${i}`, role: "assistant", content: `**Antwort** ${i}\n\n\`\`\`yaml\nkey: 1\n\`\`\`\n- [Link](https://x)` });
+  }
+  messages.push({ id: "t", role: "tool", content: "ignored" });
+  messages.push({ id: "e", role: "assistant", content: "   " });
+  const shown = previewMessages(messages);
+  assert.equal(shown.length, SWIPE_PREVIEW_MESSAGES);
+  assert.equal(SWIPE_PREVIEW_MESSAGES, 10);
+  assert.deepEqual(shown[shown.length - 1], { role: "assistant", text: "Antwort 29 … Link" }, "newest last, plain text");
+  assert.equal(shown[0].text, "Frage 25");
+  assert.ok(previewMessages([{ role: "user", content: "x".repeat(5000) }])[0].text.length <= 400, "long texts are capped");
+  const row = trimChatForCache({ id: "c1", title: "Licht Küche", messages });
+  const plan = swipePeekPlan(row, "ignored");
+  assert.equal(plan.skeleton, false, "cached: messages at once");
+  assert.equal(plan.title, "Licht Küche");
+  assert.equal(plan.messages.length, SWIPE_PREVIEW_MESSAGES);
+  const missing = swipePeekPlan(null, "Aus der Liste");
+  assert.deepEqual(missing, { title: "Aus der Liste", messages: [], skeleton: true, empty: false }, "not loaded: title + skeleton");
+  const empty = swipePeekPlan({ id: "c2", title: "Neu", messages: [] });
+  assert.equal(empty.skeleton, false);
+  assert.equal(empty.empty, true);
+}
+// --- Peek store: prefetched pages in memory, newest kept, fresh for a while ---
+{
+  const store = createPeekStore(3);
+  store.set("a", { id: "a", messages: [] }, 0);
+  store.set("b", { id: "b", messages: [] }, 0);
+  store.set("c", { id: "c", messages: [] }, 0);
+  store.set("d", { id: "d", messages: [] }, 0);
+  assert.equal(store.size, 3);
+  assert.equal(store.get("a"), null, "oldest goes first");
+  assert.ok(store.get("d"));
+  assert.equal(store.fresh("d", SWIPE_PEEK_FRESH_MS - 1), true, "no second prefetch while fresh");
+  assert.equal(store.fresh("d", SWIPE_PEEK_FRESH_MS), false, "prefetched again later");
+  assert.equal(store.fresh("x", 0), false);
+  store.drop("d");
+  assert.equal(store.get("d"), null, "deleted chat: gone from the store");
+  store.set("", { id: "" });
+  store.set("e", null);
+  assert.equal(store.size, 2);
+  assert.ok(SWIPE_PEEK_STORE_MAX >= 6 && SWIPE_PEEK_STORE_MAX <= 30);
+}
+// --- Seamless swap: the prefetched row paints the chat at once; the server's answer then only adds
+// older messages above (sameChat), so the bottom of the view does not move ---
+{
+  const server = { id: "c3", title: "T", provider: "claude", model: "m", messages: [] };
+  for (let i = 0; i < 60; i += 1) server.messages.push({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: `x${i}`, events: [] });
+  const row = trimChatForCache(server);
+  assert.ok(row.messages.length < server.messages.length);
+  assert.equal(sameChat(row, server), true, "no repaint after the switch");
+  assert.equal(row.provider, "claude", "model picker set from the row, no flicker");
+}
 
 // --- Order: unread (newest reply first), then pinned (pin order), then the rest (sidebar order) ---
 // Sidebar order: pinned first (in pin order), then by recency.
@@ -104,13 +246,6 @@ assert.deepEqual(
   "unread without a date keep their sidebar order after dated ones",
 );
 assert.deepEqual(unreadTargets(chats, "r4"), ["r2", "p2"]);
-
-// --- Gallery model (1.6.4b23, again since 1.6.4b25): finger right→left = next chat, left→right = back ---
-assert.equal(swipeStepOf("left"), "next", "bar pushed to the left: next chat");
-assert.equal(swipeStepOf("right"), "prev", "bar pushed to the right: back");
-assert.equal(swipeStepOf(null), "");
-assert.equal(swipeStepOf(drag(300, 600, [[250, 602], [200, 604]])), "next", "a right→left drag goes forward");
-assert.equal(swipeStepOf(drag(100, 600, [[150, 598], [200, 596]])), "prev", "a left→right drag goes back");
 
 // --- Carousel: frozen order, next / prev, the ends bounce ---
 {
@@ -198,22 +333,21 @@ assert.equal(swipeStepOf(drag(100, 600, [[150, 598], [200, 596]])), "prev", "a l
   assert.equal(lone.peek("next", { currentId: "a", build: () => [], now: 0 }), "");
 }
 
-// --- First-time hint animation: slide left ~40px (towards next) and spring back, twice; reduced motion: none ---
+// --- First-time hint animation: the view slides right ~40px (towards next) and springs back, twice; reduced motion: none ---
 {
   const frames = swipeNudgeFrames(false);
   const xs = frames.map((frame) => Number(/translateX\((-?\d+)px\)/.exec(frame.transform)[1]));
   assert.equal(xs[0], 0);
   assert.equal(xs[xs.length - 1], 0, "ends where it started");
-  assert.equal(Math.min(...xs), -SWIPE_NUDGE_PX, "pushes the bar to the left");
-  assert.ok(Math.max(...xs) < SWIPE_NUDGE_PX / 2, "never a nudge to the right");
+  assert.equal(Math.max(...xs), SWIPE_NUDGE_PX, "pushes the view to the right (the new next direction)");
+  assert.ok(Math.min(...xs) > -SWIPE_NUDGE_PX / 2, "never a nudge to the left");
   assert.equal(SWIPE_NUDGE_PX, 40);
-  assert.equal(xs.filter((x) => x === -SWIPE_NUDGE_PX).length, 2, "two nudges");
-  assert.ok(xs.some((x) => x > 0), "springs back past the rest position");
+  assert.equal(xs.filter((x) => x === SWIPE_NUDGE_PX).length, 2, "two nudges");
+  assert.ok(xs.some((x) => x < 0), "springs back past the rest position");
   const offsets = frames.map((frame) => frame.offset);
   assert.deepEqual([...offsets].sort((a, b) => a - b), offsets, "offsets ascending");
-  // A pause at rest between the two nudges.
-  const firstOut = xs.indexOf(-SWIPE_NUDGE_PX);
-  const secondOut = xs.lastIndexOf(-SWIPE_NUDGE_PX);
+  const firstOut = xs.indexOf(SWIPE_NUDGE_PX);
+  const secondOut = xs.lastIndexOf(SWIPE_NUDGE_PX);
   const rest = frames.slice(firstOut, secondOut).filter((frame, i, all) => i && /\(0px\)/.test(frame.transform) && /\(0px\)/.test(all[i - 1]?.transform || ""));
   assert.ok(rest.length >= 1, "pause between the nudges");
   assert.ok(SWIPE_NUDGE_MS >= 1200 && SWIPE_NUDGE_MS <= 2500);
@@ -236,23 +370,40 @@ const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css
 assert.ok(chat.includes("./chat_swipe.js${CACHE}"), "module imported with the cache key");
 assert.ok(chat.includes("setSwipeChats(body.swipe_unread !== false)"), "option from /ui, on by default");
 assert.match(chat, /function swipeAllowed\(\) \{\s*return swipeChats && !compact && Boolean\(sessionsEl\);/, "option off / overlay: no gesture");
+assert.match(chat, /if \(!swipeChats\) \{\s*swipeCarousel\.reset\(\);\s*dropSwipeDrag\(\);/, "option off mid-drag: the view goes back at once");
 assert.match(chat, /enabled: swipeAllowed\(\) && chatVisible\(\)/, "option off: no hint");
 assert.ok(chat.includes('unread: row.dataset.unread === "1"'), "the same rows that drive the unread dot");
 assert.match(chat, /build: \(current\) => swipeOrder\(swipeChatsList\(\), current\)/, "order from the sidebar list");
 assert.match(chat, /if \(id !== swipeOpening && id !== sessionId\) swipeCarousel\.reset\(\);/, "a chat opened by other means: fresh order");
 assert.ok(chat.includes("swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS"), "click suppression after a drag");
 assert.equal(SWIPE_CLICK_BLOCK_MS, 300);
-assert.ok(chat.includes("swipeCarousel.step(swipeStepOf(dir), {"), "finger direction mapped to next / prev");
+assert.ok(chat.includes("swipeCarousel.step(swipeStepOf(dir), swipeCarouselArgs())"), "finger direction mapped to next / prev on commit");
+assert.ok(chat.includes("targets[swipeStepOf(dir)]"), "the preview on each side is the chat that side commits to");
+// The whole chat view (header, log, composer) moves, GPU transform, one write per frame.
+assert.match(chat, /chatEl\.style\.transform = `translate3d\(\$\{frame\.x\}px, 0, 0\) scale\(\$\{frame\.scale\}\)`/);
+assert.match(chat, /swipeDrag\.raf = requestAnimationFrame\(/, "rAF-throttled");
+assert.ok(chat.includes("if (before !== \"horizontal\") beginSwipeDrag();"), "previews built once, when the drag starts");
+assert.match(chat, /function beginSwipeDrag\(\) \{[\s\S]*?swipePrefetch\(targets\.next\);\s*swipePrefetch\(targets\.prev\);/, "both neighbours prefetched at drag start");
+assert.match(chat, /finishSwipeCommit\(drag, dir\);[\s\S]*?prefetchSwipeNeighbours\(\);/, "next neighbours prefetched after a switch");
+assert.ok(chat.includes("fillSwipePeekEl(side.el, id)"), "skeleton filled in when the chat arrives");
+assert.ok(/function swipeOpen\(id\) \{[\s\S]*?openSession\(id\);/.test(chat), "switches through the normal open path (URL, cache, usage line, mark read)");
+assert.ok(chat.includes("readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id)"), "the prefetched page paints the switch at once");
+assert.ok(chat.includes("if (peekRow) peekStore.set(id, peekRow);"), "opened chats feed the preview store");
+assert.ok(chat.includes("peekStore.drop(id);") && chat.includes("peekStore.drop(session.id);"), "gone / deleted chats leave the store");
+assert.match(chat, /peek\.classList\.add\("is-covering"\)[\s\S]*?swipeOpen\(id\);[\s\S]*?clearSwipeCard\(\);[\s\S]*?stickToBottom\(\);[\s\S]*?is-leaving/, "seamless swap: preview covers, real view opens under it at the bottom, preview fades");
 assert.match(chat, /swipeNudgeFrames\(reduceMotion\)/, "nudge respects prefers-reduced-motion");
+assert.match(chat, /chatEl\.animate\(frames/, "the hint nudges the whole view");
+assert.ok(chat.includes("swipeSnapMs(reduceMotion)"), "snap respects prefers-reduced-motion");
 assert.match(chat, /swipeToast\(t\("swipe_hint"\), \{ hint: true \}\);\s*swipeNudge\(\);/, "hint: text plus nudge");
-assert.ok(chat.includes('mark: swipeMark(id)'), "toast marks unread / pinned");
-assert.ok(css.includes(".swipe-toast-dot") && css.includes(".swipe-toast-pin"));
+assert.ok(!chat.includes('icon: "mdi:forum-outline", mark'), "no switch toast any more: the preview shows the title");
 assert.ok(chat.includes('cls.contains("composer-row") || cls.contains("composer-field")'), "standard and HA composer rows");
 assert.ok(chat.includes("navigator.vibrate?.(10)"), "light haptic");
-assert.ok(/function swipeOpen\(id\) \{[\s\S]*?openSession\(id\);/.test(chat), "switches like a tap on the chat row (URL, cache, usage line)");
 assert.ok(css.includes("touch-action: pan-y pinch-zoom"), "vertical scroll stays with the browser");
 assert.ok(css.includes(".swipe-toast"));
-assert.ok(!/\.swipe-toast[^{]*\{[^}]*#fff/i.test(css), "toast colours from the theme (light/dark)");
+assert.ok(css.includes(".swipe-peek") && css.includes(".chat.is-swipe-card") && css.includes(".swipe-peek-dot"));
+assert.match(css, /\.swipe-peek \{[^}]*pointer-events: none/, "the preview never takes a tap");
+assert.match(css, /\.swipe-peek-log \{[^}]*justify-content: flex-end/, "preview pinned to the bottom like the real view");
+assert.ok(!/\.swipe-(toast|peek)[^{]*\{[^}]*#fff/i.test(css), "colours from the theme (light/dark)");
 
 const i18n = readFileSync(new URL("../custom_components/ai_workspace/www/i18n.js", import.meta.url), "utf8");
 const hints = [...i18n.matchAll(/swipe_hint: "([^"]*)"/g)].map((m) => m[1]);

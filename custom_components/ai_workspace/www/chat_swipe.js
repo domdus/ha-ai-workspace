@@ -2,9 +2,13 @@
  * Swipe on the composer to switch between chats (a carousel over all chats). Touch only.
  *
  * Pure helpers (no DOM), so the gesture rules, the order and the carousel are testable:
- *   swipeStart / swipeMove / swipeEnd – horizontal intent on the composer bar
+ *   swipeStart / swipeMove          – horizontal intent on the composer bar
+ *   swipeStepOf                     – finger direction → carousel step (Android gesture bar:
+ *                                     left→right = next, right→left = back)
+ *   swipeFrame / swipeRelease       – the whole chat view follows the finger, the neighbour slides
+ *                                     in as a preview; commit (~35 % / flick) or spring back
+ *   swipePeekPlan / createPeekStore – what the preview shows (cache or skeleton)
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
- *   swipeStepOf                     – finger direction → carousel step (left = next, right = back)
  *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
  *   swipeNudgeFrames                – the first-time hint animation
  */
@@ -13,13 +17,27 @@
 export const SWIPE_EDGE_PX = 24;
 // Movement before the direction is decided (taps and small jitters stay taps).
 export const SWIPE_SLOP_PX = 10;
-// Horizontal distance that switches the chat on release.
-export const SWIPE_TRIGGER_PX = 64;
 // Horizontal only while |dx| >= |dy| * ratio (about 34° from the horizontal).
 export const SWIPE_RATIO = 1.5;
-// How far the composer follows the finger, at most.
-export const SWIPE_FOLLOW_MAX_PX = 56;
-const SWIPE_FOLLOW_FACTOR = 0.35;
+// Release: commit past this share of the width, or on a flick at least this fast (px/ms) …
+export const SWIPE_COMMIT_SHARE = 0.35;
+export const SWIPE_FLICK_SPEED = 0.45;
+// … that also moved at least this far (a twitch is no flick).
+export const SWIPE_FLICK_MIN_PX = 24;
+// Velocity from the finger samples of the last this many ms.
+export const SWIPE_VELOCITY_WINDOW_MS = 90;
+// Snap (commit or spring back), ease-out; 0 with prefers-reduced-motion.
+export const SWIPE_SNAP_MS = 250;
+export const SWIPE_SNAP_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+// Gap between the two chat cards while dragging, and the subtle "card" look (Android recents).
+export const SWIPE_GAP_PX = 16;
+export const SWIPE_SCALE_MIN = 0.94;
+export const SWIPE_RADIUS_PX = 18;
+// At an end (nothing to go to): rubber band, at most this share of the width.
+export const SWIPE_RUBBER_SHARE = 0.12;
+// The preview shows the newest messages only.
+export const SWIPE_PREVIEW_MESSAGES = 10;
+const PREVIEW_TEXT_CAP = 360;
 export const SWIPE_HINT_KEY = "ai_workspace_swipe_hint";
 // After a horizontal drag, the click it would synthesize on mic/attach/send is swallowed this long.
 export const SWIPE_CLICK_BLOCK_MS = 300;
@@ -57,32 +75,180 @@ export function swipeMove(state, x, y) {
   return next;
 }
 
-/** The finger lifted: "left" / "right" (the direction the finger moved) or null (nothing). */
-export function swipeEnd(state, x, y) {
-  if (!state) return null;
-  const done = Number.isFinite(x) && Number.isFinite(y) ? swipeMove(state, x, y) : state;
-  if (done.phase !== "horizontal") return null;
-  if (Math.abs(done.dx) < SWIPE_TRIGGER_PX) return null;
-  if (Math.abs(done.dx) < Math.abs(done.dy) * SWIPE_RATIO) return null;
-  return done.dx < 0 ? "left" : "right";
-}
-
-/** How far the composer moves under the finger: damped, capped. */
-export function swipeFollow(dx) {
+/** Which way the finger moved: "right" (dx > 0), "left" (dx < 0) or "" (not at all). */
+export function swipeDirOf(dx) {
   const value = Number(dx) || 0;
-  const moved = Math.min(SWIPE_FOLLOW_MAX_PX, Math.abs(value) * SWIPE_FOLLOW_FACTOR);
-  return value < 0 ? -moved : moved;
+  if (value > 0) return "right";
+  if (value < 0) return "left";
+  return "";
 }
 
 /**
- * Gallery / carousel model (as in 1.6.4b23; 1.6.4b24 had it swapped, back since 1.6.4b25):
- * finger right→left ("left", bar pushed to the left) = the next chat in the carousel order;
- * left→right ("right") = previous / back.
+ * Android gesture-bar model (since 1.6.4b26): finger left→right ("right") switches to the NEXT chat
+ * in the carousel order – the open chat slides out to the right, the next one comes in from the
+ * left. Right→left ("left") goes back to the chat you came from (it comes in from the right).
  */
 export function swipeStepOf(dir) {
-  if (dir === "left") return "next";
-  if (dir === "right") return "prev";
+  if (dir === "right") return "next";
+  if (dir === "left") return "prev";
   return "";
+}
+
+/** Finger samples for the release velocity: [{ t, x }], only the last SWIPE_VELOCITY_WINDOW_MS. */
+export function swipeTrack(samples, t, x) {
+  const list = Array.isArray(samples) ? samples : [];
+  if (!Number.isFinite(t) || !Number.isFinite(x)) return list;
+  const next = [...list, { t, x }];
+  while (next.length > 2 && t - next[0].t > SWIPE_VELOCITY_WINDOW_MS) next.shift();
+  return next;
+}
+
+/** px/ms from the samples (positive = to the right), 0 without enough of them. */
+export function swipeVelocity(samples) {
+  const list = Array.isArray(samples) ? samples : [];
+  if (list.length < 2) return 0;
+  const first = list[0];
+  const last = list[list.length - 1];
+  const dt = last.t - first.t;
+  if (!(dt > 0)) return 0;
+  return (last.x - first.x) / dt;
+}
+
+/**
+ * The finger lifted after a horizontal drag. dir: which way the finger went; step: "next" / "prev";
+ * commit: switch (past ~35 % of the width, or a flick that way), otherwise spring back. Never
+ * commits without a target (an end), a flick against the drag cancels, a drag that drifted mostly
+ * vertical by the release cancels too.
+ */
+export function swipeRelease({ dx = 0, dy = 0, width = 0, velocity = 0, hasTarget = true } = {}) {
+  const x = Number(dx) || 0;
+  const dir = swipeDirOf(x);
+  const step = swipeStepOf(dir);
+  const out = { dir, step, commit: false };
+  if (!dir || !hasTarget) return out;
+  const ax = Math.abs(x);
+  if (ax < Math.abs(Number(dy) || 0) * SWIPE_RATIO) return out;
+  const w = Math.max(1, Number(width) || 0);
+  const v = Number(velocity) || 0;
+  const flick = Math.abs(v) >= SWIPE_FLICK_SPEED;
+  if (flick && Math.sign(v) !== Math.sign(x)) return out;
+  out.commit = ax >= w * SWIPE_COMMIT_SHARE || (flick && ax >= SWIPE_FLICK_MIN_PX);
+  return out;
+}
+
+/** At an end: the view gives a little, ever less, never past SWIPE_RUBBER_SHARE of the width. */
+export function swipeRubber(dx, width) {
+  const x = Number(dx) || 0;
+  const limit = Math.max(1, (Number(width) || 0) * SWIPE_RUBBER_SHARE);
+  const a = Math.abs(x) * 0.5;
+  const moved = (limit * a) / (a + limit);
+  return x < 0 ? -moved : moved;
+}
+
+/**
+ * Where the two cards stand while dragging (dx from the start, width of the chat view):
+ *   x       – the open chat (translateX)
+ *   peekX   – the neighbour's preview, right next to it (null at an end: no preview)
+ *   scale   – both cards shrink a little (to SWIPE_SCALE_MIN), radius – rounded corners
+ */
+export function swipeFrame(dx, width, { hasTarget = true } = {}) {
+  const w = Math.max(1, Number(width) || 0);
+  const raw = Number(dx) || 0;
+  const x = hasTarget ? Math.max(-(w + SWIPE_GAP_PX), Math.min(w + SWIPE_GAP_PX, raw)) : swipeRubber(raw, w);
+  const lift = Math.min(1, (Math.abs(x) / w) * 3);
+  const scale = 1 - (1 - SWIPE_SCALE_MIN) * (hasTarget ? lift : lift * 0.5);
+  const radius = Math.round(SWIPE_RADIUS_PX * lift * 10) / 10;
+  const peekX = hasTarget && raw ? x - Math.sign(raw) * (w + SWIPE_GAP_PX) : null;
+  return { x, peekX, scale, radius };
+}
+
+/** The end of a snap: commit → open chat out, preview at 0; spring back → both where they began. */
+export function swipeSnapTarget(commit, dir, width) {
+  const w = Math.max(1, Number(width) || 0);
+  const sign = dir === "right" ? 1 : dir === "left" ? -1 : 0;
+  if (!sign) return { x: 0, peekX: null, scale: 1, radius: 0 };
+  const x = commit ? sign * (w + SWIPE_GAP_PX) : 0;
+  return { x, peekX: x - sign * (w + SWIPE_GAP_PX), scale: 1, radius: 0 };
+}
+
+/** Snap duration: ~250 ms ease-out, none with prefers-reduced-motion. */
+export function swipeSnapMs(reduceMotion = false) {
+  return reduceMotion ? 0 : SWIPE_SNAP_MS;
+}
+
+function previewText(content) {
+  let text = String(content || "");
+  text = text.replace(/```[\s\S]*?(```|$)/g, " … ");
+  text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
+  text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  text = text.replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "");
+  text = text.replace(/[*_`~]+/g, "");
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length > PREVIEW_TEXT_CAP) text = `${text.slice(0, PREVIEW_TEXT_CAP - 1).trimEnd()}…`;
+  return text;
+}
+
+/** The newest user / assistant messages with text, as plain text (no markdown work while dragging). */
+export function previewMessages(messages, limit = SWIPE_PREVIEW_MESSAGES) {
+  const out = [];
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0 && out.length < limit; i -= 1) {
+    const message = list[i];
+    const role = message?.role;
+    if (role !== "user" && role !== "assistant") continue;
+    const text = previewText(message.content);
+    if (!text) continue;
+    out.push({ role, text });
+  }
+  return out.reverse();
+}
+
+/**
+ * What the neighbour's preview card shows: from a cached chat (title + its newest messages) or,
+ * not loaded yet, the title from the chat list and skeleton lines (filled in when it arrives).
+ */
+export function swipePeekPlan(entry, fallbackTitle = "") {
+  const title = String(entry?.title || fallbackTitle || "");
+  if (!entry || !Array.isArray(entry.messages)) return { title, messages: [], skeleton: true, empty: false };
+  const messages = previewMessages(entry.messages);
+  return { title, messages, skeleton: false, empty: !messages.length };
+}
+
+/**
+ * Newest pages of chats seen or prefetched in this panel (memory only, a few chats), so a preview
+ * and the switch after it paint at once. Same rows as the browser cache (trimChatForCache).
+ */
+export const SWIPE_PEEK_STORE_MAX = 12;
+export const SWIPE_PEEK_FRESH_MS = 30_000;
+
+export function createPeekStore(max = SWIPE_PEEK_STORE_MAX) {
+  const rows = new Map();
+  return {
+    get(id) {
+      return rows.get(String(id || ""))?.row || null;
+    },
+    set(id, row, now = Date.now()) {
+      const key = String(id || "");
+      if (!key || !row) return;
+      rows.delete(key);
+      rows.set(key, { row, at: now });
+      while (rows.size > max) rows.delete(rows.keys().next().value);
+    },
+    /** Loaded within maxAge: no new prefetch needed. */
+    fresh(id, now = Date.now(), maxAge = SWIPE_PEEK_FRESH_MS) {
+      const hit = rows.get(String(id || ""));
+      return Boolean(hit && now - hit.at < maxAge);
+    },
+    drop(id) {
+      rows.delete(String(id || ""));
+    },
+    clear() {
+      rows.clear();
+    },
+    get size() {
+      return rows.size;
+    },
+  };
 }
 
 function stamp(value) {
@@ -185,7 +351,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
   };
 }
 
-// First-time hint: the composer slides ~40px left (towards "next") and springs back, twice.
+// First-time hint: the chat view slides ~40px to the right (towards "next") and springs back, twice.
 export const SWIPE_NUDGE_PX = 40;
 export const SWIPE_NUDGE_MS = 1700;
 
@@ -193,15 +359,15 @@ export const SWIPE_NUDGE_MS = 1700;
 export function swipeNudgeFrames(reduceMotion = false) {
   if (reduceMotion) return [];
   const x = (px) => ({ transform: `translateX(${px}px)` });
-  const out = -SWIPE_NUDGE_PX;
+  const out = SWIPE_NUDGE_PX;
   return [
     { ...x(0), offset: 0 },
     { ...x(out), offset: 0.16, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(6), offset: 0.3 },
+    { ...x(-6), offset: 0.3 },
     { ...x(0), offset: 0.38 },
     { ...x(0), offset: 0.56 },
     { ...x(out), offset: 0.72, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(6), offset: 0.86 },
+    { ...x(-6), offset: 0.86 },
     { ...x(0), offset: 1 },
   ];
 }
