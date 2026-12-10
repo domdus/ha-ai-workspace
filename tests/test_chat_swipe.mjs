@@ -105,12 +105,12 @@ assert.deepEqual(
 );
 assert.deepEqual(unreadTargets(chats, "r4"), ["r2", "p2"]);
 
-// --- Slider model (1.6.4b24): finger left→right = next chat, right→left = back ---
-assert.equal(swipeStepOf("right"), "next", "bar pushed to the right: next chat");
-assert.equal(swipeStepOf("left"), "prev", "bar pushed to the left: back");
+// --- Gallery model (1.6.4b23, again since 1.6.4b25): finger right→left = next chat, left→right = back ---
+assert.equal(swipeStepOf("left"), "next", "bar pushed to the left: next chat");
+assert.equal(swipeStepOf("right"), "prev", "bar pushed to the right: back");
 assert.equal(swipeStepOf(null), "");
-assert.equal(swipeStepOf(drag(100, 600, [[150, 598], [200, 596]])), "next", "a left→right drag goes forward");
-assert.equal(swipeStepOf(drag(300, 600, [[250, 602], [200, 604]])), "prev", "a right→left drag goes back");
+assert.equal(swipeStepOf(drag(300, 600, [[250, 602], [200, 604]])), "next", "a right→left drag goes forward");
+assert.equal(swipeStepOf(drag(100, 600, [[150, 598], [200, 596]])), "prev", "a left→right drag goes back");
 
 // --- Carousel: frozen order, next / prev, the ends bounce ---
 {
@@ -198,22 +198,22 @@ assert.equal(swipeStepOf(drag(300, 600, [[250, 602], [200, 604]])), "prev", "a r
   assert.equal(lone.peek("next", { currentId: "a", build: () => [], now: 0 }), "");
 }
 
-// --- First-time hint animation: slide right ~40px (towards next) and spring back, twice; reduced motion: none ---
+// --- First-time hint animation: slide left ~40px (towards next) and spring back, twice; reduced motion: none ---
 {
   const frames = swipeNudgeFrames(false);
   const xs = frames.map((frame) => Number(/translateX\((-?\d+)px\)/.exec(frame.transform)[1]));
   assert.equal(xs[0], 0);
   assert.equal(xs[xs.length - 1], 0, "ends where it started");
-  assert.equal(Math.max(...xs), SWIPE_NUDGE_PX, "pushes the bar to the right");
-  assert.ok(Math.min(...xs) > -SWIPE_NUDGE_PX / 2, "never a nudge to the left");
+  assert.equal(Math.min(...xs), -SWIPE_NUDGE_PX, "pushes the bar to the left");
+  assert.ok(Math.max(...xs) < SWIPE_NUDGE_PX / 2, "never a nudge to the right");
   assert.equal(SWIPE_NUDGE_PX, 40);
-  assert.equal(xs.filter((x) => x === SWIPE_NUDGE_PX).length, 2, "two nudges");
-  assert.ok(xs.some((x) => x < 0), "springs back past the rest position");
+  assert.equal(xs.filter((x) => x === -SWIPE_NUDGE_PX).length, 2, "two nudges");
+  assert.ok(xs.some((x) => x > 0), "springs back past the rest position");
   const offsets = frames.map((frame) => frame.offset);
   assert.deepEqual([...offsets].sort((a, b) => a - b), offsets, "offsets ascending");
   // A pause at rest between the two nudges.
-  const firstOut = xs.indexOf(SWIPE_NUDGE_PX);
-  const secondOut = xs.lastIndexOf(SWIPE_NUDGE_PX);
+  const firstOut = xs.indexOf(-SWIPE_NUDGE_PX);
+  const secondOut = xs.lastIndexOf(-SWIPE_NUDGE_PX);
   const rest = frames.slice(firstOut, secondOut).filter((frame, i, all) => i && /\(0px\)/.test(frame.transform) && /\(0px\)/.test(all[i - 1]?.transform || ""));
   assert.ok(rest.length >= 1, "pause between the nudges");
   assert.ok(SWIPE_NUDGE_MS >= 1200 && SWIPE_NUDGE_MS <= 2500);

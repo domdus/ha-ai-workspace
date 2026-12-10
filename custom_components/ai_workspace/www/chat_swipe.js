@@ -4,7 +4,7 @@
  * Pure helpers (no DOM), so the gesture rules, the order and the carousel are testable:
  *   swipeStart / swipeMove / swipeEnd – horizontal intent on the composer bar
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
- *   swipeStepOf                     – finger direction → carousel step (right = next, left = back)
+ *   swipeStepOf                     – finger direction → carousel step (left = next, right = back)
  *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
  *   swipeNudgeFrames                – the first-time hint animation
  */
@@ -75,12 +75,13 @@ export function swipeFollow(dx) {
 }
 
 /**
- * Slider model (1.6.4b24): the bar is pushed like a pointer, not a gallery page.
- * Finger left→right ("right") = the next chat in the carousel order; right→left ("left") = back.
+ * Gallery / carousel model (as in 1.6.4b23; 1.6.4b24 had it swapped, back since 1.6.4b25):
+ * finger right→left ("left", bar pushed to the left) = the next chat in the carousel order;
+ * left→right ("right") = previous / back.
  */
 export function swipeStepOf(dir) {
-  if (dir === "right") return "next";
-  if (dir === "left") return "prev";
+  if (dir === "left") return "next";
+  if (dir === "right") return "prev";
   return "";
 }
 
@@ -184,7 +185,7 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
   };
 }
 
-// First-time hint: the composer slides ~40px right (towards "next") and springs back, twice.
+// First-time hint: the composer slides ~40px left (towards "next") and springs back, twice.
 export const SWIPE_NUDGE_PX = 40;
 export const SWIPE_NUDGE_MS = 1700;
 
@@ -192,15 +193,15 @@ export const SWIPE_NUDGE_MS = 1700;
 export function swipeNudgeFrames(reduceMotion = false) {
   if (reduceMotion) return [];
   const x = (px) => ({ transform: `translateX(${px}px)` });
-  const out = SWIPE_NUDGE_PX;
+  const out = -SWIPE_NUDGE_PX;
   return [
     { ...x(0), offset: 0 },
     { ...x(out), offset: 0.16, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(-6), offset: 0.3 },
+    { ...x(6), offset: 0.3 },
     { ...x(0), offset: 0.38 },
     { ...x(0), offset: 0.56 },
     { ...x(out), offset: 0.72, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
-    { ...x(-6), offset: 0.86 },
+    { ...x(6), offset: 0.86 },
     { ...x(0), offset: 1 },
   ];
 }
