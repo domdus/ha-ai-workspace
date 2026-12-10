@@ -50,10 +50,13 @@ const {
   swipeMove,
   swipeEnd,
   swipeFollow,
-  unreadTargets,
-  createSwipeHistory,
+  swipeOrder,
+  createSwipeCarousel,
+  swipeNudgeFrames,
   wantsSwipeHint,
   SWIPE_HINT_KEY,
+  SWIPE_CLICK_BLOCK_MS,
+  SWIPE_NUDGE_MS,
 } = await import(`./chat_swipe.js${CACHE}`);
 const { pollSession, recoveryStep, cutNoteKey } = await import(`./reply_recovery.js${CACHE}`);
 const {
@@ -1396,14 +1399,15 @@ export async function mountAiWorkspace(root, options = {}) {
       resizeComposer();
     });
   }
-  // Swipe between chats with a new reply (set up next to the composer handlers below).
+  // Swipe between chats, a carousel over all chats (set up next to the composer handlers below).
   let swipeChats = true;
   let swipeReady = false;
   let swipe = null;
   let swipeClickBlock = 0;
   let swipeToastTimer = 0;
   let swipeHintShown = false;
-  const swipeHistory = createSwipeHistory();
+  let swipeOpening = "";
+  const swipeCarousel = createSwipeCarousel();
   let sessionId = "";
   let sessionLoad = Promise.resolve();
   let freshChat = false;
@@ -6201,6 +6205,9 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   async function openSession(id, fromUrl = false) {
+    // Opened by other means (chat list, link, back button): the next swipe takes a fresh order.
+    if (id !== swipeOpening && id !== sessionId) swipeCarousel.reset();
+    swipeOpening = "";
     const work = loadSession(id, fromUrl);
     sessionLoad = work.then(() => {}, () => {});
     return work;
@@ -8578,10 +8585,10 @@ export async function mountAiWorkspace(root, options = {}) {
     event.preventDefault();
     form.requestSubmit();
   }, { capture: true });
-  // --- Swipe on the composer to the next chat with a new reply (touch only, chat_swipe.js) ---
-  // Left: the newest unread chat (the rows behind the dot on the chat-list button), not this one.
-  // Right: back to the chat the last left swipe came from. Only on the input row, only while it is
-  // empty; vertical moves and taps stay with the browser and the buttons.
+  // --- Swipe on the composer between chats (touch only, chat_swipe.js) ---
+  // A carousel over all chats: unread replies (newest first), then pinned, then the rest by
+  // recency. The order is frozen per swipe sequence. Left: next, right: previous; the ends bounce.
+  // Only on the input row, only while it is empty; vertical moves and taps stay with the browser.
 
   function swipeAllowed() {
     return swipeChats && !compact && Boolean(sessionsEl);
@@ -8591,7 +8598,7 @@ export async function mountAiWorkspace(root, options = {}) {
     swipeChats = Boolean(on);
     wrap?.classList.toggle("swipe-chats", swipeAllowed());
     if (!swipeChats) {
-      swipeHistory.clear();
+      swipeCarousel.reset();
       resetSwipeDrag();
       root.querySelector(".swipe-toast.is-hint")?.remove();
     }
@@ -8606,12 +8613,35 @@ export async function mountAiWorkspace(root, options = {}) {
     return Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
   }
 
-  function unreadRowIds() {
-    return [...(sessionsEl?.querySelectorAll(".session-row[data-unread='1']") || [])].map((row) => row.dataset.sessionId);
+  // The sidebar list in its order (pins first, then by recency; rows move up on new activity),
+  // with the unread dot as shown. While a search filters the rows: the cached full list.
+  function swipeChatsList() {
+    const rows = [...(sessionsEl?.querySelectorAll(".session-row") || [])];
+    const at = new Map(cachedSessions.map((session) => [String(session?.id || ""), session?.updated_at || ""]));
+    if (rows.length && !searchInput?.value.trim()) {
+      return rows.map((row) => ({
+        id: row.dataset.sessionId,
+        pinned: row.dataset.pinned === "1",
+        unread: row.dataset.unread === "1",
+        updated_at: at.get(row.dataset.sessionId) || "",
+      }));
+    }
+    const pinned = cachedSessions.filter((session) => session?.pinned);
+    const rest = cachedSessions.filter((session) => !session?.pinned);
+    return [...pinned, ...rest].map((session) => ({
+      id: session.id,
+      pinned: Boolean(session.pinned),
+      unread: swipeRow(session.id)?.dataset.unread === "1" || (Boolean(session.unread) && !swipeRow(session.id)),
+      updated_at: session.updated_at || "",
+    }));
   }
 
   function swipeTargets() {
-    return unreadTargets(cachedSessions, unreadRowIds(), sessionId);
+    return swipeOrder(swipeChatsList(), sessionId);
+  }
+
+  function swipeExists(id) {
+    return Boolean(swipeRow(id)) || cachedSessions.some((session) => session?.id === id);
   }
 
   function swipeRow(id) {
@@ -8667,7 +8697,7 @@ export async function mountAiWorkspace(root, options = {}) {
     );
   }
 
-  function swipeToast(text, { hint = false, icon = "" } = {}) {
+  function swipeToast(text, { hint = false, icon = "", mark = "" } = {}) {
     if (!form || !text) return;
     window.clearTimeout(swipeToastTimer);
     form.querySelector(".swipe-toast")?.remove();
@@ -8683,6 +8713,20 @@ export async function mountAiWorkspace(root, options = {}) {
     const label = document.createElement("span");
     label.textContent = text;
     toast.append(label);
+    // Unread reply: the same blue dot as in the chat list; pinned: a pin.
+    if (mark === "unread") {
+      const dot = document.createElement("span");
+      dot.className = "swipe-toast-dot";
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", t("unread_reply"));
+      toast.append(dot);
+    } else if (mark === "pinned") {
+      const pin = document.createElement("ha-icon");
+      pin.className = "swipe-toast-pin";
+      pin.setAttribute("icon", "mdi:pin-outline");
+      pin.setAttribute("aria-label", t("pinned"));
+      toast.append(pin);
+    }
     form.append(toast);
     requestAnimationFrame(() => toast.classList.add("is-visible"));
     swipeToastTimer = window.setTimeout(() => {
@@ -8721,35 +8765,46 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!show) return;
     markSwipeHintSeen();
     swipeToast(t("swipe_hint"), { hint: true });
+    swipeNudge();
+  }
+
+  // The hint also shows the gesture: the composer slides left and springs back, twice.
+  // Reduced motion: text only.
+  function swipeNudge() {
+    const frames = swipeNudgeFrames(reduceMotion);
+    if (!frames.length || !box || typeof box.animate !== "function") return;
+    box.animate(frames, { duration: SWIPE_NUDGE_MS, delay: 250, easing: "ease-out" });
+  }
+
+  function swipeMark(id) {
+    const row = swipeRow(id);
+    const listed = cachedSessions.find((session) => session?.id === id);
+    if (row ? row.dataset.unread === "1" : Boolean(listed?.unread)) return "unread";
+    if (row ? row.dataset.pinned === "1" : Boolean(listed?.pinned)) return "pinned";
+    return "";
   }
 
   function swipeOpen(id) {
     navigator.vibrate?.(10);
-    swipeToast(swipeTitle(id), { icon: "mdi:forum-outline" });
+    swipeToast(swipeTitle(id), { icon: "mdi:forum-outline", mark: swipeMark(id) });
     closeAttachMenu();
+    swipeOpening = id;
     openSession(id);
   }
 
   function runSwipe(dir, fromX) {
     markSwipeHintSeen();
-    if (dir === "left") {
-      const id = swipeTargets()[0] || "";
-      if (!id) {
-        swipeBounce(dir, fromX);
-        return;
-      }
-      settleSwipe(fromX);
-      if (sessionId) swipeHistory.push(sessionId, id);
-      swipeOpen(id);
-      return;
-    }
-    const back = swipeHistory.back(sessionId, (id) => Boolean(swipeRow(id)));
-    if (!back) {
+    const id = swipeCarousel.step(dir, {
+      currentId: freshChat ? "" : sessionId,
+      build: (current) => swipeOrder(swipeChatsList(), current),
+      exists: swipeExists,
+    });
+    if (!id) {
       swipeBounce(dir, fromX);
       return;
     }
     settleSwipe(fromX);
-    swipeOpen(back);
+    swipeOpen(id);
   }
 
   form.addEventListener("pointerdown", (event) => {
@@ -8794,7 +8849,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     // A horizontal drag is never a tap on mic, attach or send.
-    swipeClickBlock = performance.now() + 450;
+    swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS;
     const fromX = swipeFollow(moved.dx);
     if (!dir) {
       settleSwipe(fromX);

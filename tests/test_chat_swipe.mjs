@@ -1,6 +1,7 @@
 /**
- * Swipe on the composer between chats with a new reply (1.6.4b22): gesture recognition (edge
- * exclusion, empty input, taps and vertical scroll untouched), target order, back stack, option off.
+ * Swipe on the composer between chats (1.6.4b22, all chats as a carousel since 1.6.4b23): gesture
+ * recognition (edge exclusion, empty input, taps and vertical scroll untouched), order (unread,
+ * pinned, rest), frozen snapshot, back/forward, bouncing ends, hint nudge, option off.
  * Run: node tests/test_chat_swipe.mjs
  */
 import assert from "node:assert/strict";
@@ -15,9 +16,14 @@ import {
   swipeMove,
   swipeEnd,
   swipeFollow,
+  SWIPE_SNAPSHOT_TTL_MS,
+  SWIPE_NUDGE_PX,
+  SWIPE_NUDGE_MS,
+  SWIPE_CLICK_BLOCK_MS,
+  swipeOrder,
   unreadTargets,
-  nextUnread,
-  createSwipeHistory,
+  createSwipeCarousel,
+  swipeNudgeFrames,
   wantsSwipeHint,
 } from "../custom_components/ai_workspace/www/chat_swipe.js";
 
@@ -74,78 +80,135 @@ assert.ok(swipeFollow(-40) < 0 && swipeFollow(-40) > -40, "damped");
 assert.equal(swipeFollow(-1000), -SWIPE_FOLLOW_MAX_PX, "capped");
 assert.equal(swipeFollow(1000), SWIPE_FOLLOW_MAX_PX);
 
-// --- Targets: unread chats, newest reply first, without the open one ---
-const sessions = [
-  { id: "a", updated_at: "2026-12-10T08:00:00Z" },
-  { id: "b", updated_at: "2026-12-10T10:00:00Z" },
-  { id: "c", updated_at: "2026-12-10T09:00:00Z" },
-  { id: "d", updated_at: "2026-12-10T11:00:00Z" },
+// --- Order: unread (newest reply first), then pinned (pin order), then the rest (sidebar order) ---
+// Sidebar order: pinned first (in pin order), then by recency.
+const chats = [
+  { id: "p1", pinned: true, updated_at: "2026-12-01T08:00:00Z" },
+  { id: "p2", pinned: true, unread: true, updated_at: "2026-12-10T07:00:00Z" },
+  { id: "p3", pinned: true, updated_at: "2026-12-09T08:00:00Z" },
+  { id: "r1", updated_at: "2026-12-10T12:00:00Z" },
+  { id: "r2", unread: true, updated_at: "2026-12-10T11:00:00Z" },
+  { id: "r3", updated_at: "2026-12-10T10:00:00Z" },
+  { id: "r4", unread: true, updated_at: "2026-12-10T13:00:00Z" },
+  { id: "r5", updated_at: "2026-12-09T10:00:00Z" },
 ];
-assert.deepEqual(unreadTargets(sessions, ["a", "b", "c"], ""), ["b", "c", "a"]);
-assert.deepEqual(unreadTargets(sessions, ["a", "b", "c"], "b"), ["c", "a"], "the open chat is never a target");
-assert.deepEqual(unreadTargets(sessions, ["d", "d", ""], "x"), ["d"], "no duplicates, no empty ids");
-assert.deepEqual(unreadTargets(sessions, [], "a"), []);
-assert.deepEqual(unreadTargets(sessions, ["zz", "a", "yy"], ""), ["a", "zz", "yy"], "unknown ids after dated ones");
-assert.deepEqual(unreadTargets(null, ["q"], ""), ["q"]);
-assert.equal(nextUnread(sessions, ["a", "c"], "d"), "c");
-assert.equal(nextUnread(sessions, ["d"], "d"), "", "only the open chat is unread: nothing to go to");
+assert.deepEqual(swipeOrder(chats, ""), ["r4", "r2", "p2", "p1", "p3", "r1", "r3", "r5"]);
+assert.deepEqual(swipeOrder(chats, "r1"), ["r4", "r2", "p2", "p1", "p3", "r3", "r5"], "the open chat is not in the order");
+assert.deepEqual(swipeOrder(chats, "p1"), ["r4", "r2", "p2", "p3", "r1", "r3", "r5"]);
+assert.deepEqual(swipeOrder([{ id: "a" }, { id: "a" }, { id: "" }, null, { id: "b" }], ""), ["a", "b"], "no duplicates, no empty ids");
+assert.deepEqual(swipeOrder(null, "x"), []);
+assert.deepEqual(
+  swipeOrder([{ id: "u1", unread: true }, { id: "u2", unread: true, updated_at: "2026-12-10T00:00:00Z" }, { id: "u3", unread: true }], ""),
+  ["u2", "u1", "u3"],
+  "unread without a date keep their sidebar order after dated ones",
+);
+assert.deepEqual(unreadTargets(chats, "r4"), ["r2", "p2"]);
 
-// Repeated left swipes walk through the rest: opening one marks it read (its dot goes away).
+// --- Carousel: frozen order, left = next, right = previous, the ends bounce ---
 {
-  let unread = ["a", "b", "c"];
-  let current = "d";
-  const visited = [];
-  for (;;) {
-    const id = nextUnread(sessions, unread, current);
+  const carousel = createSwipeCarousel();
+  let list = chats.map((chat) => ({ ...chat }));
+  const build = (current) => swipeOrder(list, current);
+  let now = 1_000;
+  let current = "r1";
+  const swipeTo = (dir) => {
+    const id = carousel.step(dir, { currentId: current, build, now });
+    if (id) {
+      current = id;
+      // Opening a chat reads it: its unread dot goes away (would reshuffle a live order).
+      list = list.map((chat) => (chat.id === id ? { ...chat, unread: false } : chat));
+    }
+    now += 2_000;
+    return id;
+  };
+  assert.equal(carousel.peek("right", { currentId: current, build, now }), "", "at the start: nothing behind");
+  assert.equal(swipeTo("right"), "", "right at the start: bounce");
+  assert.equal(carousel.snapshot.ids[0], "r1", "the open chat stands at the start of the sequence");
+  const forward = [];
+  for (let i = 0; i < 10; i += 1) {
+    const id = swipeTo("left");
     if (!id) break;
-    visited.push(id);
-    current = id;
-    unread = unread.filter((x) => x !== id);
+    forward.push(id);
   }
-  assert.deepEqual(visited, ["b", "c", "a"]);
+  assert.deepEqual(forward, ["r4", "r2", "p2", "p1", "p3", "r3", "r5"], "every chat once, frozen while reading");
+  assert.equal(current, "r5");
+  assert.equal(swipeTo("left"), "", "the last chat: bounce, no wrap-around");
+  assert.equal(current, "r5", "a bounce stays");
+  const back = [];
+  for (let i = 0; i < 10; i += 1) {
+    const id = swipeTo("right");
+    if (!id) break;
+    back.push(id);
+  }
+  assert.deepEqual(back, ["r3", "p3", "p1", "p2", "r2", "r4", "r1"], "right walks back to the chat the sequence began in");
+  assert.equal(swipeTo("right"), "", "start again: bounce");
+  assert.equal(swipeTo("left"), "r4", "and forward again on the same snapshot");
+}
+{
+  // About a minute without a swipe: a fresh order (reads in between count now).
+  const carousel = createSwipeCarousel();
+  let list = [{ id: "a" }, { id: "b", unread: true, updated_at: 5 }, { id: "c", unread: true, updated_at: 9 }];
+  const build = (current) => swipeOrder(list, current);
+  assert.equal(carousel.step("left", { currentId: "a", build, now: 0 }), "c");
+  list = list.map((chat) => (chat.id === "c" ? { ...chat, unread: false } : chat));
+  assert.equal(carousel.step("left", { currentId: "c", build, now: 59_000 }), "b", "within the minute: same order");
+  list = list.map((chat) => (chat.id === "b" ? { ...chat, unread: false } : chat));
+  assert.equal(carousel.step("left", { currentId: "b", build, now: 59_000 + SWIPE_SNAPSHOT_TTL_MS }), "a", "after it: new order [b, a, c]");
+  assert.deepEqual(carousel.snapshot.ids, ["b", "a", "c"]);
+  assert.equal(SWIPE_SNAPSHOT_TTL_MS, 60_000);
+}
+{
+  // A chat opened by other means: the snapshot no longer applies.
+  const carousel = createSwipeCarousel();
+  const list = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  const build = (current) => swipeOrder(list, current);
+  assert.equal(carousel.step("left", { currentId: "a", build, now: 0 }), "b");
+  // The user tapped "d" in the chat list: the carousel does not stand there, so it rebuilds.
+  assert.equal(carousel.step("right", { currentId: "d", build, now: 1 }), "", "d is the new start");
+  assert.deepEqual(carousel.snapshot.ids, ["d", "a", "b", "c"]);
+  // reset() (openSession from the list) drops it even if the user came back to the same chat.
+  assert.equal(carousel.step("left", { currentId: "d", build, now: 2 }), "a");
+  carousel.reset();
+  assert.equal(carousel.snapshot, null);
+  assert.equal(carousel.step("left", { currentId: "a", build, now: 3 }), "b");
+  assert.deepEqual(carousel.snapshot.ids, ["a", "b", "c", "d"]);
+}
+{
+  // Deleted chats are skipped; a new chat (no id yet) starts before the first entry.
+  const carousel = createSwipeCarousel();
+  const list = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const build = (current) => swipeOrder(list, current);
+  const exists = (id) => id !== "b";
+  assert.equal(carousel.step("left", { currentId: "a", build, exists, now: 0 }), "c");
+  assert.equal(carousel.step("right", { currentId: "c", build, exists, now: 1 }), "a");
+  const fresh = createSwipeCarousel();
+  assert.equal(fresh.step("right", { currentId: "", build, now: 0 }), "", "new chat: nothing behind");
+  assert.equal(fresh.step("left", { currentId: "", build, now: 1 }), "a");
+  assert.equal(fresh.step("right", { currentId: "a", build, now: 2 }), "", "the new chat itself is not a stop");
+  const lone = createSwipeCarousel();
+  assert.equal(lone.step("left", { currentId: "a", build: () => [], now: 0 }), "", "only one chat: bounce");
+  assert.equal(lone.peek("left", { currentId: "a", build: () => [], now: 0 }), "");
 }
 
-// --- Back stack ---
+// --- First-time hint animation: slide left ~40px and spring back, twice; reduced motion: none ---
 {
-  const history = createSwipeHistory();
-  assert.equal(history.back("d"), "", "empty: nothing to go back to");
-  history.push("d", "b");
-  history.push("b", "c");
-  assert.equal(history.size, 2);
-  assert.equal(history.canGoBack("c"), true);
-  assert.equal(history.back("c"), "b");
-  assert.equal(history.back("b"), "d");
-  assert.equal(history.back("d"), "", "back at the start");
-  assert.equal(history.size, 0);
-}
-{
-  // Opened another chat by hand in between: the stack no longer applies.
-  const history = createSwipeHistory();
-  history.push("d", "b");
-  assert.equal(history.canGoBack("x"), false);
-  assert.equal(history.back("x"), "");
-  assert.equal(history.size, 0);
-}
-{
-  // A chat on the way back was deleted: skip it.
-  const history = createSwipeHistory();
-  history.push("a", "b");
-  history.push("b", "c");
-  assert.equal(history.back("c", (id) => id !== "b"), "a");
-  // The only way back is gone: nothing.
-  const lone = createSwipeHistory();
-  lone.push("a", "b");
-  assert.equal(lone.back("b", () => false), "");
-}
-{
-  const history = createSwipeHistory(3);
-  history.push("", "b");
-  history.push("b", "b");
-  assert.equal(history.size, 0, "no empty or self entries");
-  for (let i = 0; i < 6; i += 1) history.push(`s${i}`, `s${i + 1}`);
-  assert.equal(history.size, 3, "bounded");
-  history.clear();
-  assert.equal(history.size, 0);
+  const frames = swipeNudgeFrames(false);
+  const xs = frames.map((frame) => Number(/translateX\((-?\d+)px\)/.exec(frame.transform)[1]));
+  assert.equal(xs[0], 0);
+  assert.equal(xs[xs.length - 1], 0, "ends where it started");
+  assert.equal(Math.min(...xs), -SWIPE_NUDGE_PX);
+  assert.equal(SWIPE_NUDGE_PX, 40);
+  assert.equal(xs.filter((x) => x === -SWIPE_NUDGE_PX).length, 2, "two nudges");
+  assert.ok(xs.some((x) => x > 0), "springs back past the rest position");
+  const offsets = frames.map((frame) => frame.offset);
+  assert.deepEqual([...offsets].sort((a, b) => a - b), offsets, "offsets ascending");
+  // A pause at rest between the two nudges.
+  const firstOut = xs.indexOf(-SWIPE_NUDGE_PX);
+  const secondOut = xs.lastIndexOf(-SWIPE_NUDGE_PX);
+  const rest = frames.slice(firstOut, secondOut).filter((frame, i, all) => i && /\(0px\)/.test(frame.transform) && /\(0px\)/.test(all[i - 1]?.transform || ""));
+  assert.ok(rest.length >= 1, "pause between the nudges");
+  assert.ok(SWIPE_NUDGE_MS >= 1200 && SWIPE_NUDGE_MS <= 2500);
+  assert.deepEqual(swipeNudgeFrames(true), [], "prefers-reduced-motion: text only");
 }
 
 // --- One-time hint ---
@@ -165,13 +228,26 @@ assert.ok(chat.includes("./chat_swipe.js${CACHE}"), "module imported with the ca
 assert.ok(chat.includes("setSwipeChats(body.swipe_unread !== false)"), "option from /ui, on by default");
 assert.match(chat, /function swipeAllowed\(\) \{\s*return swipeChats && !compact && Boolean\(sessionsEl\);/, "option off / overlay: no gesture");
 assert.match(chat, /enabled: swipeAllowed\(\) && chatVisible\(\)/, "option off: no hint");
-assert.ok(chat.includes('".session-row[data-unread=\'1\']"'), "the same rows that drive the unread dot");
-assert.match(chat, /unreadTargets\(cachedSessions, unreadRowIds\(\), sessionId\)/);
+assert.ok(chat.includes('unread: row.dataset.unread === "1"'), "the same rows that drive the unread dot");
+assert.match(chat, /build: \(current\) => swipeOrder\(swipeChatsList\(\), current\)/, "order from the sidebar list");
+assert.match(chat, /if \(id !== swipeOpening && id !== sessionId\) swipeCarousel\.reset\(\);/, "a chat opened by other means: fresh order");
+assert.ok(chat.includes("swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS"), "click suppression after a drag");
+assert.equal(SWIPE_CLICK_BLOCK_MS, 300);
+assert.match(chat, /swipeNudgeFrames\(reduceMotion\)/, "nudge respects prefers-reduced-motion");
+assert.match(chat, /swipeToast\(t\("swipe_hint"\), \{ hint: true \}\);\s*swipeNudge\(\);/, "hint: text plus nudge");
+assert.ok(chat.includes('mark: swipeMark(id)'), "toast marks unread / pinned");
+assert.ok(css.includes(".swipe-toast-dot") && css.includes(".swipe-toast-pin"));
 assert.ok(chat.includes('cls.contains("composer-row") || cls.contains("composer-field")'), "standard and HA composer rows");
 assert.ok(chat.includes("navigator.vibrate?.(10)"), "light haptic");
 assert.ok(/function swipeOpen\(id\) \{[\s\S]*?openSession\(id\);/.test(chat), "switches like a tap on the chat row (URL, cache, usage line)");
 assert.ok(css.includes("touch-action: pan-y pinch-zoom"), "vertical scroll stays with the browser");
 assert.ok(css.includes(".swipe-toast"));
 assert.ok(!/\.swipe-toast[^{]*\{[^}]*#fff/i.test(css), "toast colours from the theme (light/dark)");
+
+const i18n = readFileSync(new URL("../custom_components/ai_workspace/www/i18n.js", import.meta.url), "utf8");
+const hints = [...i18n.matchAll(/swipe_hint: "([^"]*)"/g)].map((m) => m[1]);
+assert.equal(hints.length, 15, "hint in all languages");
+assert.ok(hints.every((text) => text.startsWith("← →")), "hint shows both directions");
+assert.ok(hints.includes("← → Wischen zum Wechseln zwischen Chats"));
 
 console.log("chat_swipe: ok");

@@ -2,6 +2,16 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b23
+
+- **Swipe through all chats (carousel):** swiping on the empty message box now goes through every chat, not only those with a new reply. Order: chats with an unread reply (newest first), then pinned chats (sidebar pin order), then all other chats by recency, as in the sidebar. Swipe left = next chat, swipe right = previous one, back to the chat you started from. At either end a short rubber-band bounce, no wrap-around.
+- The order is frozen while you swipe: opening (and so reading) a chat does not reshuffle it. It is taken fresh after about a minute without swiping or when you open a chat another way (chat list, link, back button).
+- The note on a switch shows the chat title plus a blue dot (unread reply) or a pin (pinned chat).
+- First-time hint: besides the text ("← → Swipe to switch between chats") the composer slides about 40px to the left and springs back, twice, so it is clear the bar can be swiped. With "reduce motion" on: text only.
+- Option renamed to **Swipe between chats** (same option, still on by default); all 15 languages.
+- A horizontal drag now swallows the follow-up tap for 300 ms (was 450 ms).
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b22
 
 - **Swipe on the composer to the next chat with a new reply (phones and tablets):** while the message box is empty, swiping left on it opens the next chat with an unread reply (the chats behind the blue dot on the chat-list button), newest reply first; further left swipes walk through the rest – each opened chat counts as read, as before. Swiping right goes back to the chat you came from with the last left swipe. Nothing to go to: a short bounce, nothing else.

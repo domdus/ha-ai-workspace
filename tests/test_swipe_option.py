@@ -1,4 +1,4 @@
-"""Swipe between chats with a new reply (1.6.4b22): option on by default, in /ui, translated."""
+"""Swipe between chats (1.6.4b22, all chats since 1.6.4b23): option on by default, in /ui, translated."""
 
 import json
 from pathlib import Path
@@ -39,4 +39,4 @@ def test_swipe_option_translated() -> None:
             assert chat["data_description"]["swipe_unread"], path.name
     de = json.loads((BASE / "translations" / "de.json").read_text(encoding="utf-8"))
     label = de["options"]["step"]["init"]["sections"]["chat"]["data"]["swipe_unread"]
-    assert label == "Wischen zwischen Chats mit neuer Antwort"
+    assert label == "Wischen zwischen Chats"

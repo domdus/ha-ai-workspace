@@ -1505,7 +1505,7 @@ h1 {
   --mdc-icon-button-size: 36px;
 }
 
-/* Swipe on the composer between chats with a new reply (chat_swipe.js). Horizontal drags on the
+/* Swipe on the composer between chats (chat_swipe.js). Horizontal drags on the
    input row belong to the gesture; vertical scroll and pinch stay with the browser. */
 .wrap.swipe-chats .composer-row,
 .wrap.swipe-chats .composer-field {
@@ -1555,6 +1555,20 @@ h1 {
 .swipe-toast > ha-icon {
   flex: 0 0 auto;
   color: var(--primary-color);
+}
+
+/* Marker after the title: unread reply (the chat list's blue dot) or pinned. */
+.swipe-toast > .swipe-toast-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary-color);
+}
+
+.swipe-toast > ha-icon.swipe-toast-pin {
+  --mdc-icon-size: 16px;
+  color: var(--secondary-text-color);
 }
 
 .swipe-toast.is-visible {

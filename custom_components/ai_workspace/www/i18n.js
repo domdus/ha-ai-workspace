@@ -261,7 +261,7 @@ export const I18N = {
     attach_prompt_file: "Look at this file.",
     attach_prompt_files: "Look at these {count} files.",
     attach_prompt_mixed: "Look at these attachments.",
-    swipe_hint: "← Swipe to the next chat with a new reply",
+    swipe_hint: "← → Swipe to switch between chats",
   },
   de: {
     title: "AI Workspace",
@@ -525,7 +525,7 @@ export const I18N = {
     attach_prompt_file: "Sieh dir diese Datei an.",
     attach_prompt_files: "Sieh dir diese {count} Dateien an.",
     attach_prompt_mixed: "Sieh dir diese Anhänge an.",
-    swipe_hint: "← Wischen zum nächsten Chat mit neuer Antwort",
+    swipe_hint: "← → Wischen zum Wechseln zwischen Chats",
   },
   fr: {
     title: "AI Workspace",
@@ -790,7 +790,7 @@ export const I18N = {
     attach_prompt_file: "Regarde ce fichier.",
     attach_prompt_files: "Regarde ces {count} fichiers.",
     attach_prompt_mixed: "Regarde ces pièces jointes.",
-    swipe_hint: "← Balayez vers la prochaine discussion avec une nouvelle réponse",
+    swipe_hint: "← → Balayez pour passer d’une discussion à l’autre",
   },
   es: {
     title: "AI Workspace",
@@ -1054,7 +1054,7 @@ export const I18N = {
     attach_prompt_file: "Mira este archivo.",
     attach_prompt_files: "Mira estos {count} archivos.",
     attach_prompt_mixed: "Mira estos adjuntos.",
-    swipe_hint: "← Desliza al siguiente chat con una respuesta nueva",
+    swipe_hint: "← → Desliza para cambiar entre chats",
   },
   it: {
     title: "AI Workspace",
@@ -1318,7 +1318,7 @@ export const I18N = {
     attach_prompt_file: "Guarda questo file.",
     attach_prompt_files: "Guarda questi {count} file.",
     attach_prompt_mixed: "Guarda questi allegati.",
-    swipe_hint: "← Scorri alla prossima chat con una nuova risposta",
+    swipe_hint: "← → Scorri per passare da una chat all’altra",
   },
   nl: {
     title: "AI Workspace",
@@ -1582,7 +1582,7 @@ export const I18N = {
     attach_prompt_file: "Bekijk dit bestand.",
     attach_prompt_files: "Bekijk deze {count} bestanden.",
     attach_prompt_mixed: "Bekijk deze bijlagen.",
-    swipe_hint: "← Veeg naar de volgende chat met een nieuw antwoord",
+    swipe_hint: "← → Veeg om tussen chats te wisselen",
   },
   pl: {
     title: "AI Workspace",
@@ -1846,7 +1846,7 @@ export const I18N = {
     attach_prompt_file: "Spójrz na ten plik.",
     attach_prompt_files: "Spójrz na te pliki ({count}).",
     attach_prompt_mixed: "Spójrz na te załączniki.",
-    swipe_hint: "← Przesuń do następnego czatu z nową odpowiedzią",
+    swipe_hint: "← → Przesuń, aby przełączać między czatami",
   },
   cs: {
     title: "AI Workspace",
@@ -2110,7 +2110,7 @@ export const I18N = {
     attach_prompt_file: "Podívej se na tento soubor.",
     attach_prompt_files: "Podívej se na tyto soubory ({count}).",
     attach_prompt_mixed: "Podívej se na tyto přílohy.",
-    swipe_hint: "← Přejeďte na další chat s novou odpovědí",
+    swipe_hint: "← → Přejeďte pro přepínání mezi chaty",
   },
   sv: {
     title: "AI Workspace",
@@ -2374,7 +2374,7 @@ export const I18N = {
     attach_prompt_file: "Titta på den här filen.",
     attach_prompt_files: "Titta på de här {count} filerna.",
     attach_prompt_mixed: "Titta på de här bilagorna.",
-    swipe_hint: "← Svep till nästa chatt med ett nytt svar",
+    swipe_hint: "← → Svep för att växla mellan chattar",
   },
   ru: {
     title: "AI Workspace",
@@ -2638,7 +2638,7 @@ export const I18N = {
     attach_prompt_file: "Посмотри на этот файл.",
     attach_prompt_files: "Посмотри на эти файлы ({count}).",
     attach_prompt_mixed: "Посмотри на эти вложения.",
-    swipe_hint: "← Смахните к следующему чату с новым ответом",
+    swipe_hint: "← → Смахните, чтобы переключаться между чатами",
   },
   ko: {
     title: "AI Workspace",
@@ -2902,7 +2902,7 @@ export const I18N = {
     attach_prompt_file: "이 파일을 봐 주세요.",
     attach_prompt_files: "이 파일 {count}개를 봐 주세요.",
     attach_prompt_mixed: "이 첨부 파일들을 봐 주세요.",
-    swipe_hint: "← 새 답변이 있는 다음 채팅으로 스와이프",
+    swipe_hint: "← → 스와이프하여 채팅 간 전환",
   },
   "zh-Hans": {
     title: "AI Workspace",
@@ -3166,7 +3166,7 @@ export const I18N = {
     attach_prompt_file: "请看这个文件。",
     attach_prompt_files: "请看这 {count} 个文件。",
     attach_prompt_mixed: "请看这些附件。",
-    swipe_hint: "← 滑动切换到下一个有新回复的聊天",
+    swipe_hint: "← → 滑动以在聊天之间切换",
   },
   "zh-Hant": {
     title: "AI Workspace",
@@ -3430,7 +3430,7 @@ export const I18N = {
     attach_prompt_file: "請看這個檔案。",
     attach_prompt_files: "請看這 {count} 個檔案。",
     attach_prompt_mixed: "請看這些附件。",
-    swipe_hint: "← 滑動切換到下一個有新回覆的聊天",
+    swipe_hint: "← → 滑動以在聊天之間切換",
   },
   az: {
     title: "AI Workspace",
@@ -3694,7 +3694,7 @@ export const I18N = {
     attach_prompt_file: "Bu fayla bax.",
     attach_prompt_files: "Bu {count} fayla bax.",
     attach_prompt_mixed: "Bu qoşmalara bax.",
-    swipe_hint: "← Yeni cavabı olan növbəti çata sürüşdürün",
+    swipe_hint: "← → Çatlar arasında keçmək üçün sürüşdürün",
   },
   eo: {
     title: "AI Workspace",
@@ -3958,7 +3958,7 @@ export const I18N = {
     attach_prompt_file: "Rigardu ĉi tiun dosieron.",
     attach_prompt_files: "Rigardu ĉi tiujn {count} dosierojn.",
     attach_prompt_mixed: "Rigardu ĉi tiujn kunsendaĵojn.",
-    swipe_hint: "← Ŝovu al la sekva babilo kun nova respondo",
+    swipe_hint: "← → Ŝovu por ŝanĝi inter babiloj",
   },
 };
 
