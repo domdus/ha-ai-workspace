@@ -122,6 +122,8 @@ class Settings:
     new_chat_suggest: bool = True
     # The "Continue in a new chat" button under every finished reply.
     new_chat_button: bool = True
+    # Swipe on the composer to the next chat with a new reply (touch screens).
+    swipe_unread: bool = True
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

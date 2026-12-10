@@ -316,6 +316,8 @@ CONF_JOB_FOLLOWUP = "job_followup"
 CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
 # The "Continue in a new chat" button under every finished reply (new_chat.js, 1.6.4b15).
 CONF_NEW_CHAT_BUTTON = "new_chat_button"
+# Swipe on the composer between chats with a new reply (chat_swipe.js, 1.6.4b22). Touch only.
+CONF_SWIPE_UNREAD = "swipe_unread"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"

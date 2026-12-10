@@ -1012,6 +1012,8 @@ class UiView(HomeAssistantView):
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
                 # The "Continue in a new chat" button under every finished reply (new_chat.js).
                 "new_chat_button": bool(getattr(settings, "new_chat_button", True)),
+                # Swipe on the composer between chats with a new reply (chat_swipe.js).
+                "swipe_unread": bool(getattr(settings, "swipe_unread", True)),
                 # Messages sent while a reply runs: "queue" (after the reply) or "steer" (into it).
                 "busy_input": busy_mode_of(getattr(settings, "busy_input", "")),
                 # The chat header shows the active agent as a badge while the fallback list is on.

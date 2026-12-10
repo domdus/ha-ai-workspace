@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b22
+
+- **Swipe on the composer to the next chat with a new reply (phones and tablets):** while the message box is empty, swiping left on it opens the next chat with an unread reply (the chats behind the blue dot on the chat-list button), newest reply first; further left swipes walk through the rest – each opened chat counts as read, as before. Swiping right goes back to the chat you came from with the last left swipe. Nothing to go to: a short bounce, nothing else.
+- Only on the input row of the composer (standard and HA components), never on the messages. Text in the box, a tap (mic, attach, send, agent/model pickers), vertical scrolling and touches at the left/right screen edge (Android back gesture) stay as they are. The composer follows the finger a bit; on a switch a short note shows the chat title, with a light vibration where the device supports it.
+- A one-time hint ("← Swipe to the next chat with a new reply") the first time a chat has a new reply while the box is empty.
+- New option under Chat: **Swipe between chats with a new reply** (on by default). Off turns the gesture and the hint off. Translated in all 15 languages.
+- Switching goes the same way as a tap in the chat list: address and back navigation, chat cache, paged history and the usage line of the opened chat; a reply still running in the chat you leave keeps going.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b21
 
 - **No more false "reply cut off" after switching apps (Android):** when the HA app went to the background while a reply was running, Android cut the connection, and the chat often marked the reply with the red note "The reply stopped here: Home Assistant restarted …" or "The connection dropped before the reply arrived" – although the server finished the reply. Now a dropped connection decides nothing on its own: while the page is hidden the reply keeps waiting ("Thinking"); once the chat is back on screen (visibilitychange, pageshow, focus, online) it asks Home Assistant and shows the stored reply, or follows the one still running.

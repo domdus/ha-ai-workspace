@@ -45,6 +45,16 @@ const {
   syncContentVisibility,
 } = await import(`./chat_history.js${CACHE}`);
 const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
+const {
+  swipeStart,
+  swipeMove,
+  swipeEnd,
+  swipeFollow,
+  unreadTargets,
+  createSwipeHistory,
+  wantsSwipeHint,
+  SWIPE_HINT_KEY,
+} = await import(`./chat_swipe.js${CACHE}`);
 const { pollSession, recoveryStep, cutNoteKey } = await import(`./reply_recovery.js${CACHE}`);
 const {
   draftStoreKey,
@@ -1386,6 +1396,14 @@ export async function mountAiWorkspace(root, options = {}) {
       resizeComposer();
     });
   }
+  // Swipe between chats with a new reply (set up next to the composer handlers below).
+  let swipeChats = true;
+  let swipeReady = false;
+  let swipe = null;
+  let swipeClickBlock = 0;
+  let swipeToastTimer = 0;
+  let swipeHintShown = false;
+  const swipeHistory = createSwipeHistory();
   let sessionId = "";
   let sessionLoad = Promise.resolve();
   let freshChat = false;
@@ -5886,6 +5904,7 @@ export async function mountAiWorkspace(root, options = {}) {
       }
     });
     options.onUnread?.(unread);
+    maybeSwipeHint();
   }
 
   /** The open, visible chat was seen up to its newest message: on the server, so on every device. */
@@ -7972,6 +7991,7 @@ export async function mountAiWorkspace(root, options = {}) {
           syncCopyChat();
         }
         busyMode = busyModeOf(body.busy_input);
+        setSwipeChats(body.swipe_unread !== false);
         checkVersion(body.version);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
           defaultAgentId = nextDefault;
@@ -8558,6 +8578,252 @@ export async function mountAiWorkspace(root, options = {}) {
     event.preventDefault();
     form.requestSubmit();
   }, { capture: true });
+  // --- Swipe on the composer to the next chat with a new reply (touch only, chat_swipe.js) ---
+  // Left: the newest unread chat (the rows behind the dot on the chat-list button), not this one.
+  // Right: back to the chat the last left swipe came from. Only on the input row, only while it is
+  // empty; vertical moves and taps stay with the browser and the buttons.
+
+  function swipeAllowed() {
+    return swipeChats && !compact && Boolean(sessionsEl);
+  }
+
+  function setSwipeChats(on) {
+    swipeChats = Boolean(on);
+    wrap?.classList.toggle("swipe-chats", swipeAllowed());
+    if (!swipeChats) {
+      swipeHistory.clear();
+      resetSwipeDrag();
+      root.querySelector(".swipe-toast.is-hint")?.remove();
+    }
+  }
+  wrap?.classList.toggle("swipe-chats", swipeAllowed());
+
+  function composerEmpty() {
+    return !String(messageEl?.value ?? "").trim() && !listening;
+  }
+
+  function touchScreen() {
+    return Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+  }
+
+  function unreadRowIds() {
+    return [...(sessionsEl?.querySelectorAll(".session-row[data-unread='1']") || [])].map((row) => row.dataset.sessionId);
+  }
+
+  function swipeTargets() {
+    return unreadTargets(cachedSessions, unreadRowIds(), sessionId);
+  }
+
+  function swipeRow(id) {
+    return sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`) || null;
+  }
+
+  function swipeTitle(id) {
+    const row = swipeRow(id);
+    const listed = cachedSessions.find((session) => session?.id === id);
+    return displayTitle(row?.dataset.title || listed?.title || "");
+  }
+
+  function inSwipeArea(event) {
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+    let area = false;
+    for (const node of path) {
+      const cls = node?.classList;
+      if (!cls) continue;
+      if (cls.contains("attach-menu") || cls.contains("attach-row") || cls.contains("next-row")) return false;
+      if (cls.contains("composer-row") || cls.contains("composer-field")) area = true;
+      if (cls.contains("composer")) break;
+    }
+    return area;
+  }
+
+  function resetSwipeDrag() {
+    if (!box) return;
+    box.classList.remove("is-swiping");
+    box.style.transform = "";
+  }
+
+  function settleSwipe(fromX) {
+    resetSwipeDrag();
+    if (reduceMotion || !fromX || typeof box?.animate !== "function") return;
+    box.animate([{ transform: `translateX(${fromX}px)` }, { transform: "translateX(0)" }], {
+      duration: 180,
+      easing: "cubic-bezier(0.2, 0, 0, 1)",
+    });
+  }
+
+  // Nothing to go to: a short rubber band, nothing else.
+  function swipeBounce(dir, fromX = 0) {
+    resetSwipeDrag();
+    if (reduceMotion || typeof box?.animate !== "function") return;
+    const out = dir === "left" ? -14 : 14;
+    box.animate(
+      [
+        { transform: `translateX(${fromX || out}px)` },
+        { transform: `translateX(${-out * 0.35}px)` },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 280, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
+    );
+  }
+
+  function swipeToast(text, { hint = false, icon = "" } = {}) {
+    if (!form || !text) return;
+    window.clearTimeout(swipeToastTimer);
+    form.querySelector(".swipe-toast")?.remove();
+    const toast = document.createElement("div");
+    toast.className = `swipe-toast${hint ? " is-hint" : ""}`;
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    if (icon) {
+      const glyph = document.createElement("ha-icon");
+      glyph.setAttribute("icon", icon);
+      toast.append(glyph);
+    }
+    const label = document.createElement("span");
+    label.textContent = text;
+    toast.append(label);
+    form.append(toast);
+    requestAnimationFrame(() => toast.classList.add("is-visible"));
+    swipeToastTimer = window.setTimeout(() => {
+      toast.classList.remove("is-visible");
+      window.setTimeout(() => toast.remove(), 220);
+    }, hint ? 4200 : 1400);
+  }
+
+  function swipeHintSeen() {
+    try {
+      return localStorage.getItem(SWIPE_HINT_KEY) === "1";
+    } catch (_err) {
+      return swipeHintShown;
+    }
+  }
+
+  function markSwipeHintSeen() {
+    swipeHintShown = true;
+    try {
+      localStorage.setItem(SWIPE_HINT_KEY, "1");
+    } catch (_err) {
+      /* private mode */
+    }
+  }
+
+  // Once per browser: the first time a chat has a new reply while the composer is empty.
+  function maybeSwipeHint() {
+    if (!swipeReady || swipeHintShown || !form) return;
+    const show = wantsSwipeHint({
+      enabled: swipeAllowed() && chatVisible(),
+      touch: touchScreen(),
+      inputEmpty: composerEmpty(),
+      hasTarget: swipeTargets().length > 0,
+      seen: swipeHintSeen(),
+    });
+    if (!show) return;
+    markSwipeHintSeen();
+    swipeToast(t("swipe_hint"), { hint: true });
+  }
+
+  function swipeOpen(id) {
+    navigator.vibrate?.(10);
+    swipeToast(swipeTitle(id), { icon: "mdi:forum-outline" });
+    closeAttachMenu();
+    openSession(id);
+  }
+
+  function runSwipe(dir, fromX) {
+    markSwipeHintSeen();
+    if (dir === "left") {
+      const id = swipeTargets()[0] || "";
+      if (!id) {
+        swipeBounce(dir, fromX);
+        return;
+      }
+      settleSwipe(fromX);
+      if (sessionId) swipeHistory.push(sessionId, id);
+      swipeOpen(id);
+      return;
+    }
+    const back = swipeHistory.back(sessionId, (id) => Boolean(swipeRow(id)));
+    if (!back) {
+      swipeBounce(dir, fromX);
+      return;
+    }
+    settleSwipe(fromX);
+    swipeOpen(back);
+  }
+
+  form.addEventListener("pointerdown", (event) => {
+    swipe = null;
+    if (!swipeAllowed() || !inSwipeArea(event)) return;
+    swipe = swipeStart({
+      enabled: true,
+      pointerType: event.pointerType,
+      isPrimary: event.isPrimary,
+      x: event.clientX,
+      y: event.clientY,
+      width: window.innerWidth || document.documentElement?.clientWidth || 0,
+      inputEmpty: composerEmpty(),
+    });
+    if (swipe) swipe.pointerId = event.pointerId;
+  }, { capture: true, passive: true });
+  form.addEventListener("pointermove", (event) => {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const before = swipe.phase;
+    swipe = swipeMove(swipe, event.clientX, event.clientY);
+    if (swipe.phase === "cancelled") {
+      if (before === "horizontal") resetSwipeDrag();
+      swipe = null;
+      return;
+    }
+    if (swipe.phase !== "horizontal" || !box) return;
+    box.classList.add("is-swiping");
+    box.style.transform = `translateX(${swipeFollow(swipe.dx)}px)`;
+  }, { capture: true, passive: true });
+  const endSwipe = (event) => {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const state = swipe;
+    swipe = null;
+    if (event.type === "pointercancel") {
+      resetSwipeDrag();
+      return;
+    }
+    const dir = swipeEnd(state, event.clientX, event.clientY);
+    const moved = swipeMove(state, event.clientX, event.clientY);
+    if (moved.phase !== "horizontal") {
+      resetSwipeDrag();
+      return;
+    }
+    // A horizontal drag is never a tap on mic, attach or send.
+    swipeClickBlock = performance.now() + 450;
+    const fromX = swipeFollow(moved.dx);
+    if (!dir) {
+      settleSwipe(fromX);
+      return;
+    }
+    runSwipe(dir, fromX);
+  };
+  form.addEventListener("pointerup", endSwipe, { capture: true, passive: true });
+  form.addEventListener("pointercancel", endSwipe, { capture: true, passive: true });
+  // While the composer follows the finger: no text selection, no scroll, no synthetic click/focus.
+  form.addEventListener("touchmove", (event) => {
+    if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
+  }, { capture: true, passive: false });
+  form.addEventListener("touchend", (event) => {
+    if (performance.now() < swipeClickBlock && event.cancelable) event.preventDefault();
+  }, { capture: true, passive: false });
+  form.addEventListener("click", (event) => {
+    if (performance.now() >= swipeClickBlock) return;
+    swipeClickBlock = 0;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+  form.addEventListener("input", () => {
+    if (!composerEmpty()) return;
+    maybeSwipeHint();
+  });
+  teardown.push(() => window.clearTimeout(swipeToastTimer));
+  swipeReady = true;
+
   // --- Attach menu (touch screens) ---
   let attachMenu = null;
 

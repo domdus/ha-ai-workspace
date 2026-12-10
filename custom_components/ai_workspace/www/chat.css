@@ -1505,6 +1505,69 @@ h1 {
   --mdc-icon-button-size: 36px;
 }
 
+/* Swipe on the composer between chats with a new reply (chat_swipe.js). Horizontal drags on the
+   input row belong to the gesture; vertical scroll and pinch stay with the browser. */
+.wrap.swipe-chats .composer-row,
+.wrap.swipe-chats .composer-field {
+  touch-action: pan-y pinch-zoom;
+}
+
+.composer-box.is-swiping {
+  transition: none !important;
+  will-change: transform;
+}
+
+.swipe-toast {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ha-space-2, 8px);
+  max-width: min(86%, 420px);
+  padding: 8px 14px;
+  border: 1px solid var(--ha-color-border-neutral-normal, var(--divider-color));
+  border-radius: 999px;
+  background: var(--card-background-color, var(--ha-card-background, var(--primary-background-color)));
+  color: var(--primary-text-color);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 18%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 8px));
+  transition: opacity 180ms ease, transform 180ms ease;
+  --mdc-icon-size: 18px;
+}
+
+.swipe-toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swipe-toast.is-hint > span {
+  white-space: normal;
+}
+
+.swipe-toast > ha-icon {
+  flex: 0 0 auto;
+  color: var(--primary-color);
+}
+
+.swipe-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, calc(-100% - 14px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-toast {
+    transition: opacity 120ms linear;
+  }
+}
+
 .scroll-bottom.is-visible {
   opacity: 1;
   pointer-events: auto;
