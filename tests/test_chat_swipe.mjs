@@ -36,6 +36,7 @@ import {
   swipeSnapMs,
   previewMessages,
   swipePeekPlan,
+  swipePeekScrollTop,
   createPeekStore,
   SWIPE_SNAPSHOT_TTL_MS,
   SWIPE_NUDGE_PX,
@@ -178,19 +179,38 @@ assert.deepEqual(swipeRelease({}), { dir: "", step: "", commit: false });
   const shown = previewMessages(messages);
   assert.equal(shown.length, SWIPE_PREVIEW_MESSAGES);
   assert.equal(SWIPE_PREVIEW_MESSAGES, 10);
-  assert.deepEqual(shown[shown.length - 1], { role: "assistant", text: "Antwort 29 … Link" }, "newest last, plain text");
+  assert.deepEqual(shown[shown.length - 1], { role: "assistant", text: "Antwort 29\n\n…\nLink" }, "newest last, plain text, paragraphs kept");
   assert.equal(shown[0].text, "Frage 25");
-  assert.ok(previewMessages([{ role: "user", content: "x".repeat(5000) }])[0].text.length <= 400, "long texts are capped");
+  const long = previewMessages([{ role: "user", content: `ANFANG ${"x".repeat(5000)} ENDE` }])[0].text;
+  assert.ok(long.length <= 1200, "long texts are capped");
+  assert.ok(long.endsWith("ENDE") && long.startsWith("…") && !long.includes("ANFANG"), "the END stays (what the real view shows at the bottom)");
+  assert.equal(previewMessages([{ role: "assistant", content: "a  b\r\n\n\n\nc" }])[0].text, "a b\n\nc", "blank lines shrink, breaks stay");
   const row = trimChatForCache({ id: "c1", title: "Licht Küche", messages });
   const plan = swipePeekPlan(row, "ignored");
   assert.equal(plan.skeleton, false, "cached: messages at once");
   assert.equal(plan.title, "Licht Küche");
   assert.equal(plan.messages.length, SWIPE_PREVIEW_MESSAGES);
+  assert.equal(plan.filled, true, "more than the preview shows: bottom-aligned");
+  assert.equal(plan.messages[plan.messages.length - 1].text, "Antwort 29\n\n…\nLink", "newest message last (bottom edge)");
+  const short = swipePeekPlan({ id: "c3", title: "Kurz", messages: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hallo" }] });
+  assert.equal(short.filled, false, "a short chat starts at the top, like the real view");
+  const exact = [];
+  for (let i = 0; i < SWIPE_PREVIEW_MESSAGES; i += 1) exact.push({ role: "user", content: `m${i}` });
+  assert.equal(swipePeekPlan({ messages: exact }).filled, false, "exactly the limit: nothing more above");
+  assert.equal(swipePeekPlan({ messages: [...exact, { role: "tool", content: "x" }] }).filled, false, "tool rows do not count");
+  assert.equal(swipePeekPlan({ messages: [{ role: "user", content: "older" }, ...exact] }).filled, true);
   const missing = swipePeekPlan(null, "Aus der Liste");
-  assert.deepEqual(missing, { title: "Aus der Liste", messages: [], skeleton: true, empty: false }, "not loaded: title + skeleton");
+  assert.deepEqual(missing, { title: "Aus der Liste", messages: [], skeleton: true, empty: false, filled: true }, "not loaded: title + skeleton at the bottom");
   const empty = swipePeekPlan({ id: "c2", title: "Neu", messages: [] });
   assert.equal(empty.skeleton, false);
   assert.equal(empty.empty, true);
+  assert.equal(empty.filled, false);
+}
+// --- Preview scroll position: always the end ---
+{
+  assert.equal(swipePeekScrollTop(2400, 700), 1700, "scrolled to the bottom");
+  assert.equal(swipePeekScrollTop(500, 700), 0, "fits: no scroll");
+  assert.equal(swipePeekScrollTop(undefined, 700), 0);
 }
 // --- Peek store: prefetched pages in memory, newest kept, fresh for a while ---
 {
@@ -390,7 +410,7 @@ assert.ok(/function swipeOpen\(id\) \{[\s\S]*?openSession\(id\);/.test(chat), "s
 assert.ok(chat.includes("readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id)"), "the prefetched page paints the switch at once");
 assert.ok(chat.includes("if (peekRow) peekStore.set(id, peekRow);"), "opened chats feed the preview store");
 assert.ok(chat.includes("peekStore.drop(id);") && chat.includes("peekStore.drop(session.id);"), "gone / deleted chats leave the store");
-assert.match(chat, /peek\.classList\.add\("is-covering"\)[\s\S]*?swipeOpen\(id\);[\s\S]*?clearSwipeCard\(\);[\s\S]*?stickToBottom\(\);[\s\S]*?is-leaving/, "seamless swap: preview covers, real view opens under it at the bottom, preview fades");
+assert.match(chat, /peek\.classList\.add\("is-covering"\)[\s\S]*?swipeOpen\(id\);[\s\S]*?clearSwipeCard\(\);[\s\S]*?await settleSwipeBottom\(\);[\s\S]*?is-leaving/, "seamless swap: preview covers, real view opens under it at the bottom, preview fades");
 assert.match(chat, /swipeNudgeFrames\(reduceMotion\)/, "nudge respects prefers-reduced-motion");
 assert.match(chat, /chatEl\.animate\(frames/, "the hint nudges the whole view");
 assert.ok(chat.includes("swipeSnapMs(reduceMotion)"), "snap respects prefers-reduced-motion");
@@ -402,7 +422,35 @@ assert.ok(css.includes("touch-action: pan-y pinch-zoom"), "vertical scroll stays
 assert.ok(css.includes(".swipe-toast"));
 assert.ok(css.includes(".swipe-peek") && css.includes(".chat.is-swipe-card") && css.includes(".swipe-peek-dot"));
 assert.match(css, /\.swipe-peek \{[^}]*pointer-events: none/, "the preview never takes a tap");
-assert.match(css, /\.swipe-peek-log \{[^}]*justify-content: flex-end/, "preview pinned to the bottom like the real view");
+assert.match(css, /\.swipe-peek-log \{[^}]*overflow: hidden/, "the preview log is a scroll container (scrolled to its end)");
+assert.doesNotMatch(css, /\.swipe-peek-log \{[^}]*justify-content: flex-end/, "no unsafe flex-end overflow (would clip the newest messages in some engines)");
+assert.doesNotMatch(css, /\.swipe-peek-msg \{[^}]*line-clamp/, "no clamp: it would cut the END of the newest reply");
+assert.match(css, /\.swipe-peek\.is-filled \.swipe-peek-spacer \{[^}]*flex: 1 0 0/, "long chats stand at the bottom");
+assert.match(css, /\.swipe-peek-log::after \{[^}]*height: var\(--swipe-peek-tail/, "same space under the newest message as the real log");
+assert.match(css, /\.swipe-peek-composer \{[^}]*min-height: var\(--swipe-peek-form/, "composer area as tall as the real one");
+{
+  const fn = (name) => {
+    const at = chat.indexOf(`function ${name}(`);
+    assert.ok(at >= 0, name);
+    return chat.slice(at, chat.indexOf("\n  }\n", at));
+  };
+  assert.match(fn("bottomSwipePeek"), /scrollTop = swipePeekScrollTop\(log\.scrollHeight, log\.clientHeight\)/);
+  const build = fn("buildSwipePeek");
+  assert.ok(build.indexOf("wrap.append(el)") < build.indexOf("bottomSwipePeek(el)"), "scrolled to the end once laid out, before it is shown");
+  assert.match(build, /document\.fonts\?\.ready\?\.then\(\(\) => bottomSwipePeek\(el\)\)/, "again once fonts are in");
+  assert.match(build, /--swipe-peek-form/);
+  assert.match(build, /--swipe-peek-tail/);
+  const fill = fn("fillSwipePeekEl");
+  assert.equal((fill.match(/bottomSwipePeek\(el\)/g) || []).length, 2, "skeleton and loaded content: both at the end");
+  assert.match(fill, /is-filled/);
+  assert.match(fn("paintSwipeCards"), /bottomSwipePeek\(peek\.el\)/, "coming into view: still at the end");
+  const commit = fn("finishSwipeCommit");
+  assert.ok(commit.indexOf("await settleSwipeBottom()") >= 0 && commit.indexOf("await settleSwipeBottom()") < commit.indexOf("is-leaving"), "real view at the bottom before the preview fades");
+  const settle = fn("settleSwipeBottom");
+  assert.match(settle, /clipToBottom\(\)/);
+  assert.match(settle, /writeScrollTop\(followMax\(\)\)/);
+  assert.match(settle, /document\.fonts/);
+}
 assert.ok(!/\.swipe-(toast|peek)[^{]*\{[^}]*#fff/i.test(css), "colours from the theme (light/dark)");
 
 const i18n = readFileSync(new URL("../custom_components/ai_workspace/www/i18n.js", import.meta.url), "utf8");

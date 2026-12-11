@@ -37,7 +37,8 @@ export const SWIPE_RADIUS_PX = 18;
 export const SWIPE_RUBBER_SHARE = 0.12;
 // The preview shows the newest messages only.
 export const SWIPE_PREVIEW_MESSAGES = 10;
-const PREVIEW_TEXT_CAP = 360;
+// Per message, keeping its end (the part the real view shows at the bottom).
+const PREVIEW_TEXT_CAP = 1200;
 export const SWIPE_HINT_KEY = "ai_workspace_swipe_hint";
 // After a horizontal drag, the click it would synthesize on mic/attach/send is swallowed this long.
 export const SWIPE_CLICK_BLOCK_MS = 300;
@@ -183,35 +184,59 @@ function previewText(content) {
   text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
   text = text.replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "");
   text = text.replace(/[*_`~]+/g, "");
-  text = text.replace(/\s+/g, " ").trim();
-  if (text.length > PREVIEW_TEXT_CAP) text = `${text.slice(0, PREVIEW_TEXT_CAP - 1).trimEnd()}…`;
+  // Line breaks stay (paragraphs as in the real view), runs of spaces and blank lines shrink.
+  text = text.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n");
+  text = text.replace(/\n{3,}/g, "\n\n").trim();
+  // The real view at the bottom shows the END of a long reply: keep the tail, not the start.
+  if (text.length > PREVIEW_TEXT_CAP) text = `…${text.slice(-(PREVIEW_TEXT_CAP - 1)).trimStart()}`;
   return text;
 }
 
 /** The newest user / assistant messages with text, as plain text (no markdown work while dragging). */
 export function previewMessages(messages, limit = SWIPE_PREVIEW_MESSAGES) {
+  return previewPick(messages, limit).shown;
+}
+
+function previewPick(messages, limit) {
   const out = [];
+  let more = false;
   const list = Array.isArray(messages) ? messages : [];
-  for (let i = list.length - 1; i >= 0 && out.length < limit; i -= 1) {
+  for (let i = list.length - 1; i >= 0; i -= 1) {
     const message = list[i];
     const role = message?.role;
     if (role !== "user" && role !== "assistant") continue;
     const text = previewText(message.content);
     if (!text) continue;
+    if (out.length >= limit) {
+      more = true;
+      break;
+    }
     out.push({ role, text });
   }
-  return out.reverse();
+  return { shown: out.reverse(), more };
 }
 
 /**
  * What the neighbour's preview card shows: from a cached chat (title + its newest messages) or,
  * not loaded yet, the title from the chat list and skeleton lines (filled in when it arrives).
+ * filled: the chat has more than the preview shows, so the preview stands at the bottom (newest
+ * message right above the composer) even when its few messages would not fill the card; a short
+ * chat starts at the top under the header, as the real view does.
  */
 export function swipePeekPlan(entry, fallbackTitle = "") {
   const title = String(entry?.title || fallbackTitle || "");
-  if (!entry || !Array.isArray(entry.messages)) return { title, messages: [], skeleton: true, empty: false };
-  const messages = previewMessages(entry.messages);
-  return { title, messages, skeleton: false, empty: !messages.length };
+  // Not loaded yet: skeleton lines at the bottom too (most chats one swipes to have a history).
+  if (!entry || !Array.isArray(entry.messages)) return { title, messages: [], skeleton: true, empty: false, filled: true };
+  const { shown, more } = previewPick(entry.messages, SWIPE_PREVIEW_MESSAGES);
+  return { title, messages: shown, skeleton: false, empty: !shown.length, filled: more };
+}
+
+/**
+ * Where the preview log scrolls to: its end (like the real chat after the switch, pinned to the
+ * bottom). Set after building, after a skeleton was replaced and once fonts are in.
+ */
+export function swipePeekScrollTop(scrollHeight, clientHeight) {
+  return Math.max(0, (Number(scrollHeight) || 0) - (Number(clientHeight) || 0));
 }
 
 /**

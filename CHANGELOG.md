@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b27
+
+- **Swipe preview shows the end of the chat:** while you drag, the neighbouring chat's preview now stands at its **bottom**, newest message right above the message box, exactly where the real chat will be after the switch. Before, a long last reply showed its beginning (texts were cut from the end and clamped to a few lines), so the view jumped when the card snapped in.
+- Each message in the preview keeps its **end** (long replies are shortened at the start), line breaks and paragraphs stay. Same spacing as the real chat (gap, space under the newest message, composer area as tall as the real one). A short chat starts at the top under the header, as it does after opening.
+- The preview is scrolled to its end while still hidden, again once fonts are loaded, when skeleton lines are replaced by the loaded messages and when it comes into view.
+- After the switch the real chat is pinned to its bottom and held there until its height is stable (fonts, lazily rendered messages) **before** the preview fades out: no jump.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b26
 
 - **Swipe between chats like Android's gesture bar:** while you drag on the empty message box, the **whole chat view** (header with title and usage line, messages, composer) follows the finger, and the neighbouring chat slides in right next to it as a live preview (its title and newest ~10 messages; skeleton lines until it has loaded, then filled in). Subtle gap, rounded corners and a slight scale-down while dragging.

@@ -58,6 +58,7 @@ const {
   swipeSnapTarget,
   swipeSnapMs,
   swipePeekPlan,
+  swipePeekScrollTop,
   createPeekStore,
   SWIPE_SNAP_EASING,
   swipeOrder,
@@ -8745,6 +8746,10 @@ export async function mountAiWorkspace(root, options = {}) {
     const headHeight = headerEl && !chatEl.classList.contains("welcome") ? headerEl.offsetHeight : 0;
     if (headHeight) el.style.setProperty("--swipe-peek-head", `${headHeight}px`);
     if (box) el.style.setProperty("--swipe-peek-composer", `${box.offsetHeight}px`);
+    // Same space under the newest message and the same composer area as the real view.
+    if (form?.offsetHeight) el.style.setProperty("--swipe-peek-form", `${form.offsetHeight}px`);
+    const tail = logEl ? getComputedStyle(logEl).paddingBottom : "";
+    if (tail && !chatEl.classList.contains("welcome")) el.style.setProperty("--swipe-peek-tail", tail);
     const head = document.createElement("div");
     head.className = "swipe-peek-head";
     const title = document.createElement("h1");
@@ -8754,10 +8759,24 @@ export async function mountAiWorkspace(root, options = {}) {
     log.className = "swipe-peek-log";
     const bar = document.createElement("div");
     bar.className = "swipe-peek-composer";
+    const field = document.createElement("div");
+    field.className = "swipe-peek-field";
+    bar.append(field);
     el.append(head, log, bar);
     fillSwipePeekEl(el, id);
     wrap.append(el);
+    bottomSwipePeek(el);
+    document.fonts?.ready?.then(() => bottomSwipePeek(el));
     return el;
+  }
+
+  // The preview shows the END of the chat, as the real view after the switch: newest message at
+  // the bottom, right above the composer. Laid out while still hidden, so it never shows the top.
+  function bottomSwipePeek(el) {
+    const log = el?.isConnected ? el.querySelector(".swipe-peek-log") : null;
+    if (!log) return;
+    log.scrollTop = swipePeekScrollTop(log.scrollHeight, log.clientHeight);
+    el.dataset.bottomAt = String(log.scrollHeight);
   }
 
   function fillSwipePeekEl(el, id) {
@@ -8777,14 +8796,20 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     const log = el.querySelector(".swipe-peek-log");
     el.classList.toggle("is-loading", plan.skeleton);
+    el.classList.toggle("is-filled", Boolean(plan.filled));
     if (plan.skeleton) {
       const lines = [[["user", [58]]], [["assistant", [92, 78, 46]]], [["user", [40]]], [["assistant", [86, 60]]]];
-      log.innerHTML = lines
+      log.innerHTML = '<div class="swipe-peek-spacer"></div>' + lines
         .map(([[role, widths]]) => `<div class="swipe-peek-msg ${role}"><div class="skeleton-text">${skeletonLines(widths)}</div></div>`)
         .join("");
+      bottomSwipePeek(el);
       return;
     }
     const frag = document.createDocumentFragment();
+    // Pushes the messages down when the chat has more than the preview shows (is-filled).
+    const spacer = document.createElement("div");
+    spacer.className = "swipe-peek-spacer";
+    frag.append(spacer);
     for (const message of plan.messages) {
       const item = document.createElement("div");
       item.className = `swipe-peek-msg ${message.role}`;
@@ -8798,6 +8823,7 @@ export async function mountAiWorkspace(root, options = {}) {
       frag.append(empty);
     }
     log.replaceChildren(frag);
+    bottomSwipePeek(el);
   }
 
   // A neighbour arrived while its skeleton is on screen: fill it in.
@@ -8837,8 +8863,14 @@ export async function mountAiWorkspace(root, options = {}) {
     chatEl.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
     for (const [side, peek] of Object.entries(swipeDrag?.peeks || {})) {
       const shown = side === dir && frame.peekX != null;
+      const was = peek.el.classList.contains("is-shown");
       peek.el.classList.toggle("is-shown", shown);
       if (!shown) continue;
+      // Coming into view: still at the end (fonts or a late fill may have grown it).
+      if (!was) {
+        const log = peek.el.querySelector(".swipe-peek-log");
+        if (log && String(log.scrollHeight) !== peek.el.dataset.bottomAt) bottomSwipePeek(peek.el);
+      }
       peek.el.style.transform = `translate3d(${frame.peekX}px, 0, 0) scale(${frame.scale})`;
       peek.el.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
     }
@@ -8943,8 +8975,8 @@ export async function mountAiWorkspace(root, options = {}) {
     clearSwipeCard();
     const painted = Boolean(swipePeekRow(id));
     if (!painted) await Promise.race([sessionLoad, new Promise((resolve) => window.setTimeout(resolve, 700))]);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    stickToBottom();
+    // The real view stands at its bottom BEFORE the preview fades: no jump when it goes.
+    await settleSwipeBottom();
     if (peek) {
       if (reduceMotion) peek.remove();
       else {
@@ -8952,6 +8984,23 @@ export async function mountAiWorkspace(root, options = {}) {
         window.setTimeout(() => peek.remove(), 180);
       }
     }
+  }
+
+  // Pin the freshly opened chat to its end and keep it there until its height stops changing
+  // (fonts, content-visibility bubbles rendering at real size), a few frames at most.
+  async function settleSwipeBottom() {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await Promise.race([document.fonts?.ready || null, new Promise((resolve) => window.setTimeout(resolve, 120))]);
+    clipToBottom();
+    let height = -1;
+    for (let i = 0; i < 8; i += 1) {
+      writeScrollTop(followMax());
+      lastScrollTop = chatEl.scrollTop;
+      await frame();
+      if (chatEl.scrollHeight === height && Math.abs(chatEl.scrollTop - followMax()) < 1) break;
+      height = chatEl.scrollHeight;
+    }
+    syncScrollBottomBtn();
   }
 
   function swipeToast(text, { hint = false } = {}) {
