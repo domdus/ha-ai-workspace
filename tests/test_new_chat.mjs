@@ -197,11 +197,12 @@ for (const gone of ["addMessageMenu", "onMessageTap", "menuOnTap", "msg-menu", "
 }
 // The reply row: copy, read aloud, then the branch button (same kind of button), hidden by the option,
 // on an error reply and outside a saved chat; the running turn's row stays hidden (is-pending).
-const replyRow = fn("syncReplyRows");
+const replyRow = fn("paintReplyRows");
 const speakAt = replyRow.indexOf('replyActionButton("speak"');
 const branchAt = replyRow.indexOf('replyActionButton("branch", "mdi:call-split", t("continue_in_new_chat"))');
 assert.ok(speakAt > 0 && branchAt > speakAt, "branch button right after read aloud");
-assert.ok(replyRow.includes("branchBtn.hidden = !newChatButton || entries[info.index].error || !sessionId"));
+assert.ok(replyRow.includes("branchBtn.hidden = !newChatButton || entries[info.index].error || !chatId"));
+assert.ok(fn("syncReplyRows").includes("chatId: sessionId"), "the open chat: only in a saved chat");
 assert.ok(replyRow.includes('row.classList.toggle("is-pending", info.pending)'));
 assert.ok(fn("onReplyAction").includes('btn.dataset.action === "branch") continueReply(bubble, text)'));
 const branch = fn("continueReply");

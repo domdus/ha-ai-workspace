@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b29
+
+- **Swipe preview looks exactly like the chat:** the neighbouring chat's card is now built by the same code as the real chat view, so the switch is invisible.
+  - **Header:** the real header with the target chat's title and its usage line (tokens, plan 5h / week, $, turns); the usage summary is prefetched with the chat's page and shown in the real header right after the switch too.
+  - **Messages:** the newest 10 messages painted by the real renderer: markdown (bold, lists, code), user bubbles, tool steps collapsed, reply rows with copy / read aloud / continue / history icons and time (inert in the preview). Not loaded yet: the real loading skeleton.
+  - **Composer:** a copy of the real composer (placeholder, attach / mic / send, agent and model pickers with the target chat's agent and model, its draft), without ids or listeners, inert and hidden from screen readers.
+- Performance: the two neighbours' cards are prebuilt while the browser is idle (after a chat opens and after each switch) and reused for every drag while they still match; nothing is built per frame. Parked cards stay hidden without a compositor layer of their own.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b28
 
 - **Unread dot in the chat list fixed:** after opening AI Workspace the chat list button could show the blue unread dot while no chat in the list had one (pinned or not). A row built when the list was drawn got its "unread" flag before its content was attached, so the flag was set but the dot was never drawn; it only appeared after the next quiet list poll (up to a minute), and every time the list was redrawn (new chat, new title, pin) the dots were lost again.

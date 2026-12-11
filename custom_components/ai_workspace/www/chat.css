@@ -1534,13 +1534,14 @@ h1 {
   pointer-events: none;
   background: var(--primary-background-color);
   transform-origin: 50% 50%;
-  will-change: transform;
   contain: layout paint;
 }
 
+/* Parked cards (prebuilt for the next drag) stay laid out but hidden, without a layer of their own. */
 .swipe-peek.is-shown,
 .swipe-peek.is-covering {
   visibility: visible;
+  will-change: transform;
 }
 
 .swipe-peek.is-leaving {
@@ -1548,120 +1549,20 @@ h1 {
   transition: opacity 160ms ease-out;
 }
 
-.swipe-peek-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-height: var(--swipe-peek-head, 52px);
-  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
-  margin-inline: auto;
-  padding-inline: var(--ai-inline-pad);
-  box-sizing: border-box;
-}
-
-.swipe-peek-title {
-  display: flex;
-  align-items: center;
-  gap: var(--ha-space-2, 8px);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.swipe-peek-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--primary-color);
-}
-
-.swipe-peek-pin {
-  flex: none;
-  --mdc-icon-size: 16px;
-  color: var(--secondary-text-color);
-}
-
-/* The END of the chat, as the real view after the switch: same spacing as .log (gap, padding, the
-   space under the newest message), scrolled to its bottom from chat.js (scrollTop = scrollHeight,
-   set while still hidden). A short chat starts at the top under the header, like the real one;
-   one with more than the preview shows (.is-filled) stands at the bottom right above the composer. */
-.swipe-peek-log {
+/* The card is the real chat view (a copy of its header and composer, a log painted by the chat's
+   own renderer), so everything inside it is styled by the same rules as the real one. */
+.swipe-peek > .chat {
   flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ha-space-4);
+  height: 100%;
   overflow: hidden;
-  overflow-anchor: none;
-  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
-  margin-inline: auto;
-  padding: var(--ha-space-3) var(--ai-inline-pad) 0;
-  box-sizing: border-box;
 }
 
-/* The space under the newest message (the real .log's padding-bottom) as an element, so it always
-   counts into scrollHeight (not every engine keeps a scroll container's end padding). */
-.swipe-peek-log::after {
-  content: "";
-  flex: none;
-  height: var(--swipe-peek-tail, calc(8rem + var(--ha-space-8)));
-  margin-top: calc(-1 * var(--ha-space-4));
-}
-
-.swipe-peek-spacer {
-  flex: 0 0 0;
-  margin-bottom: calc(-1 * var(--ha-space-4));
-}
-
-.swipe-peek.is-filled .swipe-peek-spacer {
-  flex: 1 0 0;
-}
-
-.swipe-peek-msg {
-  flex: none;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
-.swipe-peek-msg.user {
-  align-self: flex-end;
-  max-width: 85%;
-  padding: var(--ha-space-2) var(--ha-space-3);
-  border-radius: var(--ha-border-radius-xl, 16px);
-  background: color-mix(in srgb, var(--sidebar-selected-icon-color, var(--primary-color)) 14%, transparent);
-}
-
-.swipe-peek-msg.assistant {
-  align-self: stretch;
-  padding: var(--ha-space-1) 0 var(--ha-space-2);
-}
-
-.swipe-peek-empty {
-  align-self: center;
-  color: var(--secondary-text-color);
-}
-
-/* The composer area as tall as the real one (.composer: padding around the field). */
-.swipe-peek-composer {
-  flex: none;
-  display: flex;
-  flex-direction: column;
+/* A chat with more than the preview paints stands at its end, newest message right above the
+   composer, exactly where the real view (scrolled to the bottom) has it after the switch. Free
+   space only: content taller than the card simply grows the log (scrolled to the end from chat.js). */
+.swipe-peek > .chat.is-filled .log {
+  flex: 1 0 auto;
   justify-content: flex-end;
-  min-height: var(--swipe-peek-form, auto);
-  width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
-  margin-inline: auto;
-  padding: var(--ha-space-4) var(--ai-inline-pad) var(--ha-space-2);
-  box-sizing: border-box;
-}
-
-.swipe-peek-field {
-  height: var(--swipe-peek-composer, 56px);
-  border: 1px solid var(--ha-color-border-neutral-normal, var(--divider-color));
-  border-radius: var(--ha-border-radius-3xl, 24px);
-  box-sizing: border-box;
-  opacity: 0.6;
 }
 
 .swipe-toast {

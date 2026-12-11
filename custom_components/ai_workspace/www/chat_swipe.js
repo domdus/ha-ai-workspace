@@ -8,6 +8,7 @@
  *   swipeFrame / swipeRelease       – the whole chat view follows the finger, the neighbour slides
  *                                     in as a preview; commit (~35 % / flick) or spring back
  *   swipePeekPlan / createPeekStore – what the preview shows (cache or skeleton)
+ *   swipePeekKey / stripPreviewIds  – reuse of a prebuilt preview card, clean clones of the real view
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
  *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
  *   swipeNudgeFrames                – the first-time hint animation
@@ -35,10 +36,10 @@ export const SWIPE_SCALE_MIN = 0.94;
 export const SWIPE_RADIUS_PX = 18;
 // At an end (nothing to go to): rubber band, at most this share of the width.
 export const SWIPE_RUBBER_SHARE = 0.12;
-// The preview shows the newest messages only.
+// The preview paints the newest messages only (with the real chat renderer).
 export const SWIPE_PREVIEW_MESSAGES = 10;
-// Per message, keeping its end (the part the real view shows at the bottom).
-const PREVIEW_TEXT_CAP = 1200;
+// Prebuilt preview cards kept for reuse (the two neighbours, plus one being swapped in).
+export const SWIPE_PEEK_CARDS_MAX = 3;
 export const SWIPE_HINT_KEY = "ai_workspace_swipe_hint";
 // After a horizontal drag, the click it would synthesize on mic/attach/send is swallowed this long.
 export const SWIPE_CLICK_BLOCK_MS = 300;
@@ -177,63 +178,67 @@ export function swipeSnapMs(reduceMotion = false) {
   return reduceMotion ? 0 : SWIPE_SNAP_MS;
 }
 
-function previewText(content) {
-  let text = String(content || "");
-  text = text.replace(/```[\s\S]*?(```|$)/g, " … ");
-  text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
-  text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
-  text = text.replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "");
-  text = text.replace(/[*_`~]+/g, "");
-  // Line breaks stay (paragraphs as in the real view), runs of spaces and blank lines shrink.
-  text = text.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n");
-  text = text.replace(/\n{3,}/g, "\n\n").trim();
-  // The real view at the bottom shows the END of a long reply: keep the tail, not the start.
-  if (text.length > PREVIEW_TEXT_CAP) text = `…${text.slice(-(PREVIEW_TEXT_CAP - 1)).trimStart()}`;
-  return text;
-}
-
-/** The newest user / assistant messages with text, as plain text (no markdown work while dragging). */
+/**
+ * The newest messages the preview paints, as stored (role, content, events, created_at, id): the
+ * real chat renderer draws them (markdown, bubbles, tool chips, reply rows), so the preview looks
+ * exactly like the chat after the switch. Only the last `limit`, to keep the build cheap.
+ */
 export function previewMessages(messages, limit = SWIPE_PREVIEW_MESSAGES) {
   return previewPick(messages, limit).shown;
 }
 
 function previewPick(messages, limit) {
-  const out = [];
-  let more = false;
-  const list = Array.isArray(messages) ? messages : [];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const message = list[i];
-    const role = message?.role;
-    if (role !== "user" && role !== "assistant") continue;
-    const text = previewText(message.content);
-    if (!text) continue;
-    if (out.length >= limit) {
-      more = true;
-      break;
-    }
-    out.push({ role, text });
-  }
-  return { shown: out.reverse(), more };
+  const list = (Array.isArray(messages) ? messages : []).filter((message) => message && typeof message === "object");
+  const cap = Math.max(1, Number(limit) || SWIPE_PREVIEW_MESSAGES);
+  return { shown: list.slice(-cap), more: list.length > cap };
 }
 
 /**
- * What the neighbour's preview card shows: from a cached chat (title + its newest messages) or,
- * not loaded yet, the title from the chat list and skeleton lines (filled in when it arrives).
- * filled: the chat has more than the preview shows, so the preview stands at the bottom (newest
- * message right above the composer) even when its few messages would not fill the card; a short
- * chat starts at the top under the header, as the real view does.
+ * What the neighbour's preview card shows: from a cached chat (title, agent/model and its newest
+ * messages) or, not loaded yet, the title from the chat list and the real loading skeleton (filled
+ * in when it arrives). filled: the chat has more than the preview paints, so the preview stands at
+ * the bottom (newest message right above the composer) even when its few messages would not fill
+ * the card; a short chat starts at the top under the header, as the real view does.
  */
 export function swipePeekPlan(entry, fallbackTitle = "") {
   const title = String(entry?.title || fallbackTitle || "");
-  // Not loaded yet: skeleton lines at the bottom too (most chats one swipes to have a history).
-  if (!entry || !Array.isArray(entry.messages)) return { title, messages: [], skeleton: true, empty: false, filled: true };
+  const head = {
+    title,
+    provider: String(entry?.provider || ""),
+    model: String(entry?.model || ""),
+    hasActivity: Boolean(entry?.has_activity),
+  };
+  // Not loaded yet: skeleton at the bottom too (most chats one swipes to have a history).
+  if (!entry || !Array.isArray(entry.messages)) return { ...head, messages: [], skeleton: true, empty: false, filled: true };
   const { shown, more } = previewPick(entry.messages, SWIPE_PREVIEW_MESSAGES);
-  return { title, messages: shown, skeleton: false, empty: !shown.length, filled: more };
+  return { ...head, messages: shown, skeleton: false, empty: !shown.length, filled: more };
 }
 
 /**
- * Where the preview log scrolls to: its end (like the real chat after the switch, pinned to the
- * bottom). Set after building, after a skeleton was replaced and once fonts are in.
+ * When a prebuilt preview card can be reused at drag start: same chat content, same usage line,
+ * agent/model, draft and size. Anything else builds it again (once, never per frame).
+ */
+export function swipePeekKey({ signature = "", usage = "", agent = "", model = "", draft = "", width = 0, height = 0, theme = "" } = {}) {
+  return JSON.stringify([String(signature), String(usage), String(agent), String(model), String(draft), Math.round(Number(width) || 0), Math.round(Number(height) || 0), String(theme)]);
+}
+
+/**
+ * A cloned piece of the real chat view becomes part of the preview: no duplicate ids (and no
+ * label pointing at one), no form names, no autofocus. Works on any node with querySelectorAll.
+ */
+export function stripPreviewIds(node) {
+  if (!node) return node;
+  const all = [node, ...(typeof node.querySelectorAll === "function" ? node.querySelectorAll("[id], [for], [name], [autofocus]") : [])];
+  for (const el of all) {
+    if (typeof el?.removeAttribute !== "function") continue;
+    for (const attr of ["id", "for", "name", "autofocus"]) el.removeAttribute(attr);
+  }
+  return node;
+}
+
+/**
+ * Where the preview scrolls to: its end (like the real chat after the switch, pinned to the
+ * bottom). Set after building, after a skeleton was replaced, once fonts and markdown are in.
  */
 export function swipePeekScrollTop(scrollHeight, clientHeight) {
   return Math.max(0, (Number(scrollHeight) || 0) - (Number(clientHeight) || 0));

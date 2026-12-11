@@ -36,6 +36,9 @@ import {
   swipeSnapMs,
   previewMessages,
   swipePeekPlan,
+  swipePeekKey,
+  stripPreviewIds,
+  SWIPE_PEEK_CARDS_MAX,
   swipePeekScrollTop,
   createPeekStore,
   SWIPE_SNAPSHOT_TTL_MS,
@@ -167,44 +170,85 @@ assert.deepEqual(swipeRelease({}), { dir: "", step: "", commit: false });
   assert.equal(swipeSnapMs(true), 0, "prefers-reduced-motion: no snap animation");
 }
 
-// --- Preview: newest ~10 messages from the cache, else title + skeleton ---
+// --- Preview: newest ~10 messages from the cache (as stored, for the real renderer), else skeleton ---
 {
   const messages = [];
   for (let i = 0; i < 30; i += 1) {
-    messages.push({ id: `u${i}`, role: "user", content: `Frage ${i}` });
-    messages.push({ id: `a${i}`, role: "assistant", content: `**Antwort** ${i}\n\n\`\`\`yaml\nkey: 1\n\`\`\`\n- [Link](https://x)` });
+    messages.push({ id: `u${i}`, role: "user", content: `Frage ${i}`, created_at: `2026-12-11T08:${String(i).padStart(2, "0")}:00Z` });
+    messages.push({ id: `a${i}`, role: "assistant", content: `**Antwort** ${i}\n\n\`\`\`yaml\nkey: 1\n\`\`\`\n- [Link](https://x)`, events: [{ type: "tool", name: "ha", text: "ha" }] });
   }
-  messages.push({ id: "t", role: "tool", content: "ignored" });
-  messages.push({ id: "e", role: "assistant", content: "   " });
   const shown = previewMessages(messages);
   assert.equal(shown.length, SWIPE_PREVIEW_MESSAGES);
   assert.equal(SWIPE_PREVIEW_MESSAGES, 10);
-  assert.deepEqual(shown[shown.length - 1], { role: "assistant", text: "Antwort 29\n\n…\nLink" }, "newest last, plain text, paragraphs kept");
-  assert.equal(shown[0].text, "Frage 25");
-  const long = previewMessages([{ role: "user", content: `ANFANG ${"x".repeat(5000)} ENDE` }])[0].text;
-  assert.ok(long.length <= 1200, "long texts are capped");
-  assert.ok(long.endsWith("ENDE") && long.startsWith("…") && !long.includes("ANFANG"), "the END stays (what the real view shows at the bottom)");
-  assert.equal(previewMessages([{ role: "assistant", content: "a  b\r\n\n\n\nc" }])[0].text, "a b\n\nc", "blank lines shrink, breaks stay");
-  const row = trimChatForCache({ id: "c1", title: "Licht Küche", messages });
+  assert.equal(shown[shown.length - 1], messages[messages.length - 1], "newest last, the stored message itself (markdown, events, time)");
+  assert.equal(shown[shown.length - 1].content.includes("**Antwort** 29"), true, "markdown kept for the real renderer");
+  assert.deepEqual(shown[shown.length - 1].events, [{ type: "tool", name: "ha", text: "ha" }], "tool chips come along");
+  assert.equal(shown[0].id, "u25");
+  assert.equal(previewMessages([null, { role: "user", content: "x" }]).length, 1, "junk rows skipped");
+  const row = trimChatForCache({ id: "c1", title: "Licht Küche", provider: "claude", model: "opus", has_activity: true, messages });
   const plan = swipePeekPlan(row, "ignored");
   assert.equal(plan.skeleton, false, "cached: messages at once");
   assert.equal(plan.title, "Licht Küche");
+  assert.equal(plan.provider, "claude", "the target chat's agent for its composer pickers");
+  assert.equal(plan.model, "opus");
+  assert.equal(plan.hasActivity, true, "history button in the newest reply row");
   assert.equal(plan.messages.length, SWIPE_PREVIEW_MESSAGES);
   assert.equal(plan.filled, true, "more than the preview shows: bottom-aligned");
-  assert.equal(plan.messages[plan.messages.length - 1].text, "Antwort 29\n\n…\nLink", "newest message last (bottom edge)");
+  assert.equal(plan.messages[plan.messages.length - 1].id, "a29", "newest message last (bottom edge)");
+  assert.equal(plan.messages[plan.messages.length - 1].created_at, undefined);
+  assert.equal(plan.messages[plan.messages.length - 2].created_at, "2026-12-11T08:29:00Z", "times for the reply rows");
   const short = swipePeekPlan({ id: "c3", title: "Kurz", messages: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hallo" }] });
   assert.equal(short.filled, false, "a short chat starts at the top, like the real view");
   const exact = [];
   for (let i = 0; i < SWIPE_PREVIEW_MESSAGES; i += 1) exact.push({ role: "user", content: `m${i}` });
   assert.equal(swipePeekPlan({ messages: exact }).filled, false, "exactly the limit: nothing more above");
-  assert.equal(swipePeekPlan({ messages: [...exact, { role: "tool", content: "x" }] }).filled, false, "tool rows do not count");
   assert.equal(swipePeekPlan({ messages: [{ role: "user", content: "older" }, ...exact] }).filled, true);
   const missing = swipePeekPlan(null, "Aus der Liste");
-  assert.deepEqual(missing, { title: "Aus der Liste", messages: [], skeleton: true, empty: false, filled: true }, "not loaded: title + skeleton at the bottom");
+  assert.deepEqual(
+    missing,
+    { title: "Aus der Liste", provider: "", model: "", hasActivity: false, messages: [], skeleton: true, empty: false, filled: true },
+    "not loaded: title + skeleton at the bottom",
+  );
   const empty = swipePeekPlan({ id: "c2", title: "Neu", messages: [] });
   assert.equal(empty.skeleton, false);
-  assert.equal(empty.empty, true);
+  assert.equal(empty.empty, true, "an empty chat: welcome layout as in the real view");
   assert.equal(empty.filled, false);
+}
+// --- Prebuilt cards: reused only while chat, usage, pickers, draft and size are the same ---
+{
+  const base = { signature: "s1", usage: "u", agent: "claude", model: "opus", draft: "", width: 400, height: 800, theme: "chat" };
+  assert.equal(swipePeekKey(base), swipePeekKey({ ...base }), "same content: the prebuilt card is reused");
+  assert.equal(swipePeekKey(base), swipePeekKey({ ...base, width: 400.3 }), "sub-pixel size noise does not rebuild");
+  for (const [field, value] of [["signature", "s2"], ["usage", "v"], ["agent", "codex"], ["model", "sonnet"], ["draft", "Hallo"], ["width", 600], ["height", 500], ["theme", "chat dark"]]) {
+    assert.notEqual(swipePeekKey(base), swipePeekKey({ ...base, [field]: value }), `${field} changed: built again`);
+  }
+  assert.equal(SWIPE_PEEK_CARDS_MAX, 3, "two neighbours plus the one being swapped in");
+}
+// --- Copies of the real header / composer: no duplicate ids, labels, names ---
+{
+  const fake = (attrs, kids = []) => ({
+    attrs: { ...attrs },
+    removeAttribute(name) {
+      delete this.attrs[name];
+    },
+    querySelectorAll(selector) {
+      assert.equal(selector, "[id], [for], [name], [autofocus]");
+      const out = [];
+      const walk = (node) => node.kids.forEach((kid) => (out.push(kid), walk(kid)));
+      walk(this);
+      return out;
+    },
+    kids,
+  });
+  const textarea = fake({ id: "ai-message", class: "message", placeholder: "Nachricht an die KI senden" });
+  const label = fake({ for: "ai-message", class: "sr" });
+  const haField = fake({ id: "message-input", name: "m", autofocus: "" });
+  const form = fake({ class: "composer" }, [fake({ class: "composer-row" }, [label, textarea]), haField]);
+  assert.equal(stripPreviewIds(form), form);
+  assert.deepEqual(textarea.attrs, { class: "message", placeholder: "Nachricht an die KI senden" }, "id gone, placeholder stays");
+  assert.deepEqual(label.attrs, { class: "sr" });
+  assert.deepEqual(haField.attrs, {});
+  assert.equal(stripPreviewIds(null), null);
 }
 // --- Preview scroll position: always the end ---
 {
@@ -404,8 +448,9 @@ assert.match(chat, /chatEl\.style\.transform = `translate3d\(\$\{frame\.x\}px, 0
 assert.match(chat, /swipeDrag\.raf = requestAnimationFrame\(/, "rAF-throttled");
 assert.ok(chat.includes("if (before !== \"horizontal\") beginSwipeDrag();"), "previews built once, when the drag starts");
 assert.match(chat, /function beginSwipeDrag\(\) \{[\s\S]*?swipePrefetch\(targets\.next\);\s*swipePrefetch\(targets\.prev\);/, "both neighbours prefetched at drag start");
+assert.match(chat, /peeks\[dir\] = \{ id, el: ensureSwipePeek\(id, rect, host\) \}/, "drag start reuses the prebuilt card");
 assert.match(chat, /finishSwipeCommit\(drag, dir\);[\s\S]*?prefetchSwipeNeighbours\(\);/, "next neighbours prefetched after a switch");
-assert.ok(chat.includes("fillSwipePeekEl(side.el, id)"), "skeleton filled in when the chat arrives");
+assert.match(chat, /if \(card\.el\.classList\.contains\("is-loading"\)\) \{\s*const view = swipePeekView\(id\);\s*fillSwipePeekEl\(card\.el, id, view\);/, "skeleton filled in when the chat arrives");
 assert.ok(/function swipeOpen\(id\) \{[\s\S]*?openSession\(id\);/.test(chat), "switches through the normal open path (URL, cache, usage line, mark read)");
 assert.ok(chat.includes("readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id)"), "the prefetched page paints the switch at once");
 assert.ok(chat.includes("if (peekRow) peekStore.set(id, peekRow);"), "opened chats feed the preview store");
@@ -420,30 +465,64 @@ assert.ok(chat.includes('cls.contains("composer-row") || cls.contains("composer-
 assert.ok(chat.includes("navigator.vibrate?.(10)"), "light haptic");
 assert.ok(css.includes("touch-action: pan-y pinch-zoom"), "vertical scroll stays with the browser");
 assert.ok(css.includes(".swipe-toast"));
-assert.ok(css.includes(".swipe-peek") && css.includes(".chat.is-swipe-card") && css.includes(".swipe-peek-dot"));
+assert.ok(css.includes(".swipe-peek") && css.includes(".chat.is-swipe-card"));
+assert.ok(!/\.swipe-peek-(head|title|log|msg|composer|field|dot|pin|spacer)\b/.test(css), "no look of its own: the real chat's rules style the preview");
 assert.match(css, /\.swipe-peek \{[^}]*pointer-events: none/, "the preview never takes a tap");
-assert.match(css, /\.swipe-peek-log \{[^}]*overflow: hidden/, "the preview log is a scroll container (scrolled to its end)");
-assert.doesNotMatch(css, /\.swipe-peek-log \{[^}]*justify-content: flex-end/, "no unsafe flex-end overflow (would clip the newest messages in some engines)");
-assert.doesNotMatch(css, /\.swipe-peek-msg \{[^}]*line-clamp/, "no clamp: it would cut the END of the newest reply");
-assert.match(css, /\.swipe-peek\.is-filled \.swipe-peek-spacer \{[^}]*flex: 1 0 0/, "long chats stand at the bottom");
-assert.match(css, /\.swipe-peek-log::after \{[^}]*height: var\(--swipe-peek-tail/, "same space under the newest message as the real log");
-assert.match(css, /\.swipe-peek-composer \{[^}]*min-height: var\(--swipe-peek-form/, "composer area as tall as the real one");
+assert.match(css, /\.swipe-peek > \.chat \{[^}]*height: 100%;[^}]*overflow: hidden/, "the copied chat view is the card's scroll container (scrolled to its end)");
+assert.match(css, /\.swipe-peek > \.chat\.is-filled \.log \{[^}]*flex: 1 0 auto;[^}]*justify-content: flex-end/, "long chats stand at the bottom (free space only, the log grows with its content)");
+assert.doesNotMatch(css, /\.swipe-peek \{[^}]*will-change/, "parked cards get no layer of their own");
+assert.match(css, /\.swipe-peek\.is-covering \{[^}]*will-change: transform/);
 {
   const fn = (name) => {
     const at = chat.indexOf(`function ${name}(`);
     assert.ok(at >= 0, name);
     return chat.slice(at, chat.indexOf("\n  }\n", at));
   };
-  assert.match(fn("bottomSwipePeek"), /scrollTop = swipePeekScrollTop\(log\.scrollHeight, log\.clientHeight\)/);
+  assert.match(fn("bottomSwipePeek"), /view\.scrollTop = swipePeekScrollTop\(view\.scrollHeight, view\.clientHeight\)/);
+  assert.match(fn("bottomSwipePeek"), /classList\.toggle\("scrolled", view\.scrollTop > 0\)/, "header shadow as on the real view");
   const build = fn("buildSwipePeek");
-  assert.ok(build.indexOf("wrap.append(el)") < build.indexOf("bottomSwipePeek(el)"), "scrolled to the end once laid out, before it is shown");
+  assert.ok(build.indexOf("wrap.append(el)") < build.indexOf("fillSwipePeekEl(el, id, view)"), "filled once laid out (usage line fits, scrolled to its end) before it is shown");
+  assert.match(build, /headerEl\.cloneNode\(true\)/, "the real header markup");
+  assert.match(build, /stripPreviewIds\(headerEl\.cloneNode\(true\)\)/, "no duplicate ids");
+  assert.match(build, /previewComposer\(\)/);
+  assert.match(build, /setAttribute\("inert", ""\)/, "inert: no focus, no taps");
+  assert.match(build, /setAttribute\("aria-hidden", "true"\)/);
+  assert.match(build, /new ResizeObserver\(\(\) => bottomSwipePeek\(el\)\)/, "stays at its end while markdown renders");
   assert.match(build, /document\.fonts\?\.ready\?\.then\(\(\) => bottomSwipePeek\(el\)\)/, "again once fonts are in");
-  assert.match(build, /--swipe-peek-form/);
-  assert.match(build, /--swipe-peek-tail/);
-  const fill = fn("fillSwipePeekEl");
-  assert.equal((fill.match(/bottomSwipePeek\(el\)/g) || []).length, 2, "skeleton and loaded content: both at the end");
-  assert.match(fill, /is-filled/);
+  const composer = fn("previewComposer");
+  assert.match(composer, /stripPreviewIds\(form\.cloneNode\(true\)\)/, "the real composer (placeholder, attach / mic / send, pickers), cloned without ids or listeners");
+  assert.match(composer, /ha-dropdown-item/, "menu items stay with the real pickers");
+  assert.match(composer, /input\[type='file'\]/);
+  const log = fn("paintPreviewLog");
+  assert.match(log, /paintPlan\(plan\.messages\)/, "same paint plan as the real log");
+  assert.match(log, /addBubble\(message\.role, message\.content, message\.events, \{[\s\S]*?preview: true,/, "the real message renderer (markdown, bubbles, chips)");
+  assert.match(log, /settleTools\(log\)/, "tool chips collapsed as in the real view");
+  assert.match(log, /paintReplyRows\(replyEntries\(log\), \{ chatId: view\.id, preview: true \}\)/, "reply rows (copy / speak / branch, time)");
+  assert.match(log, /previewHistoryButton\(\)/, "history icon in the newest reply row");
+  assert.match(log, /messageSkeleton\(\)/, "not loaded: the real loading skeleton");
+  assert.match(fn("syncReplyRows"), /paintReplyRows\(entries, \{ busy: streaming \|\| liveStream, chatId: sessionId \}\)/, "one row builder for both");
+  const bubble = fn("addBubble");
+  assert.match(bubble, /if \(!opts\.preview\) \{\s*const empty = logEl\.querySelector\("\.empty"\);/, "painting the preview never touches the open chat");
+  assert.match(bubble, /if \(!opts\.preview\) markDelivered\(steerState, steered\)/);
+  const head = fn("paintPreviewHeader");
+  assert.match(head, /displayTitle\(view\.plan\.title\)/);
+  assert.match(fn("paintPreviewUsage"), /showChatSummary\(view\.usage, \{ el: line, agentId: view\.choice\.agentId \}\)/, "usage line by the real header code, for the target's agent");
+  const pickers = fn("paintPreviewComposer");
+  assert.match(pickers, /choice\.agentText/);
+  assert.match(pickers, /choice\.modelText/);
+  assert.match(fn("choiceView"), /agentFor\(agent\)/, "same agent resolution as the open chat");
+  assert.match(fn("selectedAgent"), /return agentFor\(chatAgent\);/);
+  assert.match(fn("swipePrefetch"), /swipeUsagePrefetch\(id\)/, "usage line prefetched with the page");
+  assert.match(fn("swipeUsagePrefetch"), /rememberChatUsage\(id, body\.session\)/);
+  assert.match(fn("refreshChatUsage"), /rememberChatUsage\(ticket\.id, summary\)/);
+  assert.match(chat, /paintSession\(cached, gen\);\s*\/\/[^\n]*\n\s*paintKnownUsage\(id\);/, "after the switch the header shows the same usage line at once");
+  assert.match(fn("prefetchSwipeNeighbours"), /Promise\.all\(loads\)\.then\(warmSwipePeeks\)/, "cards prebuilt while idle");
+  assert.match(fn("warmSwipePeeks"), /requestIdleCallback/);
+  assert.match(fn("ensureSwipePeek"), /card\.key === key/, "reused while it matches");
+  assert.match(fn("dropSwipeDrag"), /parkSwipePeek\(peek\.el\)/, "kept for the next drag");
   assert.match(fn("paintSwipeCards"), /bottomSwipePeek\(peek\.el\)/, "coming into view: still at the end");
+  assert.doesNotMatch(fn("paintSwipeCards"), /fillSwipePeekEl|buildSwipePeek|addBubble/, "no building per frame");
+  assert.doesNotMatch(fn("moveSwipeDrag"), /fillSwipePeekEl|buildSwipePeek|addBubble/, "no building per frame");
   const commit = fn("finishSwipeCommit");
   assert.ok(commit.indexOf("await settleSwipeBottom()") >= 0 && commit.indexOf("await settleSwipeBottom()") < commit.indexOf("is-leaving"), "real view at the bottom before the preview fades");
   const settle = fn("settleSwipeBottom");

@@ -25,6 +25,7 @@ const {
   writeChatCache,
   clearChatCache,
   sameChat,
+  chatSignature,
   olderCount,
   trimChatForCache,
   loadOutcome,
@@ -60,6 +61,11 @@ const {
   swipePeekPlan,
   swipePeekScrollTop,
   createPeekStore,
+  swipePeekKey,
+  stripPreviewIds,
+  SWIPE_PEEK_CARDS_MAX,
+  SWIPE_PEEK_FRESH_MS,
+  SWIPE_PEEK_STORE_MAX,
   SWIPE_SNAP_EASING,
   swipeOrder,
   createSwipeCarousel,
@@ -1425,6 +1431,12 @@ export async function mountAiWorkspace(root, options = {}) {
   // Newest pages of neighbouring chats for the swipe preview (memory only, chat_swipe.js).
   const peekStore = createPeekStore();
   const peekLoads = new Map();
+  // Usage summaries per chat (header line of the preview and of the switch), and prebuilt cards.
+  const knownUsage = new Map();
+  const knownUsageAt = new Map();
+  const usageLoads = new Map();
+  const peekCards = new Map();
+  let swipeListSeen = false;
   let sessionId = "";
   let sessionLoad = Promise.resolve();
   let freshChat = false;
@@ -2242,6 +2254,11 @@ export async function mountAiWorkspace(root, options = {}) {
   function setChatUsageLine(prefix, bits, costText, snap, plan = false, breakdown = []) {
     if (!chatUsageEl) return;
     chatUsageShown = { prefix, bits, costText, plan, breakdown };
+    paintUsageLine(chatUsageEl, prefix, bits, costText, snap, plan, breakdown);
+  }
+
+  // The usage line's markup in `el` (the header's, or the swipe preview's copy of it).
+  function paintUsageLine(el, prefix, bits, costText, snap, plan = false, breakdown = []) {
     let chip = null;
     if (snap) {
       chip = planChip(snap);
@@ -2276,14 +2293,14 @@ export async function mountAiWorkspace(root, options = {}) {
     const full = items.map((part) =>
       part.title && part.kind === "cost" ? `${part.text} (${t("chat_cost_api_hint")})` : part.text,
     );
-    chatUsageEl.replaceChildren(...nodes);
-    chatUsageEl.title = [full.join(" · "), ...breakdown].join("\n");
-    chatUsageEl.hidden = false;
-    fitUsageLine(chatUsageEl);
+    el.replaceChildren(...nodes);
+    el.title = [full.join(" · "), ...breakdown].join("\n");
+    el.hidden = false;
+    fitUsageLine(el);
   }
 
-  function chatPlanSnap() {
-    return planSnapForAgent(providerItems.find((item) => item.id === selectedAgent()), lastPlanQuota);
+  function chatPlanSnap(agentId = selectedAgent()) {
+    return planSnapForAgent(providerItems.find((item) => item.id === agentId), lastPlanQuota);
   }
 
   // The agent list arrived or the chat's agent changed: $ or plan for the line already shown.
@@ -3713,10 +3730,13 @@ export async function mountAiWorkspace(root, options = {}) {
     openDialog(dialog);
   }
 
+  // opts.preview: painted into the swipe preview (opts.parent), the open chat stays untouched.
   function addBubble(role, content, events, opts = {}) {
-    const empty = logEl.querySelector(".empty");
-    if (empty) empty.remove();
-    setWelcome(false, opts.animate !== false);
+    if (!opts.preview) {
+      const empty = logEl.querySelector(".empty");
+      if (empty) empty.remove();
+      setWelcome(false, opts.animate !== false);
+    }
     const notice = role === "user" ? noticeOf(events) : null;
     if (notice) {
       const bubble = noticeBubble(notice, opts);
@@ -3785,7 +3805,7 @@ export async function mountAiWorkspace(root, options = {}) {
       bubble.classList.add("steered");
       bubble.dataset.steerId = steered;
       // Delivered: a replayed event or a stale list never shows it as a chip again.
-      markDelivered(steerState, steered);
+      if (!opts.preview) markDelivered(steerState, steered);
       const note = document.createElement("div");
       note.className = "steer-note";
       note.textContent = t("steer_injected");
@@ -3836,8 +3856,8 @@ export async function mountAiWorkspace(root, options = {}) {
     return joinTurnText([...parts.map(bubbleText), bubbleText(bubble)]);
   }
 
-  function replyEntries() {
-    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
+  function replyEntries(scope = logEl) {
+    const bubbles = [...scope.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
     return bubbles.map((bubble) => {
       return {
         bubble,
@@ -3876,11 +3896,10 @@ export async function mountAiWorkspace(root, options = {}) {
     btn.setAttribute("aria-label", label);
   }
 
-  // One row per finished reply: copy, read aloud, time. Clicks go through one listener on
-  // the log (see onReplyAction), so long chats add no listener per message.
-  function syncReplyRows(entries) {
-    // A turn runs from send (incl. a waiting or queued reply) until its text has drained.
-    const rows = replyRows(entries, { busy: streaming || liveStream });
+  // The action rows (copy, read aloud, continue, time) of the entries' replies; the real log and
+  // the swipe preview (preview: no "fresh" fade, nothing remembered on the bubbles).
+  function paintReplyRows(entries, { busy = false, chatId = sessionId, preview = false } = {}) {
+    const rows = replyRows(entries, { busy });
     const keep = new Set();
     const opts = replyTimeOptions();
     const today = new Date().toDateString();
@@ -3905,7 +3924,7 @@ export async function mountAiWorkspace(root, options = {}) {
       // Rows of the running turn wait until it is complete; earlier rows stay usable.
       row.classList.toggle("is-pending", info.pending);
       // Fade in only for a reply that just finished in this view, never on open or re-render.
-      if (info.last && bubble._replyFresh) {
+      if (!preview && info.last && bubble._replyFresh) {
         row.classList.remove("is-fresh");
         void row.offsetWidth;
         row.classList.add("is-fresh");
@@ -3916,7 +3935,7 @@ export async function mountAiWorkspace(root, options = {}) {
       if (speakBtn) speakBtn.hidden = !voice.tts;
       // "Continue in a new chat" (option, on by default): not on an error, only in a saved chat.
       const branchBtn = row.querySelector(".reply-branch");
-      if (branchBtn) branchBtn.hidden = !newChatButton || entries[info.index].error || !sessionId;
+      if (branchBtn) branchBtn.hidden = !newChatButton || entries[info.index].error || !chatId;
       // Time labels are cached per day: "today"/"yesterday" only change at midnight.
       const at = bubble.dataset.createdAt || "";
       const timeEl = row.querySelector(".reply-time");
@@ -3935,6 +3954,14 @@ export async function mountAiWorkspace(root, options = {}) {
         }
       }
     }
+    return keep;
+  }
+
+  // One row per finished reply: copy, read aloud, time. Clicks go through one listener on
+  // the log (see onReplyAction), so long chats add no listener per message.
+  function syncReplyRows(entries) {
+    // A turn runs from send (incl. a waiting or queued reply) until its text has drained.
+    const keep = paintReplyRows(entries, { busy: streaming || liveStream, chatId: sessionId });
     for (const row of logEl.querySelectorAll(".reply-actions")) {
       if (!keep.has(row)) row.remove();
     }
@@ -5307,6 +5334,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let newChatButton = true;
   let providerItems = [];
   const modelLists = new Map();
+  // Default model per agent from its loaded list (the swipe preview shows it without a request).
+  const modelDefaults = new Map();
   let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
   let turnHasHistory = false;
   const chatHistory = createHistoryState();
@@ -5397,8 +5426,13 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function selectedAgent() {
-    if (knownAgent(chatAgent)) return chatAgent;
-    if (!providerItems.length) return chatAgent || defaultProvider;
+    return agentFor(chatAgent);
+  }
+
+  // The agent a chat with stored agent `agent` runs on (the open one, or a swipe preview's).
+  function agentFor(agent) {
+    if (knownAgent(agent)) return agent;
+    if (!providerItems.length) return agent || defaultProvider;
     const last = localStorage.getItem("ai_workspace_agent") || "";
     const pick = pickAgent(providerItems, knownAgent(defaultAgentId) ? defaultAgentId : last);
     return pick?.id || defaultProvider;
@@ -5447,6 +5481,22 @@ export async function mountAiWorkspace(root, options = {}) {
     renderModelPicker();
   }
 
+  // What the composer's agent / model pickers show for a chat (same rules as renderAgentPicker
+  // and renderModelPicker), for the swipe preview: no requests, the model list as already loaded.
+  function choiceView(agent, model) {
+    const id = agentFor(agent);
+    const item = providerItems.find((row) => row.id === id);
+    const models = Boolean(modelSwitcher && item && item.kind !== "assist");
+    const hidden = agentChoices(providerItems).length < 2 && !models;
+    return {
+      agentId: id,
+      hidden,
+      agentText: agentText(item),
+      modelHidden: !models,
+      modelText: models ? model || modelDefaults.get(id) || item.model || "" : "",
+    };
+  }
+
   function agentModels(id) {
     let list = modelLists.get(id);
     if (!list) {
@@ -5456,6 +5506,7 @@ export async function mountAiWorkspace(root, options = {}) {
       modelLists.set(id, list);
       list.then((body) => {
         if (!body?.models?.length) modelLists.delete(id);
+        else if (body.default) modelDefaults.set(id, body.default);
       });
     }
     return list;
@@ -6116,6 +6167,11 @@ export async function mountAiWorkspace(root, options = {}) {
     paintSessionList(sessions, query);
     syncUnreadBadge();
     scheduleSessionsPoll(sessions);
+    // The first list: now the swipe neighbours are known (the open chat may have come first).
+    if (!query && !swipeListSeen) {
+      swipeListSeen = true;
+      prefetchSwipeNeighbours();
+    }
   }
 
   // Rows only count all chats while nothing filters them, and an active search keeps its way out.
@@ -6382,6 +6438,8 @@ export async function mountAiWorkspace(root, options = {}) {
     if (cached) {
       setChatChoice(cached.provider, cached.model);
       paintSession(cached, gen);
+      // The usage line as last seen (the swipe preview showed it): no gap until /usage answers.
+      paintKnownUsage(id);
     } else if (initial) {
       showMessageSkeleton();
     } else if (switching) {
@@ -6449,6 +6507,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if (added && id === sessionId) resumeQueue(id);
     });
     refreshChatUsage();
+    // Touch screens: the neighbours' pages and preview cards are ready before the first swipe.
+    prefetchSwipeNeighbours();
   }
 
   function prependOlder(messages, count) {
@@ -8679,10 +8739,12 @@ export async function mountAiWorkspace(root, options = {}) {
     return area;
   }
 
-  // Newest page of a neighbour, fetched once when a drag starts (and after each switch), so its
-  // preview and the switch itself paint at once. Low priority: the open chat goes first.
+  // Newest page of a neighbour (and its usage line), fetched when a chat opens, at drag start and
+  // after each switch, so its preview and the switch itself paint at once. Low priority.
   function swipePrefetch(id) {
-    if (!id || peekStore.fresh(id)) return null;
+    if (!id) return null;
+    swipeUsagePrefetch(id);
+    if (peekStore.fresh(id)) return null;
     if (peekLoads.has(id)) return peekLoads.get(id);
     const work = apiFetch(sessionMessagesUrl(API, id), { priority: "low" }, { timeout: LOAD_TIMEOUT_MS })
       .then(async (response) => (response?.ok ? response.json() : null))
@@ -8698,11 +8760,33 @@ export async function mountAiWorkspace(root, options = {}) {
     return work;
   }
 
+  // The neighbour's usage summary for the header line of its preview (the same /usage answer the
+  // real header gets after the switch).
+  function swipeUsagePrefetch(id) {
+    if (!id || !usageTracking || !showChatUsage || usageLoads.has(id)) return null;
+    const known = knownUsageAt.get(id);
+    if (known && Date.now() - known < SWIPE_PEEK_FRESH_MS) return null;
+    const work = apiFetch(`${API}/usage?session_id=${encodeURIComponent(id)}`, { priority: "low" })
+      .then(async (response) => (response?.ok ? response.json() : null))
+      .catch(() => null)
+      .then((body) => {
+        usageLoads.delete(id);
+        if (!body) return;
+        if (body.plan_quota && typeof body.plan_quota === "object") lastPlanQuota = body.plan_quota;
+        rememberChatUsage(id, body.session);
+        fillSwipePeekUsage(id);
+      });
+    usageLoads.set(id, work);
+    return work;
+  }
+
   function prefetchSwipeNeighbours() {
     if (!swipeAllowed() || !touchScreen()) return;
     const args = swipeCarouselArgs();
-    swipePrefetch(swipeCarousel.peek("next", args));
-    swipePrefetch(swipeCarousel.peek("prev", args));
+    const ids = [swipeCarousel.peek("next", args), swipeCarousel.peek("prev", args)];
+    const loads = ids.map((id) => swipePrefetch(id));
+    // Prebuilt while idle, so the first drag only moves finished cards.
+    Promise.all(loads).then(warmSwipePeeks);
   }
 
   // What a chat looked like when it was last open here (so swiping back has its preview).
@@ -8719,104 +8803,295 @@ export async function mountAiWorkspace(root, options = {}) {
     return peekStore.get(id) || readChatCache(localStorage, chatCacheSlot(), id);
   }
 
-  // The preview card: built once per drag (plain text, no markdown, at most ~10 messages).
-  function buildSwipePeek(id, rect, host) {
-    const el = document.createElement("div");
-    el.className = "swipe-peek";
-    el.dataset.sessionId = id;
-    el.setAttribute("aria-hidden", "true");
+  // Everything a preview shows of chat `id`: its newest messages (or the skeleton), title, agent /
+  // model, usage summary and draft, from what is already here (no request).
+  function swipePeekView(id) {
+    const row = swipePeekRow(id);
+    const listed = cachedSessions.find((session) => session?.id === id) || null;
+    const plan = swipePeekPlan(row, swipeRow(id)?.dataset.title || listed?.title || "");
+    const choice = choiceView(row ? plan.provider : listed?.provider || "", row ? plan.model : listed?.model || "");
+    const slot = draftSlot(id);
+    const key = draftKey();
+    const draft = String((key ? readDraft(localStorage, key, slot) : draftMemory.get(slot)) || "");
+    const usage = usageTracking && showChatUsage ? knownUsage.get(id) || null : null;
+    return { id, row, plan, choice, draft, usage };
+  }
+
+  function swipePeekKeyOf(view, rect) {
+    return swipePeekKey({
+      signature: view.row ? chatSignature(view.row) : "skeleton",
+      usage: view.usage ? JSON.stringify([view.usage.turns, view.usage.cost_usd, knownUsageAt.get(view.id) || 0]) : "",
+      agent: `${view.choice.agentId}|${view.choice.hidden}|${view.choice.agentText}`,
+      model: `${view.choice.modelHidden}|${view.choice.modelText}`,
+      draft: view.draft,
+      width: rect?.width,
+      height: rect?.height,
+      theme: `${previewShellClass()}|${wrap.className.replace(/\bswipe-dragging\b/, "")}`,
+    });
+  }
+
+  // The real chat view's classes, without what belongs to its current state.
+  function previewShellClass() {
+    const skip = new Set(["is-swipe-card", "reading", "welcome", "is-filled"]);
+    return [...chatEl.classList].filter((name) => !skip.has(name)).concat("swipe-peek-chat").join(" ");
+  }
+
+  function placeSwipePeek(el, rect, host) {
     el.style.left = `${rect.left - host.left}px`;
     el.style.top = `${rect.top - host.top}px`;
     el.style.width = `${rect.width}px`;
     el.style.height = `${rect.height}px`;
-    const headHeight = headerEl && !chatEl.classList.contains("welcome") ? headerEl.offsetHeight : 0;
-    if (headHeight) el.style.setProperty("--swipe-peek-head", `${headHeight}px`);
-    if (box) el.style.setProperty("--swipe-peek-composer", `${box.offsetHeight}px`);
-    // Same space under the newest message and the same composer area as the real view.
-    if (form?.offsetHeight) el.style.setProperty("--swipe-peek-form", `${form.offsetHeight}px`);
-    const tail = logEl ? getComputedStyle(logEl).paddingBottom : "";
-    if (tail && !chatEl.classList.contains("welcome")) el.style.setProperty("--swipe-peek-tail", tail);
-    const head = document.createElement("div");
-    head.className = "swipe-peek-head";
-    const title = document.createElement("h1");
-    title.className = "swipe-peek-title";
-    head.append(title);
+  }
+
+  // The preview card is the real chat view, built by the same code: a copy of its header (title,
+  // usage line), a log painted by addBubble (markdown, bubbles, collapsed tool chips, reply rows)
+  // and a copy of its composer (placeholder, attach / mic / send, agent and model pickers). Copies
+  // carry no ids and no listeners; the card is inert. Built once per chat and content (at prefetch
+  // or drag start), reused for every drag while it still matches; nothing is built per frame.
+  function buildSwipePeek(id, rect, host, view = swipePeekView(id)) {
+    const el = document.createElement("div");
+    el.className = "swipe-peek";
+    el.dataset.sessionId = id;
+    el.setAttribute("aria-hidden", "true");
+    el.setAttribute("inert", "");
+    placeSwipePeek(el, rect, host);
+    const shell = document.createElement("section");
+    shell.className = previewShellClass();
+    const head = headerEl ? stripPreviewIds(headerEl.cloneNode(true)) : document.createElement("header");
+    head.classList.remove("scrolled");
+    const stage = document.createElement("div");
+    stage.className = "stage";
     const log = document.createElement("div");
-    log.className = "swipe-peek-log";
-    const bar = document.createElement("div");
-    bar.className = "swipe-peek-composer";
-    const field = document.createElement("div");
-    field.className = "swipe-peek-field";
-    bar.append(field);
-    el.append(head, log, bar);
-    fillSwipePeekEl(el, id);
+    log.className = "log";
+    stage.append(log, previewComposer());
+    shell.append(head, stage);
+    el.append(shell);
     wrap.append(el);
-    bottomSwipePeek(el);
+    fillSwipePeekEl(el, id, view);
+    // Markdown renders asynchronously and fonts arrive late: the card stays at its end as it grows.
+    if (typeof ResizeObserver === "function") {
+      el._watch = new ResizeObserver(() => bottomSwipePeek(el));
+      el._watch.observe(log);
+    }
     document.fonts?.ready?.then(() => bottomSwipePeek(el));
     return el;
+  }
+
+  // A copy of the real composer: same markup and look, nothing of this chat's state in it.
+  function previewComposer() {
+    const bar = stripPreviewIds(form.cloneNode(true));
+    bar.querySelectorAll(".scroll-bottom, .swipe-toast, .approval-stack, .attach-menu, input[type='file'], ha-dropdown-item").forEach((node) => node.remove());
+    bar.querySelectorAll(".next-row, .attach-row").forEach((node) => {
+      node.replaceChildren();
+      node.hidden = true;
+    });
+    bar.querySelectorAll(".listening").forEach((node) => node.classList.remove("listening"));
+    bar.querySelectorAll("[aria-expanded='true']").forEach((node) => node.setAttribute("aria-expanded", "false"));
+    const boxCopy = bar.querySelector(".composer-box");
+    if (boxCopy) for (const prop of ["transform", "transition", "willChange"]) boxCopy.style[prop] = "";
+    return bar;
+  }
+
+  function removeSwipePeek(el) {
+    el?._watch?.disconnect();
+    el?.remove();
+  }
+
+  // Back to its hidden resting place, ready for the next drag.
+  function parkSwipePeek(el) {
+    if (!el) return;
+    el.classList.remove("is-shown", "is-covering", "is-leaving");
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.borderRadius = "";
+  }
+
+  // The card for chat `id`: the prebuilt one if it still shows what the chat is now, else built.
+  function ensureSwipePeek(id, rect, host) {
+    const view = swipePeekView(id);
+    const key = swipePeekKeyOf(view, rect);
+    const card = peekCards.get(id);
+    if (card?.el.isConnected && card.key === key && !card.el.classList.contains("is-covering")) {
+      placeSwipePeek(card.el, rect, host);
+      return card.el;
+    }
+    if (card && !card.el.classList.contains("is-covering")) removeSwipePeek(card.el);
+    const el = buildSwipePeek(id, rect, host, view);
+    peekCards.set(id, { el, key, rect: { width: rect.width, height: rect.height } });
+    trimPeekCards([id]);
+    return el;
+  }
+
+  function trimPeekCards(keep = []) {
+    const busy = new Set([...keep, ...Object.values(swipeDrag?.peeks || {}).map((peek) => peek.id)]);
+    for (const [id, card] of [...peekCards]) {
+      if (peekCards.size <= SWIPE_PEEK_CARDS_MAX) break;
+      if (busy.has(id) || card.el.classList.contains("is-covering")) continue;
+      removeSwipePeek(card.el);
+      peekCards.delete(id);
+    }
+  }
+
+  // After a chat opened (or a switch): the two neighbours' cards built while the browser is idle.
+  let peekWarmTimer = 0;
+  function warmSwipePeeks() {
+    if (peekWarmTimer || !swipeAllowed() || !touchScreen()) return;
+    peekWarmTimer = window.setTimeout(() => {
+      const run = () => {
+        peekWarmTimer = 0;
+        if (swipeDrag || swipeSettling || !swipeAllowed() || !chatEl.isConnected || !chatVisible()) return;
+        const rect = chatEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const host = wrap.getBoundingClientRect();
+        const args = swipeCarouselArgs();
+        const ids = [swipeCarousel.peek("next", args), swipeCarousel.peek("prev", args)].filter(Boolean);
+        for (const id of ids) {
+          // Not loaded yet (the list came after the chat): its page fills the card when it arrives.
+          swipePrefetch(id);
+          ensureSwipePeek(id, rect, host);
+        }
+        for (const [id, card] of [...peekCards]) {
+          if (ids.includes(id) || card.el.classList.contains("is-covering")) continue;
+          removeSwipePeek(card.el);
+          peekCards.delete(id);
+        }
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 1200 });
+      else run();
+    }, 250);
   }
 
   // The preview shows the END of the chat, as the real view after the switch: newest message at
   // the bottom, right above the composer. Laid out while still hidden, so it never shows the top.
   function bottomSwipePeek(el) {
-    const log = el?.isConnected ? el.querySelector(".swipe-peek-log") : null;
-    if (!log) return;
-    log.scrollTop = swipePeekScrollTop(log.scrollHeight, log.clientHeight);
-    el.dataset.bottomAt = String(log.scrollHeight);
+    const view = el?.isConnected ? el.querySelector(":scope > .chat") : null;
+    if (!view) return;
+    view.scrollTop = swipePeekScrollTop(view.scrollHeight, view.clientHeight);
+    // The header's shadow, as syncHeaderShadow draws it on the real view.
+    view.querySelector(":scope > header")?.classList.toggle("scrolled", view.scrollTop > 0);
+    el.dataset.bottomAt = String(view.scrollHeight);
   }
 
-  function fillSwipePeekEl(el, id) {
-    const plan = swipePeekPlan(swipePeekRow(id), swipeRow(id)?.dataset.title || "");
-    const title = el.querySelector(".swipe-peek-title");
-    title.textContent = displayTitle(plan.title);
-    const mark = swipeMark(id);
-    if (mark === "unread") {
-      const dot = document.createElement("span");
-      dot.className = "swipe-peek-dot";
-      title.append(dot);
-    } else if (mark === "pinned") {
-      const pin = document.createElement("ha-icon");
-      pin.className = "swipe-peek-pin";
-      pin.setAttribute("icon", "mdi:pin-outline");
-      title.append(pin);
-    }
-    const log = el.querySelector(".swipe-peek-log");
+  function fillSwipePeekEl(el, id, view = swipePeekView(id)) {
+    const shell = el.querySelector(":scope > .chat");
+    if (!shell) return;
+    const { plan } = view;
     el.classList.toggle("is-loading", plan.skeleton);
-    el.classList.toggle("is-filled", Boolean(plan.filled));
-    if (plan.skeleton) {
-      const lines = [[["user", [58]]], [["assistant", [92, 78, 46]]], [["user", [40]]], [["assistant", [86, 60]]]];
-      log.innerHTML = '<div class="swipe-peek-spacer"></div>' + lines
-        .map(([[role, widths]]) => `<div class="swipe-peek-msg ${role}"><div class="skeleton-text">${skeletonLines(widths)}</div></div>`)
-        .join("");
-      bottomSwipePeek(el);
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    // Pushes the messages down when the chat has more than the preview shows (is-filled).
-    const spacer = document.createElement("div");
-    spacer.className = "swipe-peek-spacer";
-    frag.append(spacer);
-    for (const message of plan.messages) {
-      const item = document.createElement("div");
-      item.className = `swipe-peek-msg ${message.role}`;
-      item.textContent = message.text;
-      frag.append(item);
-    }
-    if (plan.empty) {
-      const empty = document.createElement("p");
-      empty.className = "swipe-peek-empty";
-      empty.textContent = t("empty");
-      frag.append(empty);
-    }
-    log.replaceChildren(frag);
+    // An empty chat opens in the welcome layout; a long one stands at the bottom (is-filled).
+    shell.classList.toggle("welcome", plan.empty);
+    shell.classList.toggle("is-filled", Boolean(plan.filled) && !plan.empty);
+    paintPreviewHeader(shell.querySelector(":scope > header"), view);
+    paintPreviewLog(shell.querySelector(".log"), view);
+    paintPreviewComposer(shell.querySelector(".composer"), view);
     bottomSwipePeek(el);
   }
 
-  // A neighbour arrived while its skeleton is on screen: fill it in.
-  function fillSwipePeek(id) {
-    for (const side of Object.values(swipeDrag?.peeks || {})) {
-      if (side?.id === id && side.el?.classList.contains("is-loading")) fillSwipePeekEl(side.el, id);
+  function paintPreviewHeader(head, view) {
+    if (!head) return;
+    const title = head.querySelector(".title");
+    if (title) title.textContent = displayTitle(view.plan.title);
+    paintPreviewUsage(head.querySelector(".chat-usage"), view);
+  }
+
+  function paintPreviewUsage(line, view) {
+    if (!line) return;
+    line.replaceChildren();
+    line.title = "";
+    line.hidden = true;
+    if (view.usage) showChatSummary(view.usage, { el: line, agentId: view.choice.agentId });
+  }
+
+  // The newest messages through the real renderer (addBubble, settleTools, the reply rows).
+  function paintPreviewLog(log, view) {
+    if (!log) return;
+    const { plan } = view;
+    if (plan.skeleton) {
+      log.innerHTML = messageSkeleton();
+      return;
     }
+    if (plan.empty) {
+      const note = document.createElement("p");
+      note.className = "empty";
+      note.textContent = t("empty");
+      log.replaceChildren(note);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const message of paintPlan(plan.messages)) {
+      addBubble(message.role, message.content, message.events, {
+        animate: false,
+        follow: false,
+        createdAt: message.createdAt,
+        part: message.part,
+        messageId: message.id,
+        parent: frag,
+        preview: true,
+      });
+    }
+    log.replaceChildren(frag);
+    settleTools(log);
+    paintReplyRows(replyEntries(log), { chatId: view.id, preview: true });
+    // The history button sits in the newest reply's row, as in the real view (inert here).
+    const last = log.querySelector(".reply-actions.is-last");
+    if (plan.hasActivity && last) last.insertBefore(previewHistoryButton(), last.querySelector(":scope > .reply-time"));
+  }
+
+  function previewHistoryButton() {
+    const btn = document.createElement("ha-icon-button");
+    btn.className = "history-chat";
+    btn.setAttribute("label", t("activity"));
+    btn.setAttribute("aria-label", t("activity"));
+    const icon = document.createElement("ha-icon");
+    icon.setAttribute("icon", "mdi:history");
+    btn.appendChild(icon);
+    return btn;
+  }
+
+  // The target chat's agent / model in the pickers, and its draft in the field.
+  function paintPreviewComposer(bar, view) {
+    if (!bar) return;
+    const { choice, draft } = view;
+    const picker = bar.querySelector(".agent-picker");
+    const agentMenuCopy = bar.querySelector(".agent-menu");
+    if (picker) picker.hidden = choice.hidden;
+    if (agentMenuCopy) agentMenuCopy.hidden = choice.hidden;
+    const agentCopy = bar.querySelector(".agent-menu .agent-trigger-label");
+    if (agentCopy) agentCopy.textContent = choice.agentText;
+    const modelMenuCopy = bar.querySelector(".model-menu");
+    if (modelMenuCopy) modelMenuCopy.hidden = choice.modelHidden;
+    const modelCopy = bar.querySelector(".model-trigger-label");
+    if (modelCopy) modelCopy.textContent = choice.modelText;
+    for (const input of bar.querySelectorAll(".message")) {
+      try {
+        input.value = draft;
+      } catch (_err) {
+        /* not upgraded yet */
+      }
+    }
+  }
+
+  // A neighbour arrived while its skeleton is on screen: fill it in. A card already showing
+  // messages is rebuilt at the next drag instead (no flash under the finger).
+  function fillSwipePeek(id) {
+    const card = peekCards.get(id);
+    if (!card) return;
+    if (card.el.classList.contains("is-loading")) {
+      const view = swipePeekView(id);
+      fillSwipePeekEl(card.el, id, view);
+      card.key = swipePeekKeyOf(view, card.rect);
+    } else {
+      card.key = "";
+    }
+  }
+
+  // Its usage line arrived: only the header line changes.
+  function fillSwipePeekUsage(id) {
+    const card = peekCards.get(id);
+    const line = card?.el.querySelector(":scope > .chat > header .chat-usage");
+    if (!line || card.el.classList.contains("is-covering")) return;
+    const view = swipePeekView(id);
+    paintPreviewUsage(line, view);
+    if (card.key) card.key = swipePeekKeyOf(view, card.rect);
   }
 
   function swipeTargetOf(dir) {
@@ -8834,7 +9109,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const peeks = {};
     for (const dir of ["right", "left"]) {
       const id = targets[swipeStepOf(dir)];
-      if (id) peeks[dir] = { id, el: buildSwipePeek(id, rect, host) };
+      if (id) peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
     }
     swipeDrag = { width: rect.width || 1, targets, peeks, dx: 0, raf: 0 };
     swipePrefetch(targets.next);
@@ -8854,8 +9129,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if (!shown) continue;
       // Coming into view: still at the end (fonts or a late fill may have grown it).
       if (!was) {
-        const log = peek.el.querySelector(".swipe-peek-log");
-        if (log && String(log.scrollHeight) !== peek.el.dataset.bottomAt) bottomSwipePeek(peek.el);
+        const view = peek.el.querySelector(":scope > .chat");
+        if (view && String(view.scrollHeight) !== peek.el.dataset.bottomAt) bottomSwipePeek(peek.el);
       }
       peek.el.style.transform = `translate3d(${frame.peekX}px, 0, 0) scale(${frame.scale})`;
       peek.el.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
@@ -8888,7 +9163,8 @@ export async function mountAiWorkspace(root, options = {}) {
     const drag = swipeDrag;
     swipeDrag = null;
     if (drag?.raf) cancelAnimationFrame(drag.raf);
-    for (const peek of Object.values(drag?.peeks || {})) peek.el.remove();
+    // The cards stay (hidden) for the next drag; trimPeekCards / warmSwipePeeks drop stale ones.
+    for (const peek of Object.values(drag?.peeks || {})) parkSwipePeek(peek.el);
     clearSwipeCard();
   }
 
@@ -8951,7 +9227,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!id) return;
     // Keep the preview; everything else of the gesture goes.
     if (peek) peek.classList.add("is-covering");
-    for (const [side, other] of Object.entries(drag.peeks)) if (side !== dir) other.el.remove();
+    for (const [side, other] of Object.entries(drag.peeks)) if (side !== dir) parkSwipePeek(other.el);
     if (drag.raf) cancelAnimationFrame(drag.raf);
     swipeDrag = null;
     rememberOpenChat();
@@ -8964,10 +9240,12 @@ export async function mountAiWorkspace(root, options = {}) {
     // The real view stands at its bottom BEFORE the preview fades: no jump when it goes.
     await settleSwipeBottom();
     if (peek) {
-      if (reduceMotion) peek.remove();
+      // That chat is open now: its card is done (the next one for it is built when it is a neighbour).
+      if (peekCards.get(id)?.el === peek) peekCards.delete(id);
+      if (reduceMotion) removeSwipePeek(peek);
       else {
         peek.classList.add("is-leaving");
-        window.setTimeout(() => peek.remove(), 180);
+        window.setTimeout(() => removeSwipePeek(peek), 180);
       }
     }
   }
@@ -9047,14 +9325,6 @@ export async function mountAiWorkspace(root, options = {}) {
     const frames = swipeNudgeFrames(reduceMotion);
     if (!frames.length || !chatEl || typeof chatEl.animate !== "function") return;
     chatEl.animate(frames, { duration: SWIPE_NUDGE_MS, delay: 250, easing: "ease-out" });
-  }
-
-  function swipeMark(id) {
-    const row = swipeRow(id);
-    const listed = cachedSessions.find((session) => session?.id === id);
-    if (row ? row.dataset.unread === "1" : Boolean(listed?.unread)) return "unread";
-    if (row ? row.dataset.pinned === "1" : Boolean(listed?.pinned)) return "pinned";
-    return "";
   }
 
   function swipeOpen(id) {
@@ -9139,7 +9409,10 @@ export async function mountAiWorkspace(root, options = {}) {
   teardown.push(() => {
     window.clearTimeout(swipeToastTimer);
     dropSwipeDrag();
-    root.querySelectorAll(".swipe-peek").forEach((el) => el.remove());
+    window.clearTimeout(peekWarmTimer);
+    peekWarmTimer = 0;
+    peekCards.clear();
+    root.querySelectorAll(".swipe-peek").forEach((el) => removeSwipePeek(el));
   });
   swipeReady = true;
 
@@ -9640,16 +9913,17 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // The whole chat: new tokens (no cache reads) with units, then plan limits and/or the API-billed $
   // (2 decimals), turns. The full breakdown is the line's title.
-  function showChatSummary(summary) {
+  // el / agentId: the swipe preview paints another chat's line (its agent) into its header copy.
+  function showChatSummary(summary, { el = null, agentId = selectedAgent() } = {}) {
     const bits = {
       tokens: `${formatTokens(newTokens(summary))} ${t("usage_tokens")}`,
       turns: summary.turns ? `${summary.turns} ${turnWord(summary.turns)}` : "",
     };
-    const current = providerItems.find((item) => item.id === selectedAgent());
+    const current = providerItems.find((item) => item.id === agentId);
     const slot = headerCost(summary, providerItems, current);
     let cost = slot.cost == null ? "" : formatMoney(slot.cost);
     if (slot.missing && !slot.cost) cost = t("usage_unknown_cost");
-    let snap = slot.plan ? chatPlanSnap() : null;
+    let snap = slot.plan ? chatPlanSnap(agentId) : null;
     if (slot.plan && !snap) {
       // The chat's plan turns ran on another plan agent than the one picked now.
       for (const row of summary.by_agent || []) {
@@ -9657,8 +9931,34 @@ export async function mountAiWorkspace(root, options = {}) {
         if (snap) break;
       }
     }
+    if (el) {
+      paintUsageLine(el, "", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
+      return;
+    }
     setChatUsageLine("", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
     chatUsageShown.summary = summary;
+  }
+
+  // The chat's usage summary as last loaded here (null: no turns yet), so the swipe preview and
+  // the switch after it show the line at once; the fresh answer replaces it.
+  function rememberChatUsage(id, summary) {
+    if (!id) return;
+    knownUsage.delete(id);
+    knownUsage.set(id, summary && summary.turns ? summary : null);
+    knownUsageAt.set(id, Date.now());
+    while (knownUsage.size > SWIPE_PEEK_STORE_MAX) {
+      const oldest = knownUsage.keys().next().value;
+      knownUsage.delete(oldest);
+      knownUsageAt.delete(oldest);
+    }
+  }
+
+  // Opening a chat: its known line at once (after the switch the header matches the preview).
+  function paintKnownUsage(id) {
+    if (!id || !chatUsageEl || !usageTracking || !showChatUsage || !knownUsage.has(id)) return;
+    if (!usageBinding.owns(id, sessionId)) return;
+    const summary = knownUsage.get(id);
+    if (summary) showChatSummary(summary);
   }
 
   async function refreshChatUsage() {
@@ -9681,6 +9981,7 @@ export async function mountAiWorkspace(root, options = {}) {
       // The user switched chats (sidebar, back gesture) while this was on its way.
       if (!usageBinding.accepts(ticket, sessionId)) return;
       const summary = body.session;
+      rememberChatUsage(ticket.id, summary);
       if (!summary || !summary.turns) {
         clearChatUsageLine();
         return;
