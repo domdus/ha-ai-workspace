@@ -228,30 +228,71 @@
   align-items: stretch;
   gap: var(--ha-space-1);
   width: 100%;
+  /* One shape for every chip: the filled field's top corners, square bottom. */
+  --ai-ha-field-radius: var(--ha-border-radius-sm, 4px) var(--ha-border-radius-sm, 4px) 0 0;
+  --ai-ha-field-fill: var(--ha-color-form-background, var(--input-fill-color, rgba(255, 255, 255, 0.06)));
 }
 
+/* Fallback div (ha-input-chip not defined yet): the same flat field shape. */
 .composer-ha .next-chip {
-  /* Like the HA filled text field below it: rectangular, small radius, field fill. */
-  padding: var(--ha-space-2) var(--ha-space-2) var(--ha-space-2) var(--ha-space-3);
-  border-radius: var(--mdc-shape-small, 4px);
-  background: var(--mdc-text-field-fill-color, var(--input-fill-color, var(--secondary-background-color)));
-  font-family: var(--mdc-typography-body2-font-family, var(--ha-font-family-body, inherit));
+  padding: var(--ha-space-2) var(--ha-space-1) var(--ha-space-2) var(--ha-space-4);
+  border: 0;
+  border-radius: var(--ai-ha-field-radius);
+  background: var(--ai-ha-field-fill);
+  font-family: var(--ha-font-family-body, inherit);
+  text-align: start;
 }
 
+/* HA chip (ha-button based): the host draws the one fill and shape; the inner
+   container keeps no fill, no outline and the same radius, so nothing shows twice. */
 .composer-ha ha-input-chip.next-chip {
-  display: inline-flex;
+  display: flex;
   width: 100%;
+  max-width: 100%;
   box-sizing: border-box;
   gap: unset;
-  padding: unset;
-  border-radius: var(--mdc-shape-small, 4px);
-  background: var(--mdc-text-field-fill-color, var(--input-fill-color, var(--secondary-background-color)));
-  color: unset;
-  --ha-input-chip-container-shape: var(--mdc-shape-small, 4px);
-  --md-input-chip-container-shape: var(--mdc-shape-small, 4px);
-  --ha-input-chip-container-color: var(--mdc-text-field-fill-color, var(--input-fill-color));
+  padding: 0;
+  border: 0;
+  border-radius: var(--ai-ha-field-radius);
+  background: var(--ai-ha-field-fill);
+  color: var(--primary-text-color);
+  overflow: hidden;
+  --ha-button-height: 40px;
+  --ha-button-border-radius: var(--ai-ha-field-radius);
+  --ha-chip-container-color: transparent;
+  --ha-chip-outline-width: 0px;
+  --ha-input-chip-selected-outline-width: 0px;
+  --ha-input-chip-selected-container-color: transparent;
+  /* Older md-based ha-input-chip. */
+  --ha-input-chip-container-shape: var(--ha-border-radius-sm, 4px);
+  --md-input-chip-container-shape: var(--ha-border-radius-sm, 4px);
+  --md-input-chip-container-shape-end-start: 0;
+  --md-input-chip-container-shape-end-end: 0;
+  --ha-input-chip-container-color: transparent;
   --md-input-chip-outline-width: 0;
-  --md-input-chip-label-text-font: var(--mdc-typography-body2-font-family, var(--ha-font-family-body, inherit));
+  --md-input-chip-label-text-font: var(--ha-font-family-body, inherit);
+}
+
+/* Label starts where the composer's input text starts (space-4), not centred. */
+.composer-ha ha-input-chip.next-chip::part(base) {
+  justify-content: flex-start;
+  text-align: start;
+  padding-inline: var(--ha-space-4, 16px) var(--ha-space-2, 8px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.composer-ha ha-input-chip.next-chip::part(label) {
+  flex: 1 1 auto;
+  text-align: start;
+}
+
+.composer-ha ha-input-chip.next-chip::part(remove-button) {
+  align-self: center;
+  border-radius: 0;
+  background: transparent;
 }
 
 .composer-ha .next-chip.failed,
@@ -263,8 +304,9 @@
   box-shadow: inset 0 -2px 0 var(--error-color, #db4437);
 }
 
-/* Floating chat and the full-bleed HA composer: approval cards keep the field's inline inset. */
-.composer-ha .approvals {
+/* Floating chat and the full-bleed HA composer: the approval lists (cards and the "pending
+   approvals" heading) keep the field's inline inset, never the screen edge. */
+.composer-ha .approval-stack {
   padding-inline: var(--ha-space-3, 12px);
 }
 
@@ -275,6 +317,12 @@
   }
 
   .composer-ha .composer-box {
+    width: 100%;
+    max-width: 100%;
+    padding-inline: max(var(--ha-space-3, 12px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+
+  .composer-ha .approval-stack {
     width: 100%;
     max-width: 100%;
     padding-inline: max(var(--ha-space-3, 12px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));

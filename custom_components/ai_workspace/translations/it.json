@@ -37,6 +37,11 @@
               "default_agent": "Agente predefinito",
               "model_switcher": "Mostra selettore modello",
               "busy_input": "Messaggi durante una risposta",
+              "approval_notify": "Notifica di approvazione",
+              "job_followup": "I job del worker si fanno sentire",
+              "new_chat_suggest": "Suggerisci una nuova chat",
+              "new_chat_button": "Pulsante «Continua in una nuova chat» sotto le risposte",
+              "swipe_unread": "Scorri tra le chat",
               "enable_sidebar": "Mostra AI Workspace nella barra laterale",
               "enable_overlay": "Mostra il pulsante IA mobile",
               "enable_dictate": "Mostra il pulsante dettatura",
@@ -49,6 +54,11 @@
               "default_agent": "Agente con cui inizia una nuova chat. Ogni chat ricorda l'agente (e il modello) usato per ultimo. Ultimo usato: l'agente scelto più di recente in questo browser. Con la riserva attiva decide invece il suo elenco di agenti.",
               "model_switcher": "Disattivato per impostazione predefinita. Aggiunge un selettore di modello accanto a quello dell'agente, così una chat può usare un altro modello dello stesso agente. Il modello dell'agente resta quello predefinito.",
               "busy_input": "Coda (predefinito): un messaggio inviato mentre l'agente sta ancora rispondendo parte quando la risposta è finita. Guida: entra nella risposta in corso dopo il passo attuale dell'agente (una chiamata a uno strumento in corso non viene mai interrotta, nulla della risposta va perso). Se la risposta finisce prima, il messaggio va in coda e viene inviato una volta dopo.",
+              "approval_notify": "Quando un job del worker attende la tua approvazione e nessuna pagina di AI Workspace è aperta: disattivato (predefinito), una notifica di Home Assistant, oppure notifica più push alle app companion.",
+              "job_followup": "Attivo per impostazione predefinita. Quando un job del worker avviato in background da questa chat termina o attende una nuova approvazione, la chat riceve un breve avviso e l'agente riferisce da solo. Non serve scrivere \"Status\". Una risposta in corso non viene mai interrotta; l'avviso attende che sia finita.",
+              "new_chat_suggest": "Attivo per impostazione predefinita. Quando in una chat inizi un nuovo argomento con una sua portata, l'agente può suggerire di continuarlo in una nuova chat; sotto la sua risposta compare un piccolo link. Mai nei primi turni di una chat, al massimo una volta ogni 10 turni e non più in una chat in cui ne hai nascosto uno.",
+              "new_chat_button": "Attivo per impostazione predefinita. Sotto ogni risposta completata, accanto alla lettura ad alta voce, un pulsante continua quella risposta in una nuova chat: la tua domanda e la risposta diventano il suo primo messaggio, con un collegamento a questa chat. Disattivato nasconde il pulsante. Indipendente da «Suggerisci una nuova chat».",
+              "swipe_unread": "Attivo per impostazione predefinita. Su telefono e tablet, scorri a destra sul campo messaggio vuoto per passare alla chat successiva, a sinistra per tornare indietro. Ordine: chat con una nuova risposta (la più recente prima), poi chat fissate, poi tutte le altre per attività recente. Disattivato spegne il gesto e il suo suggerimento unico.",
               "enable_sidebar": "Aggiunge AI Workspace alla barra laterale di Home Assistant. Disattivo: gli amministratori possono comunque aprire /ai-workspace direttamente.",
               "enable_overlay": "Un pulsante IA rotondo nell'angolo di ogni pagina di Home Assistant, così puoi chiedere senza lasciare la pagina. Nelle pagine Impostazioni sta più in alto per non coprire altri pulsanti.",
               "enable_dictate": "Pulsante microfono nel campo del messaggio. Nascondilo se non detti mai.",
@@ -154,6 +164,11 @@
               "default_agent": "Agente predefinito",
               "model_switcher": "Mostra selettore modello",
               "busy_input": "Messaggi durante una risposta",
+              "approval_notify": "Notifica di approvazione",
+              "job_followup": "I job del worker si fanno sentire",
+              "new_chat_suggest": "Suggerisci una nuova chat",
+              "new_chat_button": "Pulsante «Continua in una nuova chat» sotto le risposte",
+              "swipe_unread": "Scorri tra le chat",
               "enable_sidebar": "Mostra AI Workspace nella barra laterale",
               "enable_overlay": "Mostra il pulsante IA mobile",
               "enable_dictate": "Mostra il pulsante dettatura",
@@ -166,6 +181,11 @@
               "default_agent": "Agente con cui inizia una nuova chat. Ogni chat ricorda l'agente (e il modello) usato per ultimo. Ultimo usato: l'agente scelto più di recente in questo browser. Con la riserva attiva decide invece il suo elenco di agenti.",
               "model_switcher": "Disattivato per impostazione predefinita. Aggiunge un selettore di modello accanto a quello dell'agente, così una chat può usare un altro modello dello stesso agente. Il modello dell'agente resta quello predefinito.",
               "busy_input": "Coda (predefinito): un messaggio inviato mentre l'agente sta ancora rispondendo parte quando la risposta è finita. Guida: entra nella risposta in corso dopo il passo attuale dell'agente (una chiamata a uno strumento in corso non viene mai interrotta, nulla della risposta va perso). Se la risposta finisce prima, il messaggio va in coda e viene inviato una volta dopo.",
+              "approval_notify": "Quando un job del worker attende la tua approvazione e nessuna pagina di AI Workspace è aperta: disattivato (predefinito), una notifica di Home Assistant, oppure notifica più push alle app companion.",
+              "job_followup": "Attivo per impostazione predefinita. Quando un job del worker avviato in background da questa chat termina o attende una nuova approvazione, la chat riceve un breve avviso e l'agente riferisce da solo. Non serve scrivere \"Status\". Una risposta in corso non viene mai interrotta; l'avviso attende che sia finita.",
+              "new_chat_suggest": "Attivo per impostazione predefinita. Quando in una chat inizi un nuovo argomento con una sua portata, l'agente può suggerire di continuarlo in una nuova chat; sotto la sua risposta compare un piccolo link. Mai nei primi turni di una chat, al massimo una volta ogni 10 turni e non più in una chat in cui ne hai nascosto uno.",
+              "new_chat_button": "Attivo per impostazione predefinita. Sotto ogni risposta completata, accanto alla lettura ad alta voce, un pulsante continua quella risposta in una nuova chat: la tua domanda e la risposta diventano il suo primo messaggio, con un collegamento a questa chat. Disattivato nasconde il pulsante. Indipendente da «Suggerisci una nuova chat».",
+              "swipe_unread": "Attivo per impostazione predefinita. Su telefono e tablet, scorri a destra sul campo messaggio vuoto per passare alla chat successiva, a sinistra per tornare indietro. Ordine: chat con una nuova risposta (la più recente prima), poi chat fissate, poi tutte le altre per attività recente. Disattivato spegne il gesto e il suo suggerimento unico.",
               "enable_sidebar": "Aggiunge AI Workspace alla barra laterale di Home Assistant. Disattivo: gli amministratori possono comunque aprire /ai-workspace direttamente.",
               "enable_overlay": "Un pulsante IA rotondo nell'angolo di ogni pagina di Home Assistant, così puoi chiedere senza lasciare la pagina. Nelle pagine Impostazioni sta più in alto per non coprire altri pulsanti.",
               "enable_dictate": "Pulsante microfono nel campo del messaggio. Nascondilo se non detti mai.",
@@ -718,6 +738,13 @@
       "options": {
         "none": "Nessuna chat",
         "task": "Chat dell'attività"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Disattivato",
+        "notification": "Notifica",
+        "push": "Notifica + push"
       }
     }
   },

@@ -25,6 +25,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
+  runtime-version:
+    # Release rule (AGENTS.md): the Runtime app version moves only with the Runtime image,
+    # and MIN_RUNTIME never points past it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Runtime version vs. Runtime changes since the previous v* tag
+        run: python3 scripts/check_runtime_version.py
+
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -46,6 +57,7 @@ jobs:
           node tests/test_queue_order.mjs
           node tests/test_media_guard.mjs
           node tests/test_speech.mjs
+          node tests/test_dictation.mjs
           node tests/test_chat_cache.mjs
           node tests/test_reply_meta.mjs
           node tests/test_ha_composer.mjs
@@ -56,5 +68,18 @@ jobs:
           node tests/test_tasks_page.mjs
           node tests/test_tool_progress.mjs
           node tests/test_composer_layout.mjs
+          node tests/test_approval_layout.mjs
           node tests/test_i18n_complete.mjs
           node tests/test_steer_state.mjs
+          node tests/test_pending_approvals.mjs
+          node tests/test_approval_dismiss.mjs
+          node tests/test_approval_rounds.mjs
+          node tests/test_job_notice.mjs
+          node tests/test_new_chat.mjs
+          node tests/test_chat_history.mjs
+          node tests/test_chat_route.mjs
+          node tests/test_chat_history_perf.mjs
+          node tests/test_scroll_anchor.mjs
+          node tests/test_reply_recovery.mjs
+          node tests/test_chat_swipe.mjs
+          node tests/test_unread_marks.mjs

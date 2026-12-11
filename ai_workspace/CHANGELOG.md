@@ -1,5 +1,118 @@
 # Changelog
 
+## 1.6.4
+
+Everything from 1.6.4b1 to 1.6.4b17; code identical to 1.6.4b17.
+
+- Prompt: external URLs as Markdown links, background worker jobs report back by themselves, suggest a new chat for an unrelated topic.
+- MCP elicitation: every approval request of a worker job counts on its own.
+
+## 1.6.4b17
+
+- **Confirm dialogs in Home Assistant's look:** pure confirms have no close × any more, like HA's own "Delete automation?" box – heading, one sentence, **Cancel** and the action button. Applies to deleting a chat, deleting a task, the rollback "Restore" confirms and "Continue in a new chat" / "Continue in <chat>". The heading sits where it belongs, no gap where the × was. Escape and tapping the backdrop still cancel, exactly like **Cancel**.
+- **"Continue in a new chat" gets a Cancel button** (left of the other buttons; they wrap to a second row on narrow phones). Cancel, Escape and the backdrop only close the dialog – an agent suggestion stays.
+- Escape with a dialog open only closes the dialog, never the history or page behind it. Forms and panels keep their ×.
+
+## 1.6.4b16
+
+- **Deleting a task uses the app's own dialog:** "Delete" on the Tasks page no longer opens the browser's system dialog (on Android titled "Home Assistant" with Cancel/OK). It opens the same confirm as deleting a chat in the sidebar – heading "Delete task", one sentence ("Delete “<name>” and its automation?"), **Cancel** and a red **Delete**; light and dark, desktop and phone. Translated in all 15 languages.
+- No other native browser dialogs (confirm/alert/prompt) are left in the frontend; a test keeps it that way.
+
+## 1.6.4b15
+
+- **"Continue in a new chat" button under every reply:** next to read aloud, each finished reply has a new button (branch icon, "Continue in a new chat"). It opens the same small confirm as the agent's suggestion ("Continue this reply in a separate chat?" – **In background** / **Switch**, ×). The new chat starts with your question and the reply, quoted and marked with the chat it comes from (a long reply keeps its end); the agent also gets that chat's title and id for read_chat. No extra model call. The new chat is titled like every new chat (from your question), and the reply shows "Continued in: <title> →". Not shown on a running reply or an error; the row stays on one line on narrow phones.
+- **One clear path:** the ⋯ menu on your own message ("Continue in a new chat") is gone, with its strings and styles. Links made with it before still show. The agent's suggestion hint is unchanged.
+- **New option** "“Continue in a new chat” button under replies" (chat section, on by default, separate from "Suggest a new chat"); off hides the button. Translated in all 15 languages.
+
+## 1.6.4b14
+
+- **"Continue in a new chat" is a small confirm:** the full-screen dialog with a title field and an editable task is gone. A click on the hint (or ⋯ → "Continue in a new chat" on your own message) opens a small centered dialog in the look of the change history's rollback confirm – heading and ×, one sentence, buttons bottom right; the same on desktop and phone, light and dark. It names the topic ("Continue “Fuel prices & Tankerkönig” in a separate chat?") with **In background** and **Switch**. × only closes it; the suggestion stays.
+- **No title to type, no task to edit:** the agent's brief (or your message) goes in unchanged as the new chat's first message, and the new chat gets its title like every new chat (from its first message, later maybe a written one). The agent's suggested title only names the topic in the dialog.
+- **Existing chat:** a suggestion that names an existing chat asks "Continue in “<chat>”? (last active <time>)" with **New chat** (switches to the new-chat question), **In background** and **Switch**; on a phone the buttons wrap to a second row.
+- Translated in all 15 languages; unused strings and styles of the old dialog removed.
+
+## 1.6.4b13
+
+- **New chat suggested when it matters:** when a message has nothing to do with the chat's topic (judged by the chat title and recent messages; a long chat of 100+ turns makes it a strong signal) and the agent's answer offers follow-up work on it – set up an integration, build an automation or dashboard, investigate something – the agent now suggests a new chat in the same turn. The answer stays short; the offered work goes into the brief. A pure one-off fact ("what time is it in Tokyo") still gets no suggestion.
+- **Honest wording:** the agent no longer claims the new chat already exists or already has the information; it points in one short sentence to the hint below the answer ("Unten kannst du dafür einen eigenen Chat starten"). Asking for a new chat yourself always makes it call `suggest_new_chat`. The anti-spam limits are unchanged.
+
+## 1.6.4b12
+
+- **Cross chat is precise:** the automatic excerpt from another chat comes only on a strong match – the whole title of that chat, a rare name from its title (an acronym like "SRM", a word with a digit like "M5", an entity_id or file name), or, in a longer message, several distinctive title words that its recent messages share too. A single common word is never enough.
+- **Generic words don't count:** words of the chat UI and of AI Workspace itself (chat, agent, worker, status, question, please, AI, workspace, Home Assistant, beta, message, …) and everyday words are ignored, in German, English and the other UI languages.
+- **No excerpt when it can't help:** not for short follow-ups ("Status?", "ja bitte"), not when the current chat already covers the topic as well as the other one, not for a chat whose excerpt already came within the last 10 turns, and not on a tie between two chats. "In the other chat it also only goes on with status" is a remark, not a request to read it – "What was in the other chat?" still reads the last one.
+- **At most one excerpt per message;** a chat you name ("im Chat Eigene Domain") wins over any other title in the message. The chip under your message still shows which chat was used.
+
+## 1.6.4b11
+
+- **Continue in an existing chat:** when the agent suggests continuing a new topic elsewhere, it may first look with `list_chats` for a chat where that topic is already handled and point the suggestion at it – only after `read_chat` showed that the topic really is handled there (a similar title is not enough), never the current chat. `suggest_new_chat` gets an optional `existing_chat_id`; AI Workspace checks it (a chat of the same user, not the current one, not deleted) and silently drops an invalid one – the suggestion then stays a plain new-chat one. Same limits as before, no new option.
+- **Still one hint:** the hint under the reply names the chat ("<title> – continue in “<chat>”"). The dialog ("Continue topic") gets a compact choice **Existing chat / New chat**: the existing chat shows its title and "last active <time>" (relative, a date after a week), the task stays editable. **Continue in “<chat>”** sends the task there as your message and opens it; **Send in background** sends it and stays here. New chat works as before (**Switch** / **Start in background**), × closes.
+- **A busy chat is not interrupted:** when a reply is running in that chat, the message goes in the way you set under "Messages while a reply runs" – into the running reply (steer) or queued after it. A queued one is shown and sent by a page that follows the chat, or by Home Assistant itself once the reply is done (no page needed, never twice).
+- **Linked both ways:** the source chat shows "Continued in: <chat> →", the message in the existing chat "From: <title>", and that chat's agent gets the source chat's title and id for `read_chat`.
+- Translated in all 15 languages; light and dark theme; the dialog stays compact on phones.
+
+## 1.6.4b10
+
+- **Rotation keeps your place:** turning the phone (or resizing the window, opening split screen) no longer throws a long chat far up and then scrolls visibly through the history back down. At the bottom you stay at the bottom, instantly; while reading older messages the topmost visible message stays where it was. The position is kept as an anchor (bottom, or a message + offset) instead of a px `scrollTop`, and written back without animation until the new layout has settled (`scroll_anchor.js`).
+- **No more crawling to the bottom:** the follow-to-bottom easing jumps when the end is more than a screen away instead of scrolling at ≤ 720 px/s through the whole history.
+- **Reading history is stable:** while you read older messages the browser's scroll anchoring keeps the visible message in place when skipped (`content-visibility`) bubbles above it render at their real height.
+
+## 1.6.4b9
+
+- **Long chats stay fast:** opening a chat loads the newest ~40 turns first; older turns load when you scroll up (with a stable scroll position) or via **Load older messages**. Finished bubbles off the live tail use `content-visibility` so the browser skips layout work on hundreds of rows.
+- **Display only:** agents still get the full stored transcript via `store.list_messages` in `http.py` (`transcript_for` / `handoff_note`) and in `api_provider` / `conversation` — paging on `GET /sessions/{id}?limit=` does not change model context, compaction or runtime sessions.
+- **Older UI:** without `?limit=`, the API still returns every message (same as before).
+
+## 1.6.4b8
+
+- **Continue in a new chat:** when you start a new topic with its own scope in a chat (in a Tailscale chat: "run a network audit"), the agent may suggest continuing it in its own chat. It still answers briefly or goes on with the current task; under its reply a small hint appears: "<title> – start its own chat". A click opens a dialog with the title and an editable task (the agent writes it self-contained, with the facts from the current chat): **Switch** creates the chat with the same agent and model, sends the task as its first message and opens it; **Start in background** starts it and stays here – the sidebar shows it running, then unread. × on the hint hides it.
+- **Linked both ways:** the new chat knows where it came from (its agent gets the source chat's title and id and can read it with `read_chat`; the first message shows "From: <title>"), and the source chat shows "Continued in: <title> →".
+- **Never spammy, decided by AI Workspace, not by the model:** no suggestion in a chat's first 3 turns, at most one per chat in 10 turns, never a second one with a similar title, none with an empty or too short title or task, and none any more in a chat where you hid one. Works also when your message went into a running reply (steer). New built-in tool `suggest_new_chat` for every agent that can call tools (cloud agents in-process, Cursor/Claude/Codex over the chats MCP endpoint).
+- **By hand:** hover over your own message (tap on touch screens) for a small ⋯ menu → "Continue in a new chat": the same dialog, prefilled with that message. No new buttons in the reply row.
+- **Option:** Settings → AI Workspace → Chat → "Suggest a new chat" (on by default). Translated in all 15 languages.
+
+## 1.6.4b7
+
+- **Worker jobs report back by themselves:** a worker job a chat started in the background (`agent_run` with `background=true`) no longer needs "Status". When it finishes, fails, is cancelled or waits for a new approval, Home Assistant posts a short automatic notice in that chat (for example `[Worker-Job 115cc5e5 abgeschlossen: …]`) and the agent reports on its own – also with no page open. A reply that is running is never interrupted: the notice waits until it is done (and a few seconds more, so a message you queued goes first). One notice per job and state or approval request; an approval you answer on the card right away needs none; nothing is replayed after a restart; only jobs of that very chat.
+- **In the chat:** the notice shows as a small system chip ("Worker-Job fertig", "Worker-Job wartet auf Freigabe"), not as your message; an open chat follows the automatic reply live. Approval cards work as before.
+- **Prompt:** agents are told that background job results arrive automatically and no longer ask you to write "Status" (unedited AGENTS.md and rule files are updated automatically).
+- **Option:** Settings → AI Workspace → Chat → "Worker jobs report back" (on by default).
+
+## 1.6.4b6
+
+- **Several approvals of one job:** a worker job that asks again after an approval was answered (new command/digest, or the same command later) now gets a new card within one poll – in its chat, or behind the pending approvals badge – without writing into the chat. Every card stands for one request (job, digest, `requested_at`): what was answered or dismissed with × applies to that request only, never to later ones of the same job.
+- **No more lost cards:** a card that was closed without an answer (taken over by an approval question of a running agent call that then ended with the turn, or not listed by `agent_jobs` for one poll) no longer blocks the approval; it comes back as a new card while the job still waits.
+- **Polling:** Home Assistant keeps asking `agent_jobs` while a job of one of your chats is still working or waiting, also with no page open (notifications); the pending approvals list waits briefly for that fresh poll, and the page polls again when the app comes back to the front.
+
+## 1.6.4b5
+
+- **Approval cards on phones:** the pending approvals list and the approval cards keep the same side inset as the message field – no more cards touching the screen edge, the "Pending approvals" heading no longer sits flush at the left edge.
+- **Allow/Deny always reachable:** the approval area is capped to the space between the chat header and the message box and scrolls by itself, the page no longer has to be scrolled. Each card keeps its header (title, target host, ×) and its footer (time left, Deny, Allow) in view; only the part in between (command, script from stdin, decoded content) scrolls inside the card. With several pending approvals the list scrolls. Desktop looks as before.
+
+## 1.6.4b4
+
+- **Links in bold:** a bare URL written in bold or italic (`**https://example.com**`) now opens the right address. Trailing `*`, `_`, `~`, `.`, `,`, `:`, `;`, `!`, `?`, quotes and an unbalanced `)` are no longer part of the link (GFM rules), so no more `…%2A%2A/` links; an address with an invalid host stays plain text. URLs in code stay untouched; Home Assistant links are rewritten as before.
+- **Prompt:** agents are told to write external URLs as Markdown links `[label](url)` and not to put bare URLs inside bold/italic (unedited AGENTS.md and rule files are updated automatically).
+
+## 1.6.4b3
+
+- **Approval cards:** answered, expired or no longer waiting approvals no longer come back as cards when switching chats or reloading (the live replay of a running reply skips settled approvals; a job that still lists an allowed/denied approval for a moment gets no new card; one card per approval id/digest).
+- **The × on approval cards always works:** on an open card it hides the card here – it stays behind the pending approvals badge and is not declined; on an answered or stale card it removes it for good, remembered per user on the server so it does not return on other devices. Larger tap target (36 px) with an accessible label.
+
+## 1.6.4b2
+
+- **HA components theme:** queued and steer chips above the message box have one shape again – same fill and corner radius as HA's message field (rounded top, square bottom), no extra pill outline. The text starts at the same left edge as the message text, the remove (×) button sits centred on the right. Standard theme unchanged.
+
+## 1.6.4b1
+
+**Pending approvals no longer depend on the chat turn.**
+
+- Worker jobs that ask for an approval after the agent's turn ended (or after the call was stopped) no longer expire unseen. For MCP connections that offer `agent_jobs` and `agent_approve` (agent-worker), Home Assistant asks `agent_jobs` every 12 s while an AI Workspace page is open and right after a turn ends (for 30 min), within the connection's tool timeout. Only standard MCP tools are used.
+- Every job with `waiting_for_approval` gets the usual approval card (command, host, user, script with expand, digest, decoded content and warnings) with the time left until the server's timeout: in the chat whose id matches the job's `conversation_id`, otherwise behind a new **pending approvals** badge in the chat header (administrators).
+- Allow/Deny call `agent_approve` with the job id and the digest shown. If the tool offers `scope: job_host` (agent-worker 0.7.7), a second button **Allow for this job on this host** appears.
+- One card per approval: a card from an elicitation and a polled card of the same approval (same digest, else job id) are merged; answered in one place, it closes everywhere.
+- New setting **Approval notification** (Configure → Chat, YAML `approval_notify`): `off` (default), `notification` (HA persistent notification) or `push` (also to the companion apps), sent when a new pending approval appears and no AI Workspace page is visible.
+
 ## 1.6.3
 
 Everything from 1.6.3b1 to 1.6.3b9. Nothing needs to be changed in your setup.

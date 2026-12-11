@@ -792,6 +792,18 @@ ha-button.new-chat {
   color: var(--primary-text-color);
 }
 
+/* Confirm heading without a close X (HA's dialog-box look): the title lines up with the text below. */
+.confirm-title {
+  display: block;
+  padding: 0 var(--ha-space-2, 8px);
+}
+
+@media all and (min-width: 450px) and (min-height: 500px) {
+  .confirm-title {
+    padding: 0 var(--ha-space-1, 4px);
+  }
+}
+
 .dialog-field,
 .ui-theme-standard .dialog-field {
   box-sizing: border-box;
@@ -822,6 +834,12 @@ ha-button.new-chat {
   overscroll-behavior: contain;
   scroll-behavior: auto;
   scroll-padding-bottom: calc(8rem + var(--ha-space-6));
+}
+
+/* Reading older messages (not pinned to the bottom): native scroll anchoring keeps the visible
+   bubble in place while skipped (content-visibility) bubbles above it render at real height. */
+.chat.reading {
+  overflow-anchor: auto;
 }
 
 .chat.welcome {
@@ -934,6 +952,37 @@ h1 {
   animation: none;
 }
 
+/* Skipped layout for off-screen finished turns; live tail and streaming stay real size. */
+.ui-theme-standard .bubble.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 7rem;
+}
+
+.ui-theme-standard .bubble.cv-live,
+.ui-theme-standard .bubble.streaming {
+  content-visibility: visible;
+}
+
+.history-load-more {
+  align-self: center;
+  margin: var(--ha-space-2) 0;
+}
+
+.history-load-more button {
+  font: inherit;
+  color: var(--primary-color);
+  background: none;
+  border: none;
+  padding: var(--ha-space-2) var(--ha-space-3);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.history-load-more button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @keyframes bubble-in {
   from {
     opacity: 0;
@@ -1024,10 +1073,12 @@ h1 {
   color: var(--primary-text-color);
 }
 
-/* Action row under each finished reply: copy, read aloud, time. Subtle on desktop
-   (full on hover/focus), always visible on touch screens. */
+/* Action row under each finished reply: copy, read aloud, continue in a new chat, time. Subtle on
+   desktop (full on hover/focus), always visible on touch screens. One line, also on narrow phones:
+   the time shrinks and hides first. */
 .reply-actions {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   align-self: stretch;
   min-width: 0;
@@ -1452,6 +1503,117 @@ h1 {
   transition: opacity 180ms ease;
   --ha-icon-button-size: 36px;
   --mdc-icon-button-size: 36px;
+}
+
+/* Swipe on the composer between chats (chat_swipe.js). Horizontal drags on the
+   input row belong to the gesture; vertical scroll and pinch stay with the browser. */
+.wrap.swipe-chats .composer-row,
+.wrap.swipe-chats .composer-field {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Android gesture-bar style: while dragging, the whole chat view is a card that follows the finger,
+   the neighbouring chat (.swipe-peek) slides in next to it. Subtle gap, scale and corners. */
+.wrap.swipe-dragging {
+  background: color-mix(in srgb, var(--primary-text-color) 7%, var(--primary-background-color));
+}
+
+.chat.is-swipe-card {
+  background: var(--primary-background-color);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.swipe-peek {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--primary-background-color);
+  transform-origin: 50% 50%;
+  contain: layout paint;
+}
+
+/* Parked cards (prebuilt for the next drag) stay laid out but hidden, without a layer of their own. */
+.swipe-peek.is-shown,
+.swipe-peek.is-covering {
+  visibility: visible;
+  will-change: transform;
+}
+
+.swipe-peek.is-leaving {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+/* The card is the real chat view (a copy of its header and composer, a log painted by the chat's
+   own renderer), so everything inside it is styled by the same rules as the real one. */
+.swipe-peek > .chat {
+  flex: 1 1 auto;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* A chat with more than the preview paints stands at its end, newest message right above the
+   composer, exactly where the real view (scrolled to the bottom) has it after the switch. Free
+   space only: content taller than the card simply grows the log (scrolled to the end from chat.js). */
+.swipe-peek > .chat.is-filled .log {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
+
+.swipe-toast {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ha-space-2, 8px);
+  max-width: min(86%, 420px);
+  padding: 8px 14px;
+  border: 1px solid var(--ha-color-border-neutral-normal, var(--divider-color));
+  border-radius: 999px;
+  background: var(--card-background-color, var(--ha-card-background, var(--primary-background-color)));
+  color: var(--primary-text-color);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 18%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 8px));
+  transition: opacity 180ms ease, transform 180ms ease;
+  --mdc-icon-size: 18px;
+}
+
+.swipe-toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swipe-toast.is-hint > span {
+  white-space: normal;
+}
+
+.swipe-toast > ha-icon {
+  flex: 0 0 auto;
+  color: var(--primary-color);
+}
+
+.swipe-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, calc(-100% - 14px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-toast {
+    transition: opacity 120ms linear;
+  }
 }
 
 .scroll-bottom.is-visible {
@@ -2760,25 +2922,57 @@ ha-date-range-picker.usage-filter-dates {
   }
 }
 
-/* Questions from MCP tools / worker approvals, above the composer. */
-.approvals {
+/* Questions from MCP tools / worker approvals, above the composer.
+   .approval-stack holds both lists (other chats' "pending approvals" and this chat's cards) and is
+   the only thing that scrolls: capped to the space between header and composer, it never makes
+   the page itself scroll. Each card keeps its header and buttons in view, its body scrolls. */
+.approval-stack {
+  /* Room above the composer: the visible height minus header, composer and keyboard. */
+  --ai-approvals-max: min(60vh, calc(100vh - 17rem - var(--ai-keyboard-inset, 0px)));
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* Same column as the chat: never touches the screen edges (panel and floating chat). */
   box-sizing: border-box;
   width: min(calc(var(--ai-chat-width) + 2 * var(--ai-inline-pad)), 100%);
   max-width: 100%;
   margin: 0 auto 8px;
-  padding: 2px 0;
-  max-height: 55vh;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: max(12rem, var(--ai-approvals-max));
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@supports (height: 100dvh) {
+  .approval-stack {
+    --ai-approvals-max: min(60dvh, calc(100dvh - 17rem - var(--ai-keyboard-inset, 0px)));
+  }
+}
+.approval-stack:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.approvals,
+.pending-elsewhere {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
   flex: 0 0 auto;
 }
-.approvals[hidden] {
+.approvals[hidden],
+.pending-elsewhere[hidden] {
   display: none;
 }
 .approval-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* Never taller than the stack, so header and buttons of one card fit on screen together. */
+  max-height: max(11rem, calc(var(--ai-approvals-max, 60vh) - 2.25rem));
+  min-height: 0;
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--card-background-color, #fff);
@@ -2787,6 +2981,25 @@ ha-date-range-picker.usage-filter-dates {
   color: var(--primary-text-color);
   font-size: 14px;
   line-height: 1.4;
+}
+.approval-top,
+.approval-card > .approval-status,
+.approval-card > .approval-actions {
+  flex: none;
+}
+.approval-status[hidden] {
+  display: none;
+}
+/* The long part (command, script from stdin, decoded content, fields) scrolls inside the card. */
+.approval-body {
+  flex: 0 1 auto;
+  min-height: 3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.approval-body[hidden] {
+  display: none;
 }
 .approval-card.closed {
   border-color: var(--divider-color, rgba(0, 0, 0, 0.12));
@@ -2808,15 +3021,28 @@ ha-date-range-picker.usage-filter-dates {
 .approval-head strong {
   flex: 1 1 auto;
 }
+/* The X: a real hit area (>= 32px, also on phones), always clickable, also on a closed card. */
 .approval-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  margin: -6px -8px -6px 0;
   border: 0;
   background: none;
   color: var(--secondary-text-color);
-  font-size: 20px;
+  font: inherit;
+  font-size: 22px;
   line-height: 1;
-  padding: 2px 6px;
+  padding: 0;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 1;
 }
 .approval-dismiss:hover {
   background: rgba(var(--rgb-primary-text-color, 0, 0, 0), 0.06);
@@ -2847,13 +3073,14 @@ ha-date-range-picker.usage-filter-dates {
   font-size: 12.5px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 30vh;
+  max-height: min(30vh, 16rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .approval-message {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 30vh;
+  max-height: min(30vh, 16rem);
   overflow-y: auto;
 }
 .approval-link {
@@ -2948,7 +3175,7 @@ ha-date-range-picker.usage-filter-dates {
   overflow-wrap: anywhere;
 }
 .approval-code.expanded {
-  max-height: 60vh;
+  max-height: min(45vh, 28rem);
 }
 .approval-badge {
   padding: 0 6px;
@@ -3066,4 +3293,230 @@ ha-date-range-picker.usage-filter-dates {
 .ui-theme-ha .version-banner,
 .composer-ha .version-banner {
   border-radius: var(--mdc-shape-small, 4px);
+}
+
+/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js). */
+.pending-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--warning-color, #ff9800);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--warning-color, #ff9800);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.pending-open[hidden] {
+  display: none;
+}
+.pending-open.active {
+  background: color-mix(in srgb, var(--warning-color, #ff9800) 14%, transparent);
+}
+.pending-open ha-icon {
+  --mdc-icon-size: 18px;
+}
+.pending-elsewhere-head {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text-color);
+}
+.approval-origin {
+  font-weight: 600;
+}
+
+/* Automatic notice of a background worker job (job_notice.js): a small system chip, not a user bubble. */
+.bubble.user.job-notice,
+.ui-theme-standard .bubble.user.job-notice {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ha-space-1, 4px);
+  max-width: 100%;
+  margin: var(--ha-space-1, 4px) 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  white-space: normal;
+}
+
+.bubble.user.job-notice::before,
+.ui-theme-standard .bubble.user.job-notice::before {
+  display: none;
+}
+
+.job-notice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(560px, 100%);
+  padding: 2px 10px 2px 6px;
+  border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-xs, 0.75rem);
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.job-notice-icon {
+  --mdc-icon-size: 16px;
+  flex: none;
+  color: var(--secondary-text-color);
+}
+
+.job-notice-chip.state-completed .job-notice-icon {
+  color: var(--success-color, #43a047);
+}
+
+.job-notice-chip.state-failed .job-notice-icon,
+.job-notice-chip.state-cancelled .job-notice-icon {
+  color: var(--error-color, #db4437);
+}
+
+.job-notice-chip.state-input_required .job-notice-icon {
+  color: var(--warning-color, #ffa600);
+}
+
+.job-notice-label {
+  flex: none;
+  font-weight: var(--ha-font-weight-medium, 500);
+  white-space: nowrap;
+}
+
+.job-notice-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Continue in a new chat" (new_chat.js): a small hint under the reply, in the reply row's quiet style. */
+.new-chat-hint {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--ha-space-1, 4px);
+  margin-inline-start: -2px;
+}
+
+.new-chat-link,
+.new-chat-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--secondary-text-color);
+  font: inherit;
+  font-size: var(--ha-font-size-s, 12px);
+  line-height: 1.6;
+  text-align: start;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.new-chat-link:hover,
+.new-chat-link:focus-visible,
+.new-chat-goto:hover,
+.new-chat-goto:focus-visible {
+  color: var(--primary-text-color);
+  border-color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  outline: none;
+}
+
+.new-chat-link ha-icon,
+.new-chat-goto ha-icon {
+  --mdc-icon-size: 16px;
+  flex: none;
+  color: var(--primary-color);
+}
+
+.new-chat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ha-font-weight-medium, 500);
+  color: var(--primary-text-color);
+}
+
+.new-chat-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+.new-chat-goto span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-chat-hint .new-chat-dismiss {
+  flex: none;
+  --mdc-icon-button-size: 28px;
+  --ha-icon-button-size: 28px;
+  --mdc-icon-size: 16px;
+  color: var(--secondary-text-color);
+  opacity: 0.7;
+}
+
+.new-chat-hint .new-chat-dismiss:hover,
+.new-chat-hint .new-chat-dismiss:focus-visible {
+  opacity: 1;
+}
+
+/* On the user's message: "From: <title>" / "Continued in: <title> →", like the steer note. */
+.bubble.user .new-chat-note {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  white-space: normal;
+}
+
+.bubble.user .new-chat-note .new-chat-goto {
+  padding: 0 8px;
+  font-size: var(--ha-font-size-xs, 0.75rem);
+}
+
+.bubble.user .new-chat-note.is-source .new-chat-goto {
+  border-color: transparent;
+  padding-inline: 0;
+}
+
+/* "Continue in a new chat": the rollback confirm's look (ha-dialog type "alert"). The plain buttons
+   share the footer's secondary slot and wrap to a second row on a narrow screen. */
+.new-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .new-chat-action {
+    display: none;
+  }
+
+  .new-chat-link .new-chat-title::after {
+    content: " →";
+  }
 }

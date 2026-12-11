@@ -37,6 +37,11 @@
               "default_agent": "Standard-Agent",
               "model_switcher": "Modellauswahl anzeigen",
               "busy_input": "Nachrichten während einer Antwort",
+              "approval_notify": "Benachrichtigung bei Freigaben",
+              "job_followup": "Worker-Jobs melden sich",
+              "new_chat_suggest": "Vorschlag für neuen Chat",
+              "new_chat_button": "Button „In neuem Chat fortsetzen“ unter Antworten",
+              "swipe_unread": "Wischen zwischen Chats",
               "enable_sidebar": "AI Workspace in der Seitenleiste anzeigen",
               "enable_overlay": "Schwebende KI-Schaltfläche anzeigen",
               "enable_dictate": "Diktier-Schaltfläche anzeigen",
@@ -49,6 +54,11 @@
               "default_agent": "Mit diesem Agenten startet ein neuer Chat. Jeder Chat merkt sich den Agenten (und das Modell), den er zuletzt genutzt hat. Zuletzt verwendet: der Agent, den du in diesem Browser zuletzt gewählt hast. Ist Fallback aktiv, entscheidet stattdessen dessen Agentenliste.",
               "model_switcher": "Standardmäßig aus. Zeigt neben der Agentenauswahl eine Modellauswahl, damit ein Chat ein anderes Modell desselben Agenten nutzen kann. Das Modell des Agenten bleibt der Standard.",
               "busy_input": "Warteschlange (Standard): Eine Nachricht, die du sendest, während der Agent noch antwortet, geht raus, wenn die Antwort fertig ist. Steuern: Sie geht nach dem aktuellen Schritt des Agenten in die laufende Antwort ein (ein laufender Toolaufruf wird nie abgebrochen, von der Antwort geht nichts verloren). Endet die Antwort vorher, wird die Nachricht eingereiht und danach einmal gesendet.",
+              "approval_notify": "Wenn ein Worker-Job auf deine Freigabe wartet und keine AI-Workspace-Seite offen ist: Aus (Standard), eine Home-Assistant-Benachrichtigung oder Benachrichtigung plus Push an die Companion-Apps.",
+              "job_followup": "Standardmäßig an. Wenn ein Worker-Job, den dieser Chat im Hintergrund gestartet hat, fertig ist oder auf eine neue Freigabe wartet, bekommt der Chat eine kurze Meldung und der Agent berichtet von selbst. Du musst nicht \"Status\" schreiben. Eine laufende Antwort wird nie unterbrochen; die Meldung wartet, bis sie fertig ist.",
+              "new_chat_suggest": "Standardmäßig an. Wenn du in einem Chat ein neues Thema mit eigenem Umfang beginnst, kann der Agent vorschlagen, es in einem neuen Chat fortzusetzen; unter seiner Antwort erscheint ein kleiner Link. Nie in den ersten Runden eines Chats, höchstens einmal alle 10 Runden und nicht mehr in einem Chat, in dem du einen Vorschlag ausgeblendet hast.",
+              "new_chat_button": "Standardmäßig an. Unter jeder fertigen Antwort, neben Vorlesen, setzt ein Button diese Antwort in einem neuen Chat fort: deine Frage und die Antwort werden seine erste Nachricht, mit Verweis auf diesen Chat. Aus blendet den Button aus. Unabhängig von „Vorschlag für neuen Chat“.",
+              "swipe_unread": "Standardmäßig an. Auf Handy und Tablet wechselt ein Wischen nach rechts auf dem leeren Eingabefeld (Leiste nach rechts schieben) zum nächsten Chat, nach links zurück. Reihenfolge: Chats mit neuer Antwort (neueste zuerst), dann angeheftete Chats, dann alle anderen nach Aktualität. Aus schaltet die Geste und ihren einmaligen Hinweis ab.",
               "enable_sidebar": "Zeigt AI Workspace in der Seitenleiste. Wenn aus, können Administratoren /ai-workspace weiterhin direkt öffnen.",
               "enable_overlay": "Ein runder KI-Button in der Ecke jeder Home-Assistant-Seite, damit du fragen kannst, ohne die Seite zu verlassen. Auf Einstellungsseiten sitzt er höher, damit er keine anderen Buttons verdeckt.",
               "enable_dictate": "Mikrofon-Button im Nachrichtenfeld. Ausblenden, wenn du nie diktierst.",
@@ -154,6 +164,11 @@
               "default_agent": "Standard-Agent",
               "model_switcher": "Modellauswahl anzeigen",
               "busy_input": "Nachrichten während einer Antwort",
+              "approval_notify": "Benachrichtigung bei Freigaben",
+              "job_followup": "Worker-Jobs melden sich",
+              "new_chat_suggest": "Vorschlag für neuen Chat",
+              "new_chat_button": "Button „In neuem Chat fortsetzen“ unter Antworten",
+              "swipe_unread": "Wischen zwischen Chats",
               "enable_sidebar": "AI Workspace in der Seitenleiste anzeigen",
               "enable_overlay": "Schwebende KI-Schaltfläche anzeigen",
               "enable_dictate": "Diktier-Schaltfläche anzeigen",
@@ -166,6 +181,11 @@
               "default_agent": "Mit diesem Agenten startet ein neuer Chat. Jeder Chat merkt sich den Agenten (und das Modell), den er zuletzt genutzt hat. Zuletzt verwendet: der Agent, den du in diesem Browser zuletzt gewählt hast. Ist Fallback aktiv, entscheidet stattdessen dessen Agentenliste.",
               "model_switcher": "Standardmäßig aus. Zeigt neben der Agentenauswahl eine Modellauswahl, damit ein Chat ein anderes Modell desselben Agenten nutzen kann. Das Modell des Agenten bleibt der Standard.",
               "busy_input": "Warteschlange (Standard): Eine Nachricht, die du sendest, während der Agent noch antwortet, geht raus, wenn die Antwort fertig ist. Steuern: Sie geht nach dem aktuellen Schritt des Agenten in die laufende Antwort ein (ein laufender Toolaufruf wird nie abgebrochen, von der Antwort geht nichts verloren). Endet die Antwort vorher, wird die Nachricht eingereiht und danach einmal gesendet.",
+              "approval_notify": "Wenn ein Worker-Job auf deine Freigabe wartet und keine AI-Workspace-Seite offen ist: Aus (Standard), eine Home-Assistant-Benachrichtigung oder Benachrichtigung plus Push an die Companion-Apps.",
+              "job_followup": "Standardmäßig an. Wenn ein Worker-Job, den dieser Chat im Hintergrund gestartet hat, fertig ist oder auf eine neue Freigabe wartet, bekommt der Chat eine kurze Meldung und der Agent berichtet von selbst. Du musst nicht \"Status\" schreiben. Eine laufende Antwort wird nie unterbrochen; die Meldung wartet, bis sie fertig ist.",
+              "new_chat_suggest": "Standardmäßig an. Wenn du in einem Chat ein neues Thema mit eigenem Umfang beginnst, kann der Agent vorschlagen, es in einem neuen Chat fortzusetzen; unter seiner Antwort erscheint ein kleiner Link. Nie in den ersten Runden eines Chats, höchstens einmal alle 10 Runden und nicht mehr in einem Chat, in dem du einen Vorschlag ausgeblendet hast.",
+              "new_chat_button": "Standardmäßig an. Unter jeder fertigen Antwort, neben Vorlesen, setzt ein Button diese Antwort in einem neuen Chat fort: deine Frage und die Antwort werden seine erste Nachricht, mit Verweis auf diesen Chat. Aus blendet den Button aus. Unabhängig von „Vorschlag für neuen Chat“.",
+              "swipe_unread": "Standardmäßig an. Auf Handy und Tablet wechselt ein Wischen nach rechts auf dem leeren Eingabefeld (Leiste nach rechts schieben) zum nächsten Chat, nach links zurück. Reihenfolge: Chats mit neuer Antwort (neueste zuerst), dann angeheftete Chats, dann alle anderen nach Aktualität. Aus schaltet die Geste und ihren einmaligen Hinweis ab.",
               "enable_sidebar": "Zeigt AI Workspace in der Seitenleiste. Wenn aus, können Administratoren /ai-workspace weiterhin direkt öffnen.",
               "enable_overlay": "Ein runder KI-Button in der Ecke jeder Home-Assistant-Seite, damit du fragen kannst, ohne die Seite zu verlassen. Auf Einstellungsseiten sitzt er höher, damit er keine anderen Buttons verdeckt.",
               "enable_dictate": "Mikrofon-Button im Nachrichtenfeld. Ausblenden, wenn du nie diktierst.",
@@ -718,6 +738,13 @@
       "options": {
         "none": "Kein Chat",
         "task": "Aufgaben-Chat"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Aus",
+        "notification": "Benachrichtigung",
+        "push": "Benachrichtigung + Push"
       }
     }
   },

@@ -44,7 +44,7 @@ Tappable links to automations, entities, helpers, and devices are always added. 
 | **Show dictate button** | Microphone in the message box. On by default. | Hide it if you never dictate. |
 | **Allow normal users** | Off by default. Non-admins get the floating chat only, with the same Home Assistant access as their own login. | [Privacy](privacy.md). Only turn this on if you trust everyone with a login. |
 | **Use HA Components** | Off by default. Only the message field and the agent and model pickers under it use Home Assistant’s own style. | Messages always use the standard look, which follows your theme. |
-| **Cross chat** | Off by default. A question can use a short excerpt from another chat whose title shares words with it. That other chat is not changed. | Helps when you already discussed a room or automation in a different chat. |
+| **Cross chat** | Off by default. A question can use a short excerpt from another chat it is clearly about: the whole title, a rare name of the title (“SRM”, an entity_id) or several distinctive title words plus that chat's recent content. UI and everyday words (chat, agent, status, …), short follow-ups, a topic the current chat already covers and a chat attached in the last 10 turns bring none; at most one excerpt per message, a chat you name wins. That other chat is not changed. | Helps when you already discussed a room or automation in a different chat. |
 | **Chats to keep** | Newest unpinned chats per person (default 30). Pinned chats are always kept. | Stops the history list growing forever. |
 
 ### Steering

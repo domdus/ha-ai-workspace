@@ -1,0 +1,125 @@
+# Changelog (integration)
+
+The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
+
+## 1.6.4
+
+Everything from 1.6.4b1 to 1.6.4b29. Runtime **1.6.4** (same code as 1.6.4b17, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.4`); recommended, minimum stays 1.6.3.
+
+**New**
+- **Swipe between chats** (phones): drag the empty message box, the whole view follows with a live preview of the neighbouring chat. Option, on by default.
+- **Continue in a new chat:** button under every reply; agents may suggest a new or existing chat for an unrelated topic (option "Suggest a new chat").
+- **Worker jobs report back** in the chat by themselves when done, failed or waiting for approval (option, on by default).
+- **Pending approvals** independent of the chat turn: late and repeated job approvals get a card, plus "Allow for this job on this host".
+- **Approval notification** setting (`approval_notify`: off / notification / push).
+- **Separate Runtime version:** integration-only releases no longer trigger an App update; both versions in diagnostics and `/api/ai_workspace/health`.
+
+**Improved**
+- Long chats load paged (newest ~40 turns first) and render faster.
+- Rotation and resizing keep the reading position.
+- Cross-chat excerpts only on strong matches, at most one per message.
+- Confirm dialogs in HA look (no ×, Cancel button); deleting a task uses the app dialog.
+- Approval cards fit phone screens, Allow/Deny always reachable.
+- HA components theme: queue and steer chips share one shape.
+
+**Fixed**
+- Answered approval cards no longer come back; the × always works.
+- Bare URLs in bold/italic open the right address.
+- Back navigation shows the previous chat with its own usage line.
+- Dictation no longer refills the input after sending.
+- No false "reply cut off" after switching apps on Android; the note names the real cause.
+- Unread dots in the chat list match the header badge.
+
+## 1.6.4b29
+
+- **Swipe preview looks exactly like the chat:** the neighbouring chat's card is now built by the same code as the real chat view, so the switch is invisible.
+  - **Header:** the real header with the target chat's title and its usage line (tokens, plan 5h / week, $, turns); the usage summary is prefetched with the chat's page and shown in the real header right after the switch too.
+  - **Messages:** the newest 10 messages painted by the real renderer: markdown (bold, lists, code), user bubbles, tool steps collapsed, reply rows with copy / read aloud / continue / history icons and time (inert in the preview). Not loaded yet: the real loading skeleton.
+  - **Composer:** a copy of the real composer (placeholder, attach / mic / send, agent and model pickers with the target chat's agent and model, its draft), without ids or listeners, inert and hidden from screen readers.
+- Performance: the two neighbours' cards are prebuilt while the browser is idle (after a chat opens and after each switch) and reused for every drag while they still match; nothing is built per frame. Parked cards stay hidden without a compositor layer of their own.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b28
+
+- **Unread dot in the chat list fixed:** after opening AI Workspace the chat list button could show the blue unread dot while no chat in the list had one (pinned or not). A row built when the list was drawn got its "unread" flag before its content was attached, so the flag was set but the dot was never drawn; it only appeared after the next quiet list poll (up to a minute), and every time the list was redrawn (new chat, new title, pin) the dots were lost again.
+- The row dot is now drawn after the row is complete, and the badge on the chat list buttons and in the panel header is computed from the rows that **show** a dot (a flagged row without its dot gets it first). Badge visible ⇔ at least one chat in the list shows the dot, in the pinned and normal section, anywhere in the list; live when a reply arrives and when a chat is read (also via swipe).
+- New regression test `tests/test_unread_marks.mjs`.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b27
+
+- **Swipe preview shows the end of the chat:** while you drag, the neighbouring chat's preview now stands at its **bottom**, newest message right above the message box, exactly where the real chat will be after the switch. Before, a long last reply showed its beginning (texts were cut from the end and clamped to a few lines), so the view jumped when the card snapped in.
+- Each message in the preview keeps its **end** (long replies are shortened at the start), line breaks and paragraphs stay. Same spacing as the real chat (gap, space under the newest message, composer area as tall as the real one). A short chat starts at the top under the header, as it does after opening.
+- The preview is scrolled to its end while still hidden, again once fonts are loaded, when skeleton lines are replaced by the loaded messages and when it comes into view.
+- After the switch the real chat is pinned to its bottom and held there until its height is stable (fonts, lazily rendered messages) **before** the preview fades out: no jump.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b26
+
+- **Swipe between chats like Android's gesture bar:** while you drag on the empty message box, the **whole chat view** (header with title and usage line, messages, composer) follows the finger, and the neighbouring chat slides in right next to it as a live preview (its title and newest ~10 messages; skeleton lines until it has loaded, then filled in). Subtle gap, rounded corners and a slight scale-down while dragging.
+- **Direction as on Android:** finger left → right = **next** chat in the carousel order (unread newest first, then pinned, then the rest by recency); the open chat slides out to the right, the next one comes in from the left. Right → left = back to the chat you came from. At either end a rubber band. The order stays frozen while you swipe, as before.
+- **Release:** past about 35 % of the width or with a quick flick the chat switches (snap ~250 ms, ease-out); otherwise it springs back. The switch uses the normal open path (address/history, cache, paged history, usage line, marked as read) and swaps preview and real view without a jump, at the bottom of the chat. A reply that is still running in the target shows live after the switch.
+- Both neighbours are prefetched when a drag starts, the next ones after every switch (memory only, newest page).
+- The title toast on a switch is gone (the preview shows the title, with the unread dot or pin); light haptic stays.
+- First-time hint: the whole view slides about 40px to the **right** and back, twice (text only with "reduce motion"; snaps are instant then too).
+- Touch only; desktop unchanged. Same option (**Swipe between chats**, on by default); description updated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b25
+
+- **Swipe direction back to the 1.6.4b23 mapping (gallery/carousel):** swipe from right to left (bar pushed to the left) = **next** chat in the carousel order; swipe from left to right = **previous** chat / back to where you started. Everything else from 1.6.4b24 stays (bounce follows the finger, 24px edge exclusion, carousel order).
+- First-time hint: the composer slides about 40px to the **left** again and springs back, twice (text only with "reduce motion"); hint text unchanged.
+- Option description under Chat back to the 1.6.4b23 wording in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b24
+
+- **Swipe direction swapped (slider model):** the composer bar is now pushed like a slider, not paged like a gallery. Swipe from left to right (bar pushed to the right) = **next** chat in the carousel order (unread newest first, then pinned, then the rest by recency); swipe from right to left (bar pushed to the left) = **previous** chat / back to where you started. The bounce at either end follows the finger as before; the 24px screen-edge exclusion (Android back gesture) is unchanged.
+- First-time hint: the composer now slides about 40px to the **right** and springs back, twice (text only with "reduce motion"); the hint text stays "← → Swipe to switch between chats".
+- Option description under Chat updated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b23
+
+- **Swipe through all chats (carousel):** swiping on the empty message box now goes through every chat, not only those with a new reply. Order: chats with an unread reply (newest first), then pinned chats (sidebar pin order), then all other chats by recency, as in the sidebar. Swipe left = next chat, swipe right = previous one, back to the chat you started from. At either end a short rubber-band bounce, no wrap-around.
+- The order is frozen while you swipe: opening (and so reading) a chat does not reshuffle it. It is taken fresh after about a minute without swiping or when you open a chat another way (chat list, link, back button).
+- The note on a switch shows the chat title plus a blue dot (unread reply) or a pin (pinned chat).
+- First-time hint: besides the text ("← → Swipe to switch between chats") the composer slides about 40px to the left and springs back, twice, so it is clear the bar can be swiped. With "reduce motion" on: text only.
+- Option renamed to **Swipe between chats** (same option, still on by default); all 15 languages.
+- A horizontal drag now swallows the follow-up tap for 300 ms (was 450 ms).
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b22
+
+- **Swipe on the composer to the next chat with a new reply (phones and tablets):** while the message box is empty, swiping left on it opens the next chat with an unread reply (the chats behind the blue dot on the chat-list button), newest reply first; further left swipes walk through the rest – each opened chat counts as read, as before. Swiping right goes back to the chat you came from with the last left swipe. Nothing to go to: a short bounce, nothing else.
+- Only on the input row of the composer (standard and HA components), never on the messages. Text in the box, a tap (mic, attach, send, agent/model pickers), vertical scrolling and touches at the left/right screen edge (Android back gesture) stay as they are. The composer follows the finger a bit; on a switch a short note shows the chat title, with a light vibration where the device supports it.
+- A one-time hint ("← Swipe to the next chat with a new reply") the first time a chat has a new reply while the box is empty.
+- New option under Chat: **Swipe between chats with a new reply** (on by default). Off turns the gesture and the hint off. Translated in all 15 languages.
+- Switching goes the same way as a tap in the chat list: address and back navigation, chat cache, paged history and the usage line of the opened chat; a reply still running in the chat you leave keeps going.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b21
+
+- **No more false "reply cut off" after switching apps (Android):** when the HA app went to the background while a reply was running, Android cut the connection, and the chat often marked the reply with the red note "The reply stopped here: Home Assistant restarted …" or "The connection dropped before the reply arrived" – although the server finished the reply. Now a dropped connection decides nothing on its own: while the page is hidden the reply keeps waiting ("Thinking"); once the chat is back on screen (visibilitychange, pageshow, focus, online) it asks Home Assistant and shows the stored reply, or follows the one still running.
+- A note only shows when the server confirms it: the stored reply carries the interrupted marker, or no reply was stored at all. Failed requests right after the resume (network not back yet) are retried with backoff (1 s … 15 s); if Home Assistant stays unreachable, a neutral note says so and is replaced as soon as the reply is there.
+- **The note says the real cause:** "Home Assistant restarted or AI Workspace reloaded" only when that happened; a reply stopped in the chat says "Reply stopped here"; older stored replies get a neutral text. Translated in all 15 languages.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b20
+
+- **Dictation no longer refills the input after sending:** when a dictated prompt was sent (send button, Enter, queued or steered), the same text could show up in the input again (mostly on Android). The speech recognizer still delivered its final words after it was stopped and wrote them back. Sending now ends the dictation for good: the recognizer is aborted, late results of that dictation are ignored, the mic button resets. What was in the field at the moment of sending is what goes out; a new dictation afterwards starts normally. A pending speech-to-text result (HA STT engine) is also dropped once the text was sent.
+- Words dictated before Android restarts the recognizer on its own are kept.
+- Frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b19
+
+- **Back to the previous chat works again:** going back (Android back gesture or browser back) after opening another chat from the sidebar shows that chat with its messages, title and usage. Before, an empty "New chat" could show up with the numbers (tokens, $, turns) of the long chat.
+- **The usage line in the header always belongs to the chat on screen:** it is cleared on every switch, a late answer for another chat is ignored, and a new chat never shows a usage line. A reply finishing in a chat you have left no longer writes into the header of the open one.
+- Frontend only; Runtime stays **1.6.4b17** (no App update).
+
+## 1.6.4b18
+
+- **Runtime updates only when needed:** the Runtime app (App / Docker image) now has its own version and is only updated when the Runtime itself changes. Releases that only change the integration or the chat no longer offer an App update in Home Assistant – no restart, no interrupted chats. This release keeps Runtime **1.6.4b17**.
+- An older Runtime than the integration is fine as long as it is at least the minimum Runtime the integration needs (currently 1.6.3); only then the chat shows the update hint, now naming both versions ("Runtime is X; AI Workspace Y needs Runtime Z or newer"). Translated in all 15 languages.
+- Both versions side by side in **Download diagnostics** of the integration and in `/api/ai_workspace/health`.
+- CI checks that the Runtime version moves exactly with Runtime changes; the Runtime image is built only when the Runtime changed.

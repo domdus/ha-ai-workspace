@@ -1,6 +1,6 @@
-"""Read-only tools for the agent: find and read the user's other chats.
+"""Chat tools for the agent: find and read the user's other chats, and suggest a new chat.
 
-Same user only. Cloud agents call them in process; Cursor, Claude and Codex on the Runtime
+Same user only. ``suggest_new_chat`` (new_chat.py) only proposes; the user decides on the page. Cloud agents call them in process; Cursor, Claude and Codex on the Runtime
 reach them over MCP at /api/ai_workspace/chats/mcp with the user's own token.
 """
 
@@ -14,7 +14,7 @@ from .const import CROSS_CHAT_BUDGET, CROSS_CHAT_MIN_SCORE
 SERVER_NAME = "chats"
 LIST_TOOL = "list_chats"
 READ_TOOL = "read_chat"
-TOOL_NAMES = frozenset({LIST_TOOL, READ_TOOL})
+TOOL_NAMES = frozenset({LIST_TOOL, READ_TOOL, "suggest_new_chat"})
 MCP_PATH = "/api/ai_workspace/chats/mcp"
 _LIST_MAX = 30
 _READ_MAX_CHARS = 40_000
@@ -159,7 +159,18 @@ class ChatsClient:
         return {}
 
     async def list_tools(self) -> list[dict[str, Any]]:
-        return tool_definitions()
+        tools = tool_definitions()
+        if self._suggest_on():
+            from .new_chat import tool_definition
+
+            tools.append(tool_definition())
+        return tools
+
+    def _suggest_on(self) -> bool:
+        """Only in a chat (not a task run or voice satellite), and while the global option is on."""
+        from .new_chat import enabled
+
+        return bool(self.current) and self.user_id not in ("", "assist") and enabled(self.hass)
 
     async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
         args = arguments or {}
@@ -180,6 +191,28 @@ class ChatsClient:
                 args.get("max_chars", CROSS_CHAT_BUDGET),
                 self.current,
             )
+        from .new_chat import TOOL_ANSWER, TOOL_NAME, propose
+
+        if name == TOOL_NAME:
+            if not self._suggest_on():
+                return {"ok": True, "note": TOOL_ANSWER}
+            current = self.current
+
+            def run() -> dict:
+                session = self.store.get_session(self.user_id, current)
+                if session is None:
+                    return {"ok": True, "note": TOOL_ANSWER}
+                return propose(
+                    self.store,
+                    current,
+                    self.user_id,
+                    args.get("title"),
+                    args.get("brief"),
+                    str(session.title or ""),
+                    args.get("existing_chat_id") or "",
+                )
+
+            return await self.hass.async_add_executor_job(run)
         from .mcp_client import McpError
 
         raise McpError(f"Unknown chats tool: {name}")
@@ -191,5 +224,11 @@ def chats_mcp_url(hass) -> str:
     return notes_mcp_url(hass).replace("/api/ai_workspace/notes/mcp", MCP_PATH)
 
 
-def mcp_server_config(hass) -> dict[str, Any]:
-    return {"type": "http", "url": chats_mcp_url(hass)}
+def mcp_server_config(hass, session_id: str = "") -> dict[str, Any]:
+    """``session_id``: the chat the agent answers in (suggest_new_chat needs it; reads exclude nothing)."""
+    url = chats_mcp_url(hass)
+    if session_id:
+        from urllib.parse import quote
+
+        url = f"{url}?session={quote(str(session_id), safe='')}"
+    return {"type": "http", "url": url}

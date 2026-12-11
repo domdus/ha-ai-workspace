@@ -48,6 +48,11 @@ from .const import (
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
     CONF_BUSY_INPUT,
+    CONF_APPROVAL_NOTIFY,
+    CONF_JOB_FOLLOWUP,
+    CONF_NEW_CHAT_SUGGEST,
+    CONF_NEW_CHAT_BUTTON,
+    CONF_SWIPE_UNREAD,
     CONF_CURSOR_API_KEY,
     CONF_EFFORT,
     CONF_ENABLE_DICTATE,
@@ -145,6 +150,11 @@ YAML_SHARED_KEYS = (
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
     CONF_BUSY_INPUT,
+    CONF_APPROVAL_NOTIFY,
+    CONF_JOB_FOLLOWUP,
+    CONF_NEW_CHAT_SUGGEST,
+    CONF_NEW_CHAT_BUTTON,
+    CONF_SWIPE_UNREAD,
     CONF_KEEP_CHATS,
     CONF_CONTEXT_WINDOW,
     CONF_TOOLS_ON_DEMAND,
@@ -176,6 +186,11 @@ YAML_OPTION_DEFAULTS = {
     CONF_DEFAULT_AGENT: "",
     CONF_MODEL_SWITCHER: False,
     CONF_BUSY_INPUT: "queue",
+    CONF_APPROVAL_NOTIFY: "off",
+    CONF_JOB_FOLLOWUP: True,
+    CONF_NEW_CHAT_SUGGEST: True,
+    CONF_NEW_CHAT_BUTTON: True,
+    CONF_SWIPE_UNREAD: True,
     CONF_KEEP_CHATS: DEFAULT_KEEP_CHATS,
     CONF_CONTEXT_WINDOW: 0,
     CONF_TOOLS_ON_DEMAND: True,
@@ -209,6 +224,10 @@ def _normalize_option(key: str, value: Any) -> Any:
         from .steer import busy_mode_of
 
         return busy_mode_of(value)
+    if key == CONF_APPROVAL_NOTIFY:
+        from .pending_approvals import notify_mode_of
+
+        return notify_mode_of(value)
     if key in {
         CONF_ENABLE_OVERLAY,
         CONF_ENABLE_SIDEBAR,
@@ -319,6 +338,11 @@ YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_DEFAULT_AGENT): cv.string,
         vol.Optional(CONF_MODEL_SWITCHER): cv.boolean,
         vol.Optional(CONF_BUSY_INPUT): vol.All(cv.string, vol.Lower, vol.In(("queue", "steer"))),
+        vol.Optional(CONF_APPROVAL_NOTIFY): vol.All(cv.string, vol.Lower, vol.In(("off", "notification", "push"))),
+        vol.Optional(CONF_JOB_FOLLOWUP): cv.boolean,
+        vol.Optional(CONF_NEW_CHAT_SUGGEST): cv.boolean,
+        vol.Optional(CONF_NEW_CHAT_BUTTON): cv.boolean,
+        vol.Optional(CONF_SWIPE_UNREAD): cv.boolean,
         vol.Optional(CONF_KEEP_CHATS): vol.All(vol.Coerce(int), vol.Range(min=1, max=500)),
         vol.Optional(CONF_TOOLS_ON_DEMAND): cv.boolean,
         vol.Optional(CONF_CONTEXT_WINDOW): vol.All(vol.Coerce(int), vol.Range(min=0, max=10_000_000)),

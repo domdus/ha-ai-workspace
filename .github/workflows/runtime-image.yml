@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Addon version
         id: addon
@@ -28,15 +30,33 @@ jobs:
           version=$(sed -n 's/^version: "\(.*\)"/\1/p' ai_workspace/config.yaml | head -1)
           echo "version=${version:-dev}" >> "$GITHUB_OUTPUT"
 
+      # The Runtime has its own version (AGENTS.md). A release tag that changed neither the
+      # Runtime files nor its version builds nothing: the image for that version already exists.
+      - name: Runtime changed since the previous release?
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            needed=$(python3 scripts/check_runtime_version.py --needs-image)
+          else
+            needed=true
+          fi
+          echo "Build the Runtime image: $needed"
+          echo "build=$needed" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@v3
+        if: steps.changed.outputs.build == 'true'
       - uses: docker/setup-buildx-action@v3
+        if: steps.changed.outputs.build == 'true'
       - uses: docker/login-action@v3
+        if: steps.changed.outputs.build == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Image tags carry the Runtime version from config.yaml, never the release (integration) tag.
       - uses: docker/metadata-action@v5
+        if: steps.changed.outputs.build == 'true'
         id: meta
         with:
           images: ${{ env.IMAGE }}
@@ -44,9 +64,9 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.addon.outputs.version }}
             type=sha,format=short
-            type=semver,pattern={{version}}
 
       - uses: docker/build-push-action@v6
+        if: steps.changed.outputs.build == 'true'
         with:
           context: ./ai_workspace
           platforms: linux/amd64,linux/arm64

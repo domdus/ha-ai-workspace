@@ -12,6 +12,7 @@ from .store import Session
 # so it gets the current seed. An edited AGENTS.md is left alone.
 _OLD_SEED_SHA256 = frozenset(
     {
+        "d01a3749ea623d8968a36de626c8d98736e517f62e5218e26966aa82ce743d70",
         "0c90ff77d90b754e29f68e36df7cf0fe310588822542e68ca3d6b3167127f0f6",
         "170f2a05d99019e8283fc0d05fe7320f1a5a7db267587f10939cb6c35708d71c",
         "2ea00c0d45fbe89987f40452b53cc99634730d980a61766e990b795a1bc03d9c",
@@ -114,6 +115,15 @@ class Settings:
     default_agent: str = ""
     model_switcher: bool = False
     busy_input: str = "queue"
+    approval_notify: str = "off"
+    # Background worker jobs of a chat report back by themselves (job_followup.py).
+    job_followup: bool = True
+    # The agent may suggest continuing a new topic in its own chat (new_chat.py).
+    new_chat_suggest: bool = True
+    # The "Continue in a new chat" button under every finished reply.
+    new_chat_button: bool = True
+    # Swipe on the composer to the next chat with a new reply (touch screens).
+    swipe_unread: bool = True
     fallback_enabled: bool = False
     fallback_agents: tuple[str, ...] = ()
     fallback_return: str = "new_message"

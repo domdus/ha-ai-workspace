@@ -309,6 +309,15 @@ CONF_DEFAULT_AGENT = "default_agent"
 CONF_MODEL_SWITCHER = "model_switcher"
 # Messages sent while a reply runs: "queue" (sent after it, default) or "steer" (into it, steer.py).
 CONF_BUSY_INPUT = "busy_input"
+# New worker approvals while no AI Workspace page is visible: off, notification, push.
+CONF_APPROVAL_NOTIFY = "approval_notify"
+CONF_JOB_FOLLOWUP = "job_followup"
+# The agent may suggest continuing a new topic in its own chat (new_chat.py).
+CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
+# The "Continue in a new chat" button under every finished reply (new_chat.js, 1.6.4b15).
+CONF_NEW_CHAT_BUTTON = "new_chat_button"
+# Swipe on the composer between chats (chat_swipe.js, 1.6.4b22; all chats since 1.6.4b23). Touch only.
+CONF_SWIPE_UNREAD = "swipe_unread"
 # Agent fallback chain (fallback.py): off by default, the ordered agent list, when to go back up.
 CONF_FALLBACK_ENABLED = "fallback_enabled"
 CONF_FALLBACK_AGENTS = "fallback_agents"
@@ -930,6 +939,35 @@ TASK_RULES = (
     "the optional notify field sends the result as a short text message. "
     "AI Workspace adds the label ai_workspace to new task automations itself; check it and add it only if missing."
 )
+# Background worker jobs report back by themselves (job_followup.py); the agent must not ask for "Status".
+WORKER_JOB_RULES = (
+    "Background worker jobs: when you start a job with background=true, AI Workspace watches it for this chat. "
+    "When it finishes, fails, is cancelled or waits for a new approval, this chat gets an automatic notice "
+    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. Approval cards appear by themselves. "
+    "So do not tell the user to write 'Status' or to ask again; say briefly what the job does and that the result "
+    "will follow here. An automatic notice is not written by the user: answer it briefly in the language of the "
+    "user's earlier messages, fetch the result with the job tools if needed, and never approve anything yourself."
+)
+# "Continue in a new chat" (new_chat.py): the suggest_new_chat tool; AI Workspace enforces the limits itself.
+NEW_CHAT_RULES = (
+    "New topic, new chat: with the suggest_new_chat tool, call it in the same turn as your answer with a short "
+    "title and a self-contained brief that carries the facts from this chat the new chat needs, when the user's "
+    "latest message starts a topic that does not belong to this chat. Judge that by the chat title and the recent"
+    " messages; an unrelated topic in a long chat (100+ turns) is a strong signal. Call it when the new topic has"
+    " its own substantial scope (for example a whole network audit in a chat about one VPN), and also when the "
+    "message is unrelated to this chat and your own answer offers or leads to follow-up work on it (set up an "
+    "integration, build an automation or dashboard, investigate something): then keep the answer here short and "
+    "put the offered work into the brief instead of only asking here. Never for a pure one-off fact with no "
+    "follow-up (for example the time in Tokyo), never for a follow-up on the current topic, never in the first "
+    "turns of a chat, at most once per topic, also when the message reached you while you were still working. "
+    "When the user asks for a new chat, always call it. The call only offers a hint below your answer; nothing "
+    "exists until the user clicks it. So in your reply at most one short sentence in the user's language that "
+    "points to that hint (for example \"Unten kannst du dafür einen eigenen Chat starten.\"); never say that the "
+    "new chat already exists, was started or already has the information. Before you suggest, you may look with "
+    "list_chats for another chat where this topic is already handled; pass its id as existing_chat_id only after "
+    "read_chat showed that the topic is really handled there (a similar title is not enough), never the current "
+    "chat. Then the brief is the message for that chat."
+)
 STATUS_LINE_INSTRUCTIONS = (
     "You may write one short status sentence before the first tool call when the "
     "answer needs tools, or when you start real work (a change or a write). "
@@ -1018,7 +1056,20 @@ _CROSS_CHAT_BUDGETS = {
 CROSS_CHAT_REPLY_CAP = 10_000
 CROSS_CHAT_MESSAGE_CAP = 4_000
 CROSS_CHAT_SUMMARY_CHARS = 1_500
+# read_chat / list_chats: a title the agent asked for (a share of its words is enough).
 CROSS_CHAT_MIN_SCORE = 30
+# A chat named in the message ("im Bewässerungschat"): its whole title or a title word next to "chat".
+CROSS_CHAT_NAMED_MIN_SCORE = 60
+# Automatic excerpts (Cross chat) only on a strong match: the whole title (100+), a rare name of the
+# title such as "SRM" or an entity_id (90+), or several distinctive title words plus content (70+).
+CROSS_CHAT_AUTO_MIN_SCORE = 70
+# Fewer topic words than this: a follow-up ("Status?", "ja bitte"); only the whole title or a name counts.
+CROSS_CHAT_SHORT_WORDS = 6
+# The same chat is not attached again within this many turns of the current chat.
+CROSS_CHAT_REPEAT_TURNS = 10
+# Recent messages of a chat compared with the message (its content, not only its title).
+CROSS_CHAT_BODY_ROWS = 12
+CROSS_CHAT_BODY_CHARS = 4_000
 
 
 def cross_chat_budget(mode: str) -> int:
@@ -1123,6 +1174,10 @@ def workspace_system_prompt(settings, *, admin: bool = True) -> str:
     parts = [base, HOUSE_RULES, LOVELACE_DASHBOARD_RULES, BPS_KEY_INSTRUCTIONS, WRITE_RULES]
     if admin:
         parts.append(TASK_RULES)
+        if getattr(settings, "job_followup", True):
+            parts.append(WORKER_JOB_RULES)
+    if getattr(settings, "new_chat_suggest", True):
+        parts.append(NEW_CHAT_RULES)
     parts.append(STATUS_LINE_INSTRUCTIONS)
     if admin and getattr(settings, "house_map", False):
         from .house_map import CATALOG_INSTRUCTIONS
@@ -1169,7 +1224,7 @@ TONE_INSTRUCTIONS = (
     "returned. Use it to avoid repeating lookups, but check live state again before you change something, "
     "and never write such a line yourself."
 )
-HA_LINK_INSTRUCTIONS = """Every automation, script, scene, device, helper, entity, or dashboard/view you mention must be a Markdown link. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Do not list plain names or bare paths. Do not ask whether the user wants links. Use root-relative paths that start with /. Never use 127.0.0.1, localhost, or an MCP URL in those links — those are only how tools reach Home Assistant from Docker. Do not link the words Home Assistant.
+HA_LINK_INSTRUCTIONS = """Every automation, script, scene, device, helper, entity, or dashboard/view you mention must be a Markdown link. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Do not list plain names or bare paths. Do not ask whether the user wants links. Use root-relative paths that start with /. Never use 127.0.0.1, localhost, or an MCP URL in those links — those are only how tools reach Home Assistant from Docker. Do not link the words Home Assistant. Write external URLs as Markdown links [label](url); do not put bare URLs inside bold or italic.
 
 URL rules (wrong ids open a blank editor):
 - Automations: [Name](/config/automation/edit/{id}) where {id} is the automation config id / unique_id from the tool. That may be a yaml id (balcony_irrigation) or a numeric timestamp (1687972788597). NEVER use entity_id. Wrong: /config/automation/edit/automation.balcony_irrigation Right: /config/automation/edit/balcony_irrigation

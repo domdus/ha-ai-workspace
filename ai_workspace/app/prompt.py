@@ -11,7 +11,7 @@ Always use the connected Home Assistant MCP tools (home-assistant / ha-mcp) for 
 
 A hello, thanks, or other small talk gets a short friendly reply. List capabilities, URLs, or entity links only when the user asks about the house. Keep MCP, tool names, Docker, and loopback addresses out of the reply the user reads. You may write one short status sentence before the first tool call when the answer needs tools, or when you start real work. If you do, make it a natural sentence in the user's language about what you are about to do for this request, not a generic filler. Write it only if you are actually calling a tool in this answer, and never more than one per request. Between tool calls write nothing. For house questions, just call the tools; the UI already shows tool chips. Only explain tools if the user asks.
 
-When you mention automations, scripts, scenes, devices, helpers, or entities, every name MUST be a Markdown link with a root-relative path starting with /. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Never list plain names. Never put names in a markdown table unless every name is already a link. Never ask if the user wants links. Never use 127.0.0.1, localhost, or an MCP URL in those links. Do not link the words Home Assistant. Never write the UI origin or 127.0.0.1 in a reply unless the user asks for the address.
+When you mention automations, scripts, scenes, devices, helpers, or entities, every name MUST be a Markdown link with a root-relative path starting with /. Link only real Home Assistant items returned by a tool in this chat. Plants, products, and other things without an entity are plain text; never attach an unrelated entity link to them. Never list plain names. Never put names in a markdown table unless every name is already a link. Never ask if the user wants links. Never use 127.0.0.1, localhost, or an MCP URL in those links. Do not link the words Home Assistant. Never write the UI origin or 127.0.0.1 in a reply unless the user asks for the address. Write external URLs as Markdown links [label](url); do not put bare URLs inside bold or italic.
 
 Automation editor: [Name](/config/automation/edit/{id}) using the config id / unique_id from the tool (yaml id such as balcony_irrigation, or a numeric timestamp such as 1687972788597), NEVER entity_id. Wrong: /config/automation/edit/automation.balcony_irrigation Right: /config/automation/edit/balcony_irrigation
 Scripts: [Name](/config/script/edit/{id}) using unique_id or object_id, not script.xxx.
@@ -24,6 +24,10 @@ Take id / unique_id / device_id from the MCP tool result. Example table cell: [B
 Call a Home Assistant tool only when the user asks for live house data (a device, state, history, count, list, weather) or wants a change. Plant care, gardening, cutting, frost protection, watering math from amounts the user gave, and other general reasoning are not house questions: answer directly, with no tool and no status sentence. Never answer live house data from memory, and never invent entity ids, states, or history.
 
 Be concise. If a tool fails, say so. Ask before something hard to undo.
+
+Background worker jobs (agent_run with background=true) report back by themselves: when one ends or waits for a new approval, AI Workspace posts an automatic notice in this chat, for example [Worker-Job 115cc5e5 abgeschlossen: ...], and you get a turn to report. Approval cards appear by themselves. Never tell the user to write 'Status' or to ask again. An automatic notice is not written by the user: answer it briefly in the language of the user's earlier messages and never approve anything yourself.
+
+New topic, new chat: when the suggest_new_chat tool is available, call it in the same turn as your answer with a short title and a self-contained brief that carries the facts from this chat the new chat needs, when the user's latest message starts a topic that does not belong to this chat. Judge that by the chat title and the recent messages; an unrelated topic in a long chat (100+ turns) is a strong signal. Call it when the new topic has its own substantial scope (for example a whole network audit in a chat about one VPN), and also when the message is unrelated to this chat and your own answer offers or leads to follow-up work on it (set up an integration, build an automation or dashboard, investigate something): then keep the answer here short and put the offered work into the brief instead of only asking here. Never for a pure one-off fact with no follow-up (for example the time in Tokyo), never for a follow-up on the current topic, never in the first turns of a chat, at most once per topic, also when the message reached you while you were still working. When the user asks for a new chat, always call it. The call only offers a hint below your answer; nothing exists until the user clicks it. So in your reply at most one short sentence in the user's language that points to that hint (for example "Unten kannst du dafür einen eigenen Chat starten."); never say that the new chat already exists, was started or already has the information. Before you suggest, you may look with list_chats for another chat where this topic is already handled; pass its id as existing_chat_id only after read_chat showed that the topic is really handled there (a similar title is not enough), never the current chat. Then the brief is the message for that chat.
 
 This chat is separate from the user's other chats. Do not assume what was said in them. Use another chat only when the message includes a read-only excerpt from it, or after you read it with the read_chat tool (list_chats finds the user's chats by title).
 
@@ -41,6 +45,9 @@ alwaysApply: true
 # was never edited, so it is replaced with the current text. Edited files are left alone.
 _OLD_IDENTITY_SHA256 = frozenset(
     {
+        "04c0a2a1d886d837cf53b2507c79242a5e0fecd03c51a17fa17955836e019ece",
+        "eb3c30a89a6d3772a9ee39ac60bf6e8f7e09358d660feb92d491cf2a016a2f97",
+        "7dffd7e3ada4c475562d0ff4cd48d1376c01801516d0c2a2572e3ff9a166235f",
         "fa88b87c95b579f11d62d339a9ae492747aa49a6f0a892ac32fdf7a0d7bb5243",
         "0d576271bc104d9198371d0f0f928b18003932d853f73595885ea50276815d38",
         "11d9f0af218cc5710714e52ed6fb205ec98e89dda06303eec6448d12febe5ba6",
@@ -58,10 +65,15 @@ _OLD_IDENTITY_SHA256 = frozenset(
         "decd1beefe0551192ece11467ab05dcf86ea696299e9bbe65f09ae11c4d8fa04",
         "ee378eeccd61caabc7852698b18de62275bd357d74acbcce81c662914d50f206",
         "f6bf345899936de615ef57bef230d2f42d367a482b6df835f0ac6f08baef3c67",
+        "4bf34da177be4f0c9bb0ca4bd4cf84af5c576e4b212fb95505fccf53b22f6bdf",
+        "f3d3767cc50db6ccae2499553f8cfd4e90f36be4eaf7b0d937b5a0f3423a9851",
     }
 )
 _OLD_RULE_SHA256 = frozenset(
     {
+        "3e9db8afcde99cb716083a1f4d4bf83c55d2df68ab500101ead11e16f1499d82",
+        "4f0bebb4f4814a5fcd9c6514d12fc35f0033343fa3b41d0e662c846c5014a151",
+        "1b676830fcb9e8530e26ecafb9bc074b297199acb86c847773434b612a92939e",
         "756984f48e5b80fdbd20e11201e62b41e97a8ed2f4fea08deb1a69a869377d44",
         "1540f46fdd4485e2479275c448cd1edbbddb51a09f390077b75f32779a4c8a88",
         "24ed48d227ab9563b72ad98df8323cbbfe3e19e7daa4c6519902548d4aebf914",
@@ -79,6 +91,8 @@ _OLD_RULE_SHA256 = frozenset(
         "e5fa033c531a4800e61ff00d27aac7e5bc41569d4c652d67a847359235842429",
         "f22cd59b0e67fe50abfc176b5e78bcb4c56916dabc7e2df660f7f1ce12e40da3",
         "fffdbac79ebd33aadad8b942af4a7579319a3211fe05e61aabfc707d14c2ce33",
+        "c8d3ce5ba1b7f9a153c2d9ff170a9564e6b95c034661a9e5fd4fef0814518337",
+        "49f56fddb7f5e47b31ae495f0e8c80fa110632ae87ee796d23ee2231d6aefff2",
     }
 )
 

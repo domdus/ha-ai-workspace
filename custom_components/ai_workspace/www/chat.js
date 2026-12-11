@@ -5,6 +5,7 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
   `./speech.js${CACHE}`
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
+const { createDictation } = await import(`./dictation.js${CACHE}`);
 const {
   MAX_ATTACH,
   MAX_QUEUE,
@@ -24,7 +25,9 @@ const {
   writeChatCache,
   clearChatCache,
   sameChat,
+  chatSignature,
   olderCount,
+  trimChatForCache,
   loadOutcome,
   anyUnread,
   timeoutSignal,
@@ -32,6 +35,48 @@ const {
   SLOW_HINT_MS,
   LOAD_TIMEOUT_MS,
 } = await import(`./chat_cache.js${CACHE}`);
+const {
+  HISTORY_PAGE_SIZE,
+  HISTORY_SCROLL_THRESHOLD,
+  adoptHistoryPage,
+  anchorPrepend,
+  createHistoryState,
+  mergeHistoryTail,
+  prependHistoryPage,
+  sessionMessagesUrl,
+  syncContentVisibility,
+} = await import(`./chat_history.js${CACHE}`);
+const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
+const {
+  swipeStart,
+  swipeMove,
+  swipeDirOf,
+  swipeStepOf,
+  swipeTrack,
+  swipeVelocity,
+  swipeRelease,
+  swipeFrame,
+  swipeSnapTarget,
+  swipeSnapMs,
+  swipePeekPlan,
+  swipePeekScrollTop,
+  createPeekStore,
+  swipePeekKey,
+  stripPreviewIds,
+  SWIPE_PEEK_CARDS_MAX,
+  SWIPE_PEEK_FRESH_MS,
+  SWIPE_PEEK_STORE_MAX,
+  SWIPE_SNAP_EASING,
+  swipeOrder,
+  createSwipeCarousel,
+  swipeNudgeFrames,
+  wantsSwipeHint,
+  SWIPE_HINT_KEY,
+  SWIPE_CLICK_BLOCK_MS,
+  SWIPE_NUDGE_MS,
+} = await import(`./chat_swipe.js${CACHE}`);
+const { paintRowUnread: paintUnreadMark, unreadRowIds } = await import(`./unread_marks.js${CACHE}`);
+const { pollSession, recoveryStep, cutNoteKey } = await import(`./reply_recovery.js${CACHE}`);
 const {
   draftStoreKey,
   draftSlot,
@@ -52,6 +97,7 @@ const { countedTokens, fitUsageLine, formatMoney, formatTokens, headerCost, isPl
   `./chat_usage.js${CACHE}`,
 );
 const { fallbackNote, storedFallback } = await import(`./fallback_note.js${CACHE}`);
+const { createUsageBinding, routeAction } = await import(`./chat_route.js${CACHE}`);
 const {
   routeSend,
   nextToDrain,
@@ -84,7 +130,39 @@ const {
   `./steer_state.js${CACHE}`
 );
 const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const {
+  PENDING_POLL_MS,
+  sameApproval,
+  placeApprovals,
+  allowOptions,
+  answerBody,
+  originLabel,
+  pendingUrl,
+  isSettled,
+  rememberSettled,
+  mayShow,
+  closeAction,
+  badgeCount,
+  dismissUrl,
+} = await import(
+  `./pending_approvals.js${CACHE}`
+);
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
+const { noticeOf, noticeRows, noticeSignature, busyIds, shouldFollow } = await import(`./job_notice.js${CACHE}`);
+const {
+  isNewChatEvent,
+  suggestionOf,
+  continuedOf,
+  sourceOf,
+  hintView,
+  dialogState,
+  canStart,
+  continueBody,
+  liveExisting,
+  lastActive,
+  confirmView,
+  replyBrief,
+} = await import(`./new_chat.js${CACHE}`);
 
 const API = "/api/ai_workspace";
 const UI_THEME_KEY = "ai_workspace_ui_theme";
@@ -166,8 +244,8 @@ export function prefetchSession(id = routeSessionId(), getToken = null) {
   if (sessionPrefetch && sessionPrefetch.id === id && Date.now() - sessionPrefetch.at < PREFETCH_FRESH_MS) {
     return sessionPrefetch.promise;
   }
-  const promise = authFetch(
-    `${API}/sessions/${id}`,
+  const promise =   authFetch(
+    sessionMessagesUrl(API, id),
     { headers: { Accept: "application/json" }, priority: "high" },
     getToken,
     LOAD_TIMEOUT_MS,
@@ -698,9 +776,87 @@ function rewriteHaPath(pathname) {
   return path;
 }
 
+// GFM extended autolinks: trailing punctuation and Markdown delimiters are not part of the URL,
+// and a host ends at the first character a host cannot contain (`**https://a.b**/`).
+const URL_TRAILING = new Set(["?", "!", ".", ",", ":", ";", "*", "_", "~", "'", '"']);
+
+function splitBareUrl(raw) {
+  let url = String(raw || "");
+  let tail = "";
+  let invalid = false;
+  const scheme = url.match(/^[a-z][a-z0-9+.-]*:\/\//i);
+  if (scheme) {
+    const start = scheme[0].length;
+    const bad = url.slice(start).search(/[^\w.\-:@%[\]¡-￿/?#]/);
+    const end = url.slice(start).search(/[/?#]/);
+    if (bad >= 0 && (end < 0 || bad < end)) {
+      tail = url.slice(start + bad);
+      url = url.slice(0, start + bad);
+      // `a.b**/` ends the host; `a**b.c` is no host at all.
+      invalid = !/^[?!.,:;*_~'")]*(?:[/?#\s]|$)/.test(tail);
+    }
+  }
+  for (;;) {
+    const last = url.slice(-1);
+    if (!last) break;
+    if (URL_TRAILING.has(last)) {
+      // `&amp;` style entity at the end goes with the punctuation, as in GFM.
+      const entity = last === ";" ? url.match(/&[a-z0-9]+;$/i) : null;
+      const cut = entity ? entity[0].length : 1;
+      tail = url.slice(-cut) + tail;
+      url = url.slice(0, -cut);
+      continue;
+    }
+    if (last === ")" && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) {
+      tail = last + tail;
+      url = url.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return { url, tail, invalid };
+}
+
+const HOST_LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{N}_-]*[\\p{L}\\p{N}])?";
+const VALID_HOST = new RegExp(`^(?:\\[[0-9a-f:.]+\\]|${HOST_LABEL}(?:\\.${HOST_LABEL})*\\.?)$`, "iu");
+
+function validUrlHost(raw) {
+  const match = String(raw || "").match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#]*@)?([^/?#]*)/i);
+  if (!match) return true;
+  const host = match[1].replace(/:\d*$/, "");
+  return VALID_HOST.test(host);
+}
+
+// Rendered anchor safety net: an autolink whose href/text picked up `**`, `.` etc. (also as %2A)
+// gets the clean href and the characters moved behind the link; an invalid host is unlinked.
+// Returns false when the anchor was replaced by plain text.
+function cleanAutolink(anchor) {
+  const href = anchor.getAttribute("href") || "";
+  if (!/^https?:\/\//i.test(href)) return true;
+  const text = anchor.textContent || "";
+  const autolink = /^\s*https?:\/\//i.test(text);
+  const decoded = href.replace(/%2A/gi, "*").replace(/%7E/gi, "~").replace(/%22/g, '"').replace(/%27/g, "'");
+  const { url, invalid } = splitBareUrl(decoded);
+  if (invalid || !validUrlHost(url) || !/^https?:\/\/[^/?#]/i.test(url)) {
+    if (!autolink || !anchor.parentNode) return true;
+    anchor.replaceWith(anchor.ownerDocument.createTextNode(text));
+    return false;
+  }
+  if (url !== decoded) anchor.setAttribute("href", url);
+  if (autolink) {
+    const split = splitBareUrl(text);
+    if (split.tail && anchor.parentNode) {
+      anchor.textContent = split.url;
+      anchor.after(anchor.ownerDocument.createTextNode(split.tail));
+    }
+  }
+  return true;
+}
+
 function rewriteHaHref(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed || trimmed.startsWith("#")) return trimmed;
+  if (!validUrlHost(trimmed)) return trimmed;
   let url;
   try {
     url = new URL(trimmed, window.location.origin);
@@ -717,7 +873,29 @@ function rewriteHaHref(raw) {
   ) {
     return suffix.startsWith("/") ? suffix : `/${suffix}`;
   }
+  // External link the HA rewrite leaves alone: keep it as written (no encoding, no added `/`).
+  if (path === url.pathname) return trimmed;
   return `${url.origin}${suffix}`;
+}
+
+// Bare http(s) URLs in reply Markdown, outside code: trim GFM trailing characters, then rewrite.
+function rewriteBareUrls(text) {
+  const held = [];
+  const hold = (chunk) => {
+    held.push(chunk);
+    return `\u0000BU${held.length - 1}\u0000`;
+  };
+  let out = String(text || "");
+  out = out.replace(/```[\s\S]*?```/g, hold);
+  out = out.replace(/`[^`\n]+`/g, hold);
+  out = out.replace(/\]\(([^)\s]+)\)/g, (_m, url) => hold(`](${rewriteHaHref(url)})`));
+  out = out.replace(/<(https?:\/\/[^\s<>]+)>/gi, (whole, url) => (validUrlHost(url) ? hold(`<${rewriteHaHref(url)}>`) : hold(whole)));
+  out = out.replace(/(^|[^A-Za-z0-9])(https?:\/\/[^\s<>]+)/gi, (whole, lead, raw) => {
+    const { url, tail, invalid } = splitBareUrl(raw);
+    if (invalid || !/^https?:\/\/[^/?#]/i.test(url) || !validUrlHost(url)) return whole;
+    return `${lead}${rewriteHaHref(url)}${tail}`;
+  });
+  return out.replace(/\u0000BU(\d+)\u0000/g, (_m, index) => held[Number(index)] ?? "");
 }
 
 function haAppPath(path) {
@@ -1097,6 +1275,9 @@ export async function mountAiWorkspace(root, options = {}) {
               <ha-icon icon="mdi:chart-bar"></ha-icon>
             </ha-icon-button>`}
             <h1 class="title">${t("new_chat")}</h1>
+            <button type="button" class="pending-open" hidden aria-expanded="false" title="${t("pending_approvals")}" aria-label="${t("pending_approvals")}">
+              <ha-icon icon="mdi:shield-alert-outline"></ha-icon><span class="pending-count">0</span>
+            </button>
           </div>
           <p class="chat-usage" hidden></p>
           ${bannerMarkup}
@@ -1106,7 +1287,10 @@ export async function mountAiWorkspace(root, options = {}) {
           <div class="log"><p class="empty">${t("empty")}</p></div>
           <form class="composer">
             ${scrollBottomMarkup}
-            <div class="approvals" hidden aria-live="polite"></div>
+            <div class="approval-stack">
+              <div class="pending-elsewhere" hidden aria-live="polite"><div class="pending-elsewhere-head">${t("pending_approvals")}</div></div>
+              <div class="approvals" hidden aria-live="polite"></div>
+            </div>
             ${haUi ? `<${composerTag} class="composer-box">
               <div class="next-row" hidden></div>
               <div class="attach-row" hidden></div>
@@ -1166,6 +1350,9 @@ export async function mountAiWorkspace(root, options = {}) {
   const stageEl = root.querySelector(".stage");
   const logEl = root.querySelector(".log");
   const approvalsEl = root.querySelector(".approvals");
+  const pendingEl = root.querySelector(".pending-elsewhere");
+  const pendingOpen = root.querySelector(".pending-open");
+  const pendingCount = root.querySelector(".pending-count");
   const sessionsEl = root.querySelector(".sessions");
   const searchOpen = root.querySelector(".search-open");
   const searchBox = root.querySelector(".nav-search");
@@ -1174,6 +1361,8 @@ export async function mountAiWorkspace(root, options = {}) {
   const bannerEl = root.querySelector(".banner");
   const form = root.querySelector(".composer");
   const scrollBottomBtn = root.querySelector(".scroll-bottom");
+  // Keeps the reading position across rotation / resize (scroll_anchor.js); set up below.
+  let layoutKeeper = null;
   let messageEl = root.querySelector("#ai-message") || root.querySelector("#message-input");
   function syncComposerField() {
     const haField = root.querySelector("#message-input");
@@ -1228,6 +1417,26 @@ export async function mountAiWorkspace(root, options = {}) {
       resizeComposer();
     });
   }
+  // Swipe between chats, a carousel over all chats (set up next to the composer handlers below).
+  let swipeChats = true;
+  let swipeReady = false;
+  let swipe = null;
+  let swipeClickBlock = 0;
+  let swipeToastTimer = 0;
+  let swipeHintShown = false;
+  let swipeOpening = "";
+  let swipeDrag = null;
+  let swipeSettling = false;
+  const swipeCarousel = createSwipeCarousel();
+  // Newest pages of neighbouring chats for the swipe preview (memory only, chat_swipe.js).
+  const peekStore = createPeekStore();
+  const peekLoads = new Map();
+  // Usage summaries per chat (header line of the preview and of the switch), and prebuilt cards.
+  const knownUsage = new Map();
+  const knownUsageAt = new Map();
+  const usageLoads = new Map();
+  const peekCards = new Map();
+  let swipeListSeen = false;
   let sessionId = "";
   let sessionLoad = Promise.resolve();
   let freshChat = false;
@@ -1236,6 +1445,7 @@ export async function mountAiWorkspace(root, options = {}) {
   const teardown = [];
   teardown.push(() => {
     if (approvalPoll) window.clearInterval(approvalPoll);
+    if (pendingPoll) window.clearInterval(pendingPoll);
   });
 
   function listen(target, type, handler, opts) {
@@ -1348,36 +1558,32 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const route = workspaceRoute();
-    if (route.view === "usage") {
+    const leavingPage = wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks");
+    const action = routeAction(route, sessionId, { leavingPage, tasksAllowed });
+    if (action === "usage") {
       haltSpeech();
       closeTasksPage();
       openUsagePage();
       return;
     }
-    if (route.view === "tasks" && tasksAllowed) {
+    if (action === "tasks") {
       haltSpeech();
       closeUsagePage();
       openTasksPage();
       return;
     }
-    const leavingUsage = wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks");
     closeUsagePage();
     closeTasksPage();
-    const id = route.sessionId;
-    if (id === sessionId && !leavingUsage) return;
-    if (id) openSession(id, true);
-    else {
-      leaveChat();
-      sessionId = "";
-      switchComposer("");
-      freshChat = true;
-      titleEl.textContent = t("new_chat");
-      showEmpty();
-    }
+    if (action === "none") return;
+    // Back/forward to a chat loads it; to "/ai-workspace" it is a real new chat. Both go through
+    // loadSession, which resets the header (title, agent, usage line) for the chat now on screen.
+    openSession(action === "open" ? route.sessionId : "", true);
   }
   let streaming = false;
   let liveStream = false;
   let watchGen = 0;
+  // The reply whose stream dropped: { id, bubble } until the server said what became of it (reply_recovery.js).
+  let recovering = null;
   let turnStopping = false;
   let turnStopDone = null;
   // Queued prompts belong to their chat; nextTurns is the open chat's own list.
@@ -1475,7 +1681,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     syncSendButton();
     setComposerDisabled(".attach", pending.length >= MAX_ATTACH);
-    chatEl.scrollTop = holdTop;
+    if (!layoutKeeper?.settling()) chatEl.scrollTop = holdTop;
   }
 
   // The prompt is one row (text, then the buttons) while the text fits beside the buttons;
@@ -2025,6 +2231,21 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // The chat's usage line; for a plan agent the $ part becomes the plan chip (same place, no new row).
   let chatUsageShown = null;
+  // The line belongs to one chat id (chat_route.js): cleared on every switch, late answers dropped.
+  const usageBinding = createUsageBinding();
+
+  function clearChatUsageLine() {
+    chatUsageShown = null;
+    if (!chatUsageEl) return;
+    chatUsageEl.hidden = true;
+    chatUsageEl.replaceChildren();
+    chatUsageEl.title = "";
+  }
+
+  // The screen now shows chat ``id`` ("" = new chat): another chat's numbers must not stay.
+  function bindChatUsage(id) {
+    if (usageBinding.bind(id)) clearChatUsageLine();
+  }
 
   // plan: the chat runs on (or used) a plan agent; costText is then only the API-billed part (no
   // label; the explanation is the amount's title). bits: { tokens, turns } texts (tokens = new tokens,
@@ -2033,6 +2254,11 @@ export async function mountAiWorkspace(root, options = {}) {
   function setChatUsageLine(prefix, bits, costText, snap, plan = false, breakdown = []) {
     if (!chatUsageEl) return;
     chatUsageShown = { prefix, bits, costText, plan, breakdown };
+    paintUsageLine(chatUsageEl, prefix, bits, costText, snap, plan, breakdown);
+  }
+
+  // The usage line's markup in `el` (the header's, or the swipe preview's copy of it).
+  function paintUsageLine(el, prefix, bits, costText, snap, plan = false, breakdown = []) {
     let chip = null;
     if (snap) {
       chip = planChip(snap);
@@ -2067,14 +2293,14 @@ export async function mountAiWorkspace(root, options = {}) {
     const full = items.map((part) =>
       part.title && part.kind === "cost" ? `${part.text} (${t("chat_cost_api_hint")})` : part.text,
     );
-    chatUsageEl.replaceChildren(...nodes);
-    chatUsageEl.title = [full.join(" · "), ...breakdown].join("\n");
-    chatUsageEl.hidden = false;
-    fitUsageLine(chatUsageEl);
+    el.replaceChildren(...nodes);
+    el.title = [full.join(" · "), ...breakdown].join("\n");
+    el.hidden = false;
+    fitUsageLine(el);
   }
 
-  function chatPlanSnap() {
-    return planSnapForAgent(providerItems.find((item) => item.id === selectedAgent()), lastPlanQuota);
+  function chatPlanSnap(agentId = selectedAgent()) {
+    return planSnapForAgent(providerItems.find((item) => item.id === agentId), lastPlanQuota);
   }
 
   // The agent list arrived or the chat's agent changed: $ or plan for the line already shown.
@@ -2247,6 +2473,12 @@ export async function mountAiWorkspace(root, options = {}) {
   // here answers them; the agent never sees them and chat text does not count.
   const approvalCards = new Map();
   let approvalPoll = 0;
+  let pendingPoll = 0;
+  let pendingShown = false;
+  // Answered/expired/gone approvals (by id and digest) and the ones the user removed with the X:
+  // no path (live replay, session list, pending poll, elicitation event) builds them again.
+  const settledApprovals = new Map();
+  const dismissedApprovals = new Set();
 
   function approvalTarget(worker) {
     const host = worker.user ? `${worker.user}@${worker.host}` : worker.host || "";
@@ -2441,14 +2673,21 @@ export async function mountAiWorkspace(root, options = {}) {
     const from = document.createElement("div");
     from.className = "approval-from";
     from.textContent = t("approval_from", { server: data.server || "MCP" });
-    card.append(head, from);
+    // Header (title, X, origin, target) and footer (status, timer, buttons) stay in view; only the
+    // body in between scrolls, so a long script never pushes Allow/Deny off the screen.
+    const top = document.createElement("div");
+    top.className = "approval-top";
+    top.append(head, from);
+    const body = document.createElement("div");
+    body.className = "approval-body";
+    card.append(top, body);
     const worker = data.kind === "worker" ? data.worker || {} : null;
     const blocks = reviewBlocks(data);
     if (worker) {
       const what = document.createElement("div");
       what.className = "approval-what";
       what.textContent = `${worker.tool || "ssh"} · ${t("approval_target")} ${approvalTarget(worker)}`;
-      card.append(what);
+      top.append(what);
       // The command (full from the job API when the worker sent it), then script, nested, decoded.
       const command = blocks.find((view) => view.kind === "command");
       if (!command) {
@@ -2458,14 +2697,14 @@ export async function mountAiWorkspace(root, options = {}) {
         const cmd = document.createElement("pre");
         cmd.className = "approval-command";
         cmd.textContent = worker.command || t("approval_interactive");
-        card.append(cmdLabel, cmd);
+        body.append(cmdLabel, cmd);
       }
-      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
         job.textContent = t("approval_job", { job: worker.job_id });
-        card.append(job);
+        body.append(job);
       }
     } else if (blocks.length) {
       // An approval with code (agent-worker: command, script from stdin): blocks, not one long text.
@@ -2473,20 +2712,20 @@ export async function mountAiWorkspace(root, options = {}) {
         const message = document.createElement("div");
         message.className = "approval-message";
         message.textContent = data.review.intro;
-        card.append(message);
+        body.append(message);
       }
-      blocks.forEach((view) => card.append(approvalBlock(view, data.id)));
+      blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
       if (data.review?.outro) {
         const outro = document.createElement("div");
         outro.className = "approval-message";
         outro.textContent = data.review.outro;
-        card.append(outro);
+        body.append(outro);
       }
     } else if (data.message) {
       const message = document.createElement("div");
       message.className = "approval-message";
       message.textContent = data.message;
-      card.append(message);
+      body.append(message);
     }
     // MCP URL mode: the full link, opened only by the user's own click.
     const link = !worker && /^https?:\/\/\S+$/i.test(String(data.url || "")) ? String(data.url) : "";
@@ -2497,7 +2736,7 @@ export async function mountAiWorkspace(root, options = {}) {
       anchor.target = "_blank";
       anchor.rel = "noopener noreferrer";
       anchor.textContent = link;
-      card.append(anchor);
+      body.append(anchor);
     }
     const flag = data.approval_field || "";
     const inputs = (data.fields || []).filter((field) => field.name !== flag).map(approvalField);
@@ -2505,7 +2744,7 @@ export async function mountAiWorkspace(root, options = {}) {
       const form = document.createElement("div");
       form.className = "approval-form";
       inputs.forEach((item) => form.append(item.row));
-      card.append(form);
+      body.append(form);
     }
     const status = document.createElement("div");
     status.className = "approval-status";
@@ -2525,9 +2764,27 @@ export async function mountAiWorkspace(root, options = {}) {
     allow.setAttribute("variant", "brand");
     allow.className = "approval-allow";
     allow.textContent = data.confirmation === false ? t("approval_submit") : t("approval_allow");
-    actions.append(timerEl, deny, allow);
+    const extra = allowOptions(data).filter((option) => option.scope);
+    const scoped = extra.map((option) => {
+      const button = document.createElement("ha-button");
+      button.setAttribute("type", "button");
+      button.setAttribute("appearance", "plain");
+      button.className = "approval-allow approval-allow-scope";
+      button.textContent = t(`approval_allow_${option.scope}`);
+      button.dataset.scope = option.scope;
+      return button;
+    });
+    actions.append(timerEl, deny, ...scoped, allow);
+    if (data._origin) {
+      const origin = document.createElement("div");
+      origin.className = "approval-hint approval-origin";
+      origin.textContent = data._origin;
+      card.querySelector(".approval-from")?.after(origin);
+    }
+    body.hidden = !body.childElementCount;
     card.append(status, actions);
-    const entry = { data, card, inputs, status, timerEl, buttons: [allow, deny, close], busy: false };
+    // The X is not among the buttons that a closed or busy card disables: it always works.
+    const entry = { data, card, inputs, status, timerEl, close, buttons: [allow, deny, ...scoped], busy: false };
     // The cards sit in the composer form: no click or Enter here may send the chat message.
     const click = (action) => (event) => {
       event.preventDefault();
@@ -2535,8 +2792,19 @@ export async function mountAiWorkspace(root, options = {}) {
       answerApproval(entry, action);
     };
     allow.addEventListener("click", click("accept"));
+    scoped.forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        answerApproval(entry, "accept", button.dataset.scope || "");
+      });
+    });
     deny.addEventListener("click", click("decline"));
-    close.addEventListener("click", click("cancel"));
+    close.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dismissApproval(entry);
+    });
     card.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.target?.localName !== "input") return;
       event.preventDefault();
@@ -2548,6 +2816,14 @@ export async function mountAiWorkspace(root, options = {}) {
   function syncApprovalsShown() {
     if (!approvalsEl) return;
     approvalsEl.hidden = !approvalsEl.childElementCount;
+    const elsewhere = badgeCount([...approvalCards.values()]);
+    if (pendingOpen) {
+      pendingOpen.hidden = !elsewhere;
+      pendingOpen.setAttribute("aria-expanded", String(pendingShown && !!elsewhere));
+      pendingOpen.classList.toggle("active", pendingShown);
+    }
+    if (pendingCount) pendingCount.textContent = String(elsewhere);
+    if (pendingEl) pendingEl.hidden = !pendingShown || pendingEl.querySelectorAll(".approval-card").length === 0;
     const open = [...approvalCards.values()].some((entry) => !entry.closed);
     if (open && !approvalPoll) {
       approvalPoll = window.setInterval(() => {
@@ -2563,29 +2839,94 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function clearApprovals() {
-    approvalCards.clear();
+    approvalCards.forEach((entry, key) => {
+      if (entry.where === "elsewhere") return;
+      approvalCards.delete(key);
+    });
     approvalsEl?.replaceChildren();
+    syncApprovalsShown();
+    window.setTimeout(refreshPending, 0);
+  }
+
+  // Worker jobs that wait for an approval with no open tool call (polled by Home Assistant
+  // through agent_jobs): this chat's go in here, all others behind the header badge.
+  // Every poll runs, whatever happened before (an answered card, an ended turn); only the newest
+  // answer is applied, so a slow older one never closes a card a newer one brought.
+  let pendingSeq = 0;
+  async function refreshPending() {
+    const seq = ++pendingSeq;
+    const response = await apiFetch(pendingUrl(API, !document.hidden)).catch(() => null);
+    if (!response?.ok || seq !== pendingSeq) return;
+    // A reply Home Assistant started by itself in this chat (a worker job reported back): follow it.
+    const busy = busyIds(response.headers?.get?.("X-AI-Workspace-Busy"));
+    if (shouldFollow({ busy, sessionId, streaming, liveStream })) watchPending(sessionId);
+    let list = null;
+    try {
+      list = await response.json();
+    } catch (_error) {
+      return;
+    }
+    if (!Array.isArray(list) || seq !== pendingSeq) return;
+    const { here, elsewhere } = placeApprovals(list, sessionId);
+    const open = new Set([...here, ...elsewhere].map((item) => item.id));
+    approvalCards.forEach((entry, key) => {
+      if (entry.closed || entry.busy || open.has(key)) return;
+      // Only polled cards and the global list are this poll's; the chat's own poll keeps the rest.
+      if (entry.where === "elsewhere" || entry.data.kind === "pending") closeApprovalCard(key, "resolved");
+    });
+    here.forEach((card) => showApproval(card, "here"));
+    elsewhere.forEach((card) => showApproval(card, "elsewhere"));
     syncApprovalsShown();
   }
 
-  function showApproval(data) {
+  function startPendingPoll() {
+    if (pendingPoll) return;
+    refreshPending();
+    pendingPoll = window.setInterval(() => {
+      if (!document.hidden) refreshPending();
+    }, PENDING_POLL_MS);
+  }
+
+  function showApproval(data, where = "here") {
     if (!data?.id || !approvalsEl) return;
-    if (data.session_id && sessionId && data.session_id !== sessionId) return;
-    if (data.status && data.status !== "pending") {
+    if (isSettled(data)) {
+      // Answered, expired or gone: an open card shows that; nothing is built for it again.
+      if (data.status !== "merged") rememberSettled(settledApprovals, data);
       closeApprovalCard(data.id, data.status);
       return;
     }
+    if (where === "here" && data.session_id && sessionId && data.session_id !== sessionId) return;
+    if (where === "here" && !data.session_id && data.kind === "pending") return;
     const known = approvalCards.get(data.id);
-    if (known) {
+    if (!known && !mayShow(data, settledApprovals, dismissedApprovals)) return;
+    if (known?.parked) {
+      // Hidden with the X: it stays behind the badge until answered there.
       if (!known.closed) {
         known.data = { ...known.data, ...data };
         syncApprovalTimer(known);
       }
       return;
     }
-    const entry = approvalCard({ ...data, _seen: performance.now() });
+    if (known && !known.closed && known.where !== where) {
+      // The chat it belongs to was opened or left: it moves between this chat and the global list.
+      approvalCards.delete(data.id);
+      known.card.remove();
+    } else if (known) {
+      if (!known.closed) {
+        known.data = { ...known.data, ...data };
+        syncApprovalTimer(known);
+      }
+      return;
+    }
+    // One card per approval: an elicitation and a polled job card of the same approval are one.
+    for (const other of approvalCards.values()) {
+      if (!other.closed && other.data.id !== data.id && sameApproval(other.data, data)) return;
+    }
+    const shown = where === "elsewhere" ? { ...data, _origin: originLabel(data, t) } : data;
+    const entry = approvalCard({ ...shown, _seen: performance.now() });
+    entry.where = where;
     approvalCards.set(data.id, entry);
-    approvalsEl.append(entry.card);
+    (where === "elsewhere" && pendingEl ? pendingEl : approvalsEl).append(entry.card);
     syncApprovalTimer(entry);
     syncApprovalsShown();
     if (nearBottom()) followBottom();
@@ -2594,7 +2935,15 @@ export async function mountAiWorkspace(root, options = {}) {
   function closeApprovalCard(id, status) {
     const entry = approvalCards.get(id);
     if (!entry || entry.closed) return;
+    if (status === "merged") {
+      // Shown as another card of the same approval: this one just goes.
+      approvalCards.delete(id);
+      entry.card.remove();
+      syncApprovalsShown();
+      return;
+    }
     entry.closed = true;
+    rememberSettled(settledApprovals, { ...entry.data, status });
     entry.buttons.forEach((button) => {
       button.disabled = true;
     });
@@ -2611,21 +2960,39 @@ export async function mountAiWorkspace(root, options = {}) {
       entry.card.remove();
       syncApprovalsShown();
     };
-    if (status === "timeout" || status === "ended") {
-      const ok = document.createElement("button");
-      ok.type = "button";
-      ok.className = "approval-dismiss";
-      ok.setAttribute("aria-label", t("approval_dismiss"));
-      ok.textContent = "×";
-      ok.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        remove();
-      });
-      entry.card.querySelector(".approval-head .approval-dismiss")?.replaceWith(ok);
-    } else {
-      window.setTimeout(remove, 6000);
+    if (entry.close) entry.close.disabled = false;
+    if (status !== "timeout" && status !== "ended") window.setTimeout(remove, 6000);
+    syncApprovalsShown();
+  }
+
+  // The X of a card, whichever path built it. Open card: hidden here, kept behind the badge,
+  // nothing answered. Answered or stale card: removed for good, on every device.
+  function dismissApproval(entry) {
+    const id = entry?.data?.id;
+    if (!id || approvalCards.get(id) !== entry) {
+      entry?.card?.remove();
+      syncApprovalsShown();
+      return;
     }
+    if (closeAction(entry) === "remove") {
+      approvalCards.delete(id);
+      entry.card.remove();
+      dismissedApprovals.add(id);
+      rememberSettled(settledApprovals, entry.data);
+      apiFetch(dismissUrl(API, id), { method: "POST" }).catch(() => null);
+      syncApprovalsShown();
+      return;
+    }
+    if (entry.parked) {
+      // Already behind the badge: the X folds the list away.
+      pendingShown = false;
+      syncApprovalsShown();
+      return;
+    }
+    entry.parked = true;
+    entry.where = "elsewhere";
+    if (pendingEl) pendingEl.append(entry.card);
+    else entry.card.hidden = true;
     syncApprovalsShown();
   }
 
@@ -2633,10 +3000,11 @@ export async function mountAiWorkspace(root, options = {}) {
     if (id !== sessionId) return;
     const open = new Set((list || []).map((item) => item.id));
     approvalCards.forEach((entry, key) => {
+      if (entry.where === "elsewhere") return;
       // Answered on another device or timed out there: this page catches up.
       if (!entry.closed && !entry.busy && !open.has(key)) closeApprovalCard(key, "gone");
     });
-    (list || []).forEach(showApproval);
+    (list || []).forEach((item) => showApproval(item, "here"));
     syncApprovalsShown();
   }
 
@@ -2651,7 +3019,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   }
 
-  async function answerApproval(entry, action) {
+  async function answerApproval(entry, action, scope = "") {
     if (entry.busy || entry.closed) return;
     const content = {};
     let bad = false;
@@ -2683,7 +3051,7 @@ export async function mountAiWorkspace(root, options = {}) {
       response = await apiFetch(`${API}/approvals/${encodeURIComponent(entry.data.id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action === "accept" ? { action, content } : { action }),
+        body: JSON.stringify(answerBody(action, content, scope)),
       });
       body = response ? await response.json().catch(() => null) : null;
     } catch (_error) {
@@ -2720,8 +3088,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(here)) {
       text = text.replace(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/gi, here);
     }
-    text = text.replace(/\]\(([^)]+)\)/g, (_m, url) => `](${rewriteHaHref(url)})`);
-    text = text.replace(/(^|[^(])(https?:\/\/[^\s)<]+)/g, (_m, lead, url) => `${lead}${rewriteHaHref(url)}`);
+    text = rewriteBareUrls(text);
     return linkifyHaMentions(text, mentions);
   }
 
@@ -3065,25 +3432,325 @@ export async function mountAiWorkspace(root, options = {}) {
     return files;
   }
 
-  // A reply that stopped in the middle (Home Assistant restarted or the integration reloaded).
-  function markReplyCut(bubble) {
-    if (!bubble || bubble.querySelector(":scope > .reply-cut")) return;
+  // A reply that stopped in the middle. The key says why, as the server stored it (cutNoteKey).
+  function markReplyCut(bubble, key = "reply_cut_unknown") {
+    if (!bubble) return;
+    let note = bubble.querySelector(":scope > .reply-cut");
+    if (!note) {
+      note = document.createElement("div");
+      note.className = "reply-cut";
+      bubble.appendChild(note);
+    }
+    note.dataset.key = key;
+    note.textContent = t(key);
+  }
+
+  // An automatic notice of a background worker job (job_notice.js): a small system chip, not a user bubble.
+  // It stays a .bubble, so the chat still has one element per stored message.
+  function noticeBubble(notice, opts = {}) {
+    const bubble = document.createElement("div");
+    bubble.className = "bubble user job-notice";
+    bubble.dataset.notice = noticeSignature(notice);
+    if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
+    for (const row of noticeRows(notice)) {
+      const chip = document.createElement("div");
+      chip.className = `job-notice-chip state-${row.state || "other"}`;
+      chip.title = row.title;
+      chip.setAttribute("role", "note");
+      const icon = document.createElement("ha-icon");
+      icon.className = "job-notice-icon";
+      icon.icon = row.state === "input_required" ? "mdi:shield-key-outline" : row.state === "completed" ? "mdi:check-circle-outline" : "mdi:information-outline";
+      const label = document.createElement("span");
+      label.className = "job-notice-label";
+      label.textContent = row.job ? `${t(row.label)} · ${row.job}` : t(row.label);
+      chip.append(icon, label);
+      if (row.detail) {
+        const detail = document.createElement("span");
+        detail.className = "job-notice-detail";
+        detail.textContent = row.detail;
+        chip.appendChild(detail);
+      }
+      bubble.appendChild(chip);
+    }
+    return bubble;
+  }
+
+  // --- "Continue in a new chat" (new_chat.js) ------------------------------------------------
+
+  // The agent's suggestion under a reply, or "Continued in: <title> →" once it was used.
+  function showNewChatHint(bubble, event) {
+    if (!bubble) return;
+    bubble.querySelector(":scope > .new-chat-hint:not(.is-branch)")?.remove();
+    const view = hintView(event);
+    if (!view) return;
+    const hint = document.createElement("div");
+    hint.className = `new-chat-hint is-${view.kind}`;
+    if (view.kind === "continued") {
+      hint.appendChild(chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"));
+    } else {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "new-chat-link";
+      const icon = document.createElement("ha-icon");
+      icon.setAttribute("icon", "mdi:chat-plus-outline");
+      const title = document.createElement("span");
+      title.className = "new-chat-title";
+      title.textContent = view.title;
+      const action = document.createElement("span");
+      action.className = "new-chat-action";
+      // The agent found a chat for this topic: still one hint, the dialog offers both.
+      const existing = liveExisting(view.existing, cachedSessions, sessionId);
+      action.textContent = existing
+        ? ` – ${t("new_chat_hint_existing", { chat: shortTitle(displayTitle(existing.title)) })}`
+        : ` – ${t("new_chat_hint_action")}`;
+      link.append(icon, title, action);
+      link.title = t("continue_in_new_chat");
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openNewChatDialog(dialogState({ suggestion: view }), { bubble, hint });
+      });
+      const close = document.createElement("ha-icon-button");
+      close.className = "new-chat-dismiss";
+      close.label = t("new_chat_dismiss");
+      close.setAttribute("aria-label", t("new_chat_dismiss"));
+      const x = document.createElement("ha-icon");
+      x.setAttribute("icon", "mdi:close");
+      close.appendChild(x);
+      close.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dismissNewChat(view.id, hint);
+      });
+      hint.append(link, close);
+    }
+    // Above the reply's action row, which stays the bubble's last element.
+    bubble.insertBefore(hint, replyRowOf(bubble));
+  }
+
+  function chatLink(label, target, icon) {
+    // A button, not a link: the log's link handler sends <a> clicks to Home Assistant pages.
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "new-chat-goto";
+    const text = document.createElement("span");
+    text.textContent = label;
+    link.appendChild(text);
+    if (icon) {
+      const glyph = document.createElement("ha-icon");
+      glyph.setAttribute("icon", icon);
+      link.appendChild(glyph);
+    }
+    link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openSession(target);
+    });
+    return link;
+  }
+
+  // On the user's message: "From: <title>" (first message of a continued chat) or "Continued in: <title> →".
+  function showUserLink(bubble, event) {
+    const view = hintView(event);
+    if (!view) return;
+    const kind = view.kind === "source" ? "source" : "continued";
+    bubble.querySelector(`:scope > .new-chat-note.is-${kind}`)?.remove();
     const note = document.createElement("div");
-    note.className = "reply-cut";
-    note.textContent = t("reply_cut");
+    note.className = `new-chat-note is-${kind}`;
+    note.appendChild(
+      kind === "source"
+        ? chatLink(t("new_chat_source", { title: displayTitle(view.title) }), view.target, "")
+        : chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"),
+    );
     bubble.appendChild(note);
   }
 
+  // On a reply continued by hand (the button in its row): "Continued in: <title> →". Its own element, so an
+  // open suggestion of the agent under the same reply stays.
+  function showReplyLink(bubble, event) {
+    const view = hintView(event);
+    if (!bubble || !view || view.kind !== "continued") return;
+    bubble.querySelector(":scope > .new-chat-hint.is-branch")?.remove();
+    const hint = document.createElement("div");
+    hint.className = "new-chat-hint is-continued is-branch";
+    hint.appendChild(chatLink(t("new_chat_continued", { title: displayTitle(view.title) }), view.target, "mdi:arrow-right"));
+    bubble.insertBefore(hint, replyRowOf(bubble));
+  }
+
+  // The user's message that led to a reply: the nearest earlier message of the user that was not
+  // steered into the reply (job notices have no .text and are skipped too).
+  function questionOf(bubble) {
+    const parts = turnPartsOf(bubble);
+    let node = (parts[0] || bubble)?.previousElementSibling;
+    while (node) {
+      if (node.classList?.contains("bubble") && node.classList.contains("user") && !node.classList.contains("steered")) {
+        const text = node.querySelector(":scope > .text")?.textContent || "";
+        if (text.trim()) return text;
+      }
+      if (node.classList?.contains("bubble") && node.classList.contains("assistant") && !node.classList.contains("reply-part")) {
+        return "";
+      }
+      node = node.previousElementSibling;
+    }
+    return "";
+  }
+
+  // The button in a reply's row: the question and the reply go into a new chat (same confirm as a suggestion).
+  function continueReply(bubble, text) {
+    const brief = replyBrief(
+      { question: questionOf(bubble), answer: text, chatTitle: realTitle(titleEl.textContent, t("new_chat")) },
+      t,
+    );
+    openNewChatDialog(dialogState({ reply: { brief, text, id: bubble.dataset.messageId || "" } }), { bubble });
+  }
+
+  async function dismissNewChat(id, hint) {
+    hint?.remove();
+    const owner = sessionId;
+    const response = await apiFetch(`${API}/sessions/${owner}/new_chat/${encodeURIComponent(id)}/dismiss`, {
+      method: "POST",
+      body: "{}",
+    });
+    if (response && !response.ok && response.status !== 204) showNotice(await errorText(response));
+    clearChatCache(localStorage, chatCacheSlot(), { id: owner });
+  }
+
+  function shortTitle(title, max = 32) {
+    const text = String(title || "").trim();
+    return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  }
+
+  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): heading without
+  // a close X (HA's confirm look), one sentence, buttons bottom right; centered on phones too (type
+  // "alert"). The brief goes in as it is and the new chat is titled like every new chat. A suggestion
+  // naming an existing chat asks "Continue in <chat>?" first; "New chat" switches the dialog to the
+  // new-chat question. Cancel, Escape and the backdrop only close it (the suggestion stays).
+  function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
+    const owner = sessionId;
+    if (!owner) return;
+    const existing = liveExisting(state.existing, cachedSessions, owner);
+    let mode = existing ? "existing" : "new";
+    const dialog = document.createElement("ha-dialog");
+    dialog.setAttribute("width", "small");
+    dialog.setAttribute("type", "alert");
+    dialog.classList.add("new-chat-dialog");
+    const setHeading = confirmHeading(dialog, "");
+    const copy = document.createElement("p");
+    copy.className = "dialog-copy";
+    const footer = document.createElement("ha-dialog-footer");
+    footer.slot = "footer";
+    // The plain buttons share one slot that may wrap to a second row on a narrow screen.
+    const plain = document.createElement("div");
+    plain.className = "new-chat-actions";
+    plain.slot = "secondaryAction";
+    const button = (label, onClick, primary = false) => {
+      const item = document.createElement("ha-button");
+      if (primary) {
+        item.setAttribute("variant", "brand");
+        item.slot = "primaryAction";
+      } else {
+        item.setAttribute("appearance", "plain");
+      }
+      item.textContent = label;
+      item.addEventListener("click", onClick);
+      return item;
+    };
+    // Cancel, Escape and the backdrop only close it (a suggestion stays).
+    const cancel = button(t("cancel"), () => {
+      dialog.open = false;
+    });
+    const toNew = button(t("new_chat_choice_new"), () => render("new"));
+    const background = button(t("new_chat_background"), () => start(true));
+    const go = button(t("new_chat_switch"), () => start(false), true);
+    footer.append(plain, go);
+    dialog.append(copy, footer);
+    let busy = false;
+    function render(next) {
+      mode = next;
+      const view = confirmView(state, { mode, existing });
+      setHeading(t(view.heading));
+      let text = view.text.key === "new_chat_confirm_existing"
+        ? t(view.text.key, { title: shortTitle(displayTitle(view.text.title), 48) })
+        : t(view.text.key, { topic: shortTitle(view.text.topic, 60) });
+      const when = view.lastActive ? lastActive(view.lastActive, { locale: speechLanguage() }) : "";
+      if (when) text += ` (${t("new_chat_last_active", { time: when })})`;
+      copy.textContent = text;
+      plain.replaceChildren(cancel, ...(view.actions.includes("new") ? [toNew, background] : [background]));
+      sync();
+    }
+    function sync() {
+      const off = busy || !canStart(state);
+      for (const item of [toNew, background, go]) item.disabled = off;
+    }
+    const start = async (inBackground) => {
+      const intoExisting = mode === "existing" && Boolean(existing);
+      if (busy || !canStart(state)) return;
+      busy = true;
+      sync();
+      const body = continueBody(intoExisting ? { ...state, existing } : state, {
+        background: inBackground,
+        language: speechLanguage(),
+        origin: window.location.origin,
+        existing: intoExisting,
+      });
+      const response = await apiFetch(`${API}/sessions/${owner}/continue`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (!response?.ok) {
+        busy = false;
+        sync();
+        showNotice(await errorText(response));
+        return;
+      }
+      const created = await response.json().catch(() => null);
+      dialog.open = false;
+      if (!created?.id) return;
+      const link = { type: "new_chat", status: "used", target: created.id, target_title: created.title };
+      if (intoExisting) link.target_kind = "existing";
+      if (state.suggestionId) {
+        if (bubble?.isConnected) showNewChatHint(bubble, { ...link, id: state.suggestionId });
+        else hint?.remove();
+      } else if (bubble?.isConnected) {
+        showReplyLink(bubble, { ...link, manual: true });
+      }
+      clearChatCache(localStorage, chatCacheSlot(), { id: owner });
+      if (intoExisting) clearChatCache(localStorage, chatCacheSlot(), { id: created.id });
+      if (inBackground) {
+        // Stays here; the sidebar shows the chat running, then unread.
+        await loadSessions();
+        return;
+      }
+      await loadSessions();
+      openSession(created.id);
+    };
+    render(mode);
+    dialog.addEventListener("closed", () => dialog.remove());
+    openDialog(dialog);
+  }
+
+  // opts.preview: painted into the swipe preview (opts.parent), the open chat stays untouched.
   function addBubble(role, content, events, opts = {}) {
-    const empty = logEl.querySelector(".empty");
-    if (empty) empty.remove();
-    setWelcome(false, opts.animate !== false);
+    if (!opts.preview) {
+      const empty = logEl.querySelector(".empty");
+      if (empty) empty.remove();
+      setWelcome(false, opts.animate !== false);
+    }
+    const notice = role === "user" ? noticeOf(events) : null;
+    if (notice) {
+      const bubble = noticeBubble(notice, opts);
+      (opts.parent || logEl).appendChild(bubble);
+      if (!opts.parent && opts.follow !== false) scrollChatToBottom(opts.smooth !== false);
+      return bubble;
+    }
     const isError = (events || []).some((event) => event && event.type === "error");
     if (isError && role === "assistant") content = shownError(content);
     const bubble = document.createElement("div");
     bubble.className = `bubble ${role}`;
     if (isError) bubble.classList.add("error");
     if (opts.createdAt) bubble.dataset.createdAt = String(opts.createdAt);
+    if (opts.messageId != null) bubble.dataset.messageId = String(opts.messageId);
     // The part of a reply written before a steered message went in: no row of its own.
     if (opts.part) bubble.classList.add("reply-part");
     if (opts.animate === false || reduceMotion) bubble.classList.add("instant");
@@ -3097,7 +3764,8 @@ export async function mountAiWorkspace(root, options = {}) {
         event.type !== "error" &&
         event.type !== "interrupted" &&
         event.type !== "fallback" &&
-        event.type !== "steer",
+        event.type !== "steer" &&
+        !isNewChatEvent(event),
     );
     const fallback = storedFallback(events);
     if (fallback && role === "assistant") fallbackNote(bubble, fallback);
@@ -3118,7 +3786,12 @@ export async function mountAiWorkspace(root, options = {}) {
       md.hidden = !content;
       bubble.appendChild(md);
       if (content) bubble.classList.add("has-text");
-      if ((events || []).some((event) => event && event.type === "interrupted")) markReplyCut(bubble);
+      const cutKey = cutNoteKey(events);
+      if (cutKey) markReplyCut(bubble, cutKey);
+      const suggestion = suggestionOf(events);
+      if (suggestion) showNewChatHint(bubble, suggestion);
+      const continued = continuedOf(events);
+      if (continued) showReplyLink(bubble, continued);
     } else if (content && !((pics.length || files.length) && isDefaultImageCaption(content))) {
       const text = document.createElement("div");
       text.className = "text";
@@ -3132,11 +3805,19 @@ export async function mountAiWorkspace(root, options = {}) {
       bubble.classList.add("steered");
       bubble.dataset.steerId = steered;
       // Delivered: a replayed event or a stale list never shows it as a chip again.
-      markDelivered(steerState, steered);
+      if (!opts.preview) markDelivered(steerState, steered);
       const note = document.createElement("div");
       note.className = "steer-note";
       note.textContent = t("steer_injected");
       bubble.appendChild(note);
+    }
+    if (role === "user") {
+      // "Continue in a new chat" (new_chat.js): where this chat came from; a message continued from its
+      // ⋯ menu before 1.6.4b15 keeps its "Continued in" link.
+      const source = sourceOf(events);
+      if (source) showUserLink(bubble, source);
+      const continued = continuedOf(events);
+      if (continued) showUserLink(bubble, continued);
     }
     const parent = opts.parent || logEl;
     parent.appendChild(bubble);
@@ -3175,8 +3856,8 @@ export async function mountAiWorkspace(root, options = {}) {
     return joinTurnText([...parts.map(bubbleText), bubbleText(bubble)]);
   }
 
-  function replyEntries() {
-    const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
+  function replyEntries(scope = logEl) {
+    const bubbles = [...scope.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
     return bubbles.map((bubble) => {
       return {
         bubble,
@@ -3215,11 +3896,10 @@ export async function mountAiWorkspace(root, options = {}) {
     btn.setAttribute("aria-label", label);
   }
 
-  // One row per finished reply: copy, read aloud, time. Clicks go through one listener on
-  // the log (see onReplyAction), so long chats add no listener per message.
-  function syncReplyRows(entries) {
-    // A turn runs from send (incl. a waiting or queued reply) until its text has drained.
-    const rows = replyRows(entries, { busy: streaming || liveStream });
+  // The action rows (copy, read aloud, continue, time) of the entries' replies; the real log and
+  // the swipe preview (preview: no "fresh" fade, nothing remembered on the bubbles).
+  function paintReplyRows(entries, { busy = false, chatId = sessionId, preview = false } = {}) {
+    const rows = replyRows(entries, { busy });
     const keep = new Set();
     const opts = replyTimeOptions();
     const today = new Date().toDateString();
@@ -3233,6 +3913,7 @@ export async function mountAiWorkspace(root, options = {}) {
         row.setAttribute("aria-label", t("reply_actions"));
         row.appendChild(replyActionButton("copy", "mdi:content-copy", t("copy_reply")));
         row.appendChild(replyActionButton("speak", "mdi:volume-high", t("speak_reply")));
+        row.appendChild(replyActionButton("branch", "mdi:call-split", t("continue_in_new_chat")));
         const timeEl = document.createElement("time");
         timeEl.className = "reply-time";
         row.appendChild(timeEl);
@@ -3243,7 +3924,7 @@ export async function mountAiWorkspace(root, options = {}) {
       // Rows of the running turn wait until it is complete; earlier rows stay usable.
       row.classList.toggle("is-pending", info.pending);
       // Fade in only for a reply that just finished in this view, never on open or re-render.
-      if (info.last && bubble._replyFresh) {
+      if (!preview && info.last && bubble._replyFresh) {
         row.classList.remove("is-fresh");
         void row.offsetWidth;
         row.classList.add("is-fresh");
@@ -3252,6 +3933,9 @@ export async function mountAiWorkspace(root, options = {}) {
       if (!info.pending) bubble._replyFresh = false;
       const speakBtn = row.querySelector(".reply-speak");
       if (speakBtn) speakBtn.hidden = !voice.tts;
+      // "Continue in a new chat" (option, on by default): not on an error, only in a saved chat.
+      const branchBtn = row.querySelector(".reply-branch");
+      if (branchBtn) branchBtn.hidden = !newChatButton || entries[info.index].error || !chatId;
       // Time labels are cached per day: "today"/"yesterday" only change at midnight.
       const at = bubble.dataset.createdAt || "";
       const timeEl = row.querySelector(".reply-time");
@@ -3270,6 +3954,14 @@ export async function mountAiWorkspace(root, options = {}) {
         }
       }
     }
+    return keep;
+  }
+
+  // One row per finished reply: copy, read aloud, time. Clicks go through one listener on
+  // the log (see onReplyAction), so long chats add no listener per message.
+  function syncReplyRows(entries) {
+    // A turn runs from send (incl. a waiting or queued reply) until its text has drained.
+    const keep = paintReplyRows(entries, { busy: streaming || liveStream, chatId: sessionId });
     for (const row of logEl.querySelectorAll(".reply-actions")) {
       if (!keep.has(row)) row.remove();
     }
@@ -3345,7 +4037,9 @@ export async function mountAiWorkspace(root, options = {}) {
         return;
       }
       await speakReply(text, true, bubble);
+      return;
     }
+    if (btn.dataset.action === "branch") continueReply(bubble, text);
   }
 
   let replyRowsQueued = false;
@@ -3499,6 +4193,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function retargetLink(anchor) {
     if (!anchor || anchor.tagName !== "A") return;
+    if (!cleanAutolink(anchor)) return;
     const href = anchor.getAttribute("href") || "";
     if (!href || href.startsWith("#") || href.startsWith("mailto:")) return;
     const path = haLinkPath(href);
@@ -3571,6 +4266,8 @@ export async function mountAiWorkspace(root, options = {}) {
   function clipToBottom() {
     holdFollow = false;
     pinBottom = true;
+    // Pinned: the follow logic owns the position; native scroll anchoring would fight it.
+    chatEl.classList.remove("reading");
   }
 
   let scrollLock = 0;
@@ -3617,6 +4314,9 @@ export async function mountAiWorkspace(root, options = {}) {
   function releaseFollow() {
     holdFollow = true;
     pinBottom = false;
+    // Reading the history: let the browser keep the visible bubble in place while skipped
+    // (content-visibility) bubbles above it render at their real height.
+    chatEl.classList.add("reading");
     jumping = false;
     if (jumpTimer) {
       window.clearTimeout(jumpTimer);
@@ -3979,7 +4679,7 @@ export async function mountAiWorkspace(root, options = {}) {
     setComposerText("");
     dropDraft(chat);
     // Microphone only — TTS of the current reply keeps going.
-    stopSpeech();
+    stopSpeech({ discard: true });
     renderThumbs();
     renderNext();
     resizeComposer();
@@ -4071,7 +4771,7 @@ export async function mountAiWorkspace(root, options = {}) {
     setComposerText("");
     dropDraft(sessionId);
     // Microphone only — TTS of the current reply keeps going.
-    stopSpeech();
+    stopSpeech({ discard: true });
     renderThumbs();
     renderNext();
     resizeComposer();
@@ -4529,6 +5229,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function easeToBottom(dt) {
     if (holdFollow || !pinBottom || keyboardOpen) return false;
+    if (layoutKeeper?.settling()) return false;
     if (reduceMotion) {
       stickToBottom();
       return false;
@@ -4539,14 +5240,27 @@ export async function mountAiWorkspace(root, options = {}) {
       if (dist > 0) writeScrollTop(max);
       return false;
     }
+    // Far away (layout change, repaint): snap. Easing at <= 720 px/s would crawl visibly
+    // through the whole history.
+    if (dist > farFollowPx()) {
+      writeScrollTop(max);
+      return false;
+    }
     const eased = dist * (1 - Math.exp(-dt * 5.5));
     const step = Math.min(dist, Math.max(eased, 48 * dt), 720 * dt);
     writeScrollTop(chatEl.scrollTop + step);
     return true;
   }
 
+  /** Beyond this distance the follow jumps instead of easing (about one screen). */
+  function farFollowPx() {
+    return Math.max(240, chatEl.clientHeight || 0);
+  }
+
   function followBottom() {
     if (holdFollow || !pinBottom || followRaf || streamDrainRaf || keyboardOpen) return;
+    // A rotation / resize is being settled: the layout keeper pins the bottom instantly.
+    if (layoutKeeper?.settling()) return;
     followLast = 0;
     const tick = (now) => {
       if (!followLast) followLast = now;
@@ -4579,6 +5293,7 @@ export async function mountAiWorkspace(root, options = {}) {
     nextTurns = chatQueues.of("");
     renderNext();
     sessionId = "";
+    bindChatUsage("");
     freshChat = true;
     goToSession("", true);
     selectSessionRow("");
@@ -4615,18 +5330,109 @@ export async function mountAiWorkspace(root, options = {}) {
   let chatModel = "";
   let defaultAgentId = "";
   let modelSwitcher = false;
+  // The "Continue in a new chat" button under every finished reply (integration option).
+  let newChatButton = true;
   let providerItems = [];
   const modelLists = new Map();
+  // Default model per agent from its loaded list (the swipe preview shows it without a request).
+  const modelDefaults = new Map();
   let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
   let turnHasHistory = false;
+  const chatHistory = createHistoryState();
+  let historyLoadMoreEl = null;
+
+  function resetChatHistory() {
+    Object.assign(chatHistory, createHistoryState());
+    historyLoadMoreEl?.remove();
+    historyLoadMoreEl = null;
+  }
+
+  function sessionForCache(session) {
+    const messages = chatHistory.messages.length ? chatHistory.messages : session?.messages;
+    return messages ? { ...session, messages } : session;
+  }
+
+  function ensureHistoryLoadMore() {
+    if (!chatHistory.hasMore) {
+      historyLoadMoreEl?.remove();
+      historyLoadMoreEl = null;
+      return;
+    }
+    if (!historyLoadMoreEl) {
+      historyLoadMoreEl = document.createElement("div");
+      historyLoadMoreEl.className = "history-load-more";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.addEventListener("click", () => loadOlderHistory({ manual: true }));
+      historyLoadMoreEl.appendChild(btn);
+    }
+    const btn = historyLoadMoreEl.querySelector("button");
+    btn.disabled = chatHistory.loading;
+    btn.textContent = chatHistory.loading ? t("load_older_busy") : t("load_older_messages");
+    const anchor = logEl.querySelector(".bubble");
+    if (anchor) {
+      if (historyLoadMoreEl.parentNode !== logEl) logEl.insertBefore(historyLoadMoreEl, anchor);
+    } else if (historyLoadMoreEl.parentNode !== logEl) {
+      logEl.prepend(historyLoadMoreEl);
+    }
+  }
+
+  async function loadOlderHistory({ manual = false } = {}) {
+    if (!sessionId || !chatHistory.hasMore || chatHistory.loading || chatHistory.before == null) return;
+    chatHistory.loading = true;
+    ensureHistoryLoadMore();
+    const gen = routeGen;
+    try {
+      const response = await apiFetch(sessionMessagesUrl(API, sessionId, { before: chatHistory.before }), {
+        priority: manual ? "high" : "low",
+      });
+      if (gen !== routeGen || !response?.ok) return;
+      const page = await response.json();
+      if (page.id !== sessionId) return;
+      const older = prependHistoryPage(chatHistory, page);
+      if (!older.length) {
+        ensureHistoryLoadMore();
+        return;
+      }
+      anchorPrepend(logEl, chatEl, () => {
+        const frag = document.createDocumentFragment();
+        for (const message of paintPlan(older)) {
+          addBubble(message.role, message.content, message.events, {
+            animate: false,
+            follow: false,
+            createdAt: message.createdAt,
+            part: message.part,
+            messageId: message.id,
+            parent: frag,
+          });
+        }
+        const beforeEl =
+          historyLoadMoreEl?.parentNode === logEl ? historyLoadMoreEl.nextElementSibling : logEl.querySelector(".bubble");
+        if (beforeEl) logEl.insertBefore(frag, beforeEl);
+        else logEl.appendChild(frag);
+      });
+      settleTools(logEl);
+      syncCopyChat();
+      syncContentVisibility(logEl);
+      ensureHistoryLoadMore();
+    } finally {
+      chatHistory.loading = false;
+      if (gen === routeGen) ensureHistoryLoadMore();
+    }
+  }
 
   function knownAgent(id) {
     return Boolean(id) && providerItems.some((item) => item.id === id);
   }
 
   function selectedAgent() {
-    if (knownAgent(chatAgent)) return chatAgent;
-    if (!providerItems.length) return chatAgent || defaultProvider;
+    return agentFor(chatAgent);
+  }
+
+  // The agent a chat with stored agent `agent` runs on (the open one, or a swipe preview's).
+  function agentFor(agent) {
+    if (knownAgent(agent)) return agent;
+    if (!providerItems.length) return agent || defaultProvider;
     const last = localStorage.getItem("ai_workspace_agent") || "";
     const pick = pickAgent(providerItems, knownAgent(defaultAgentId) ? defaultAgentId : last);
     return pick?.id || defaultProvider;
@@ -4675,6 +5481,22 @@ export async function mountAiWorkspace(root, options = {}) {
     renderModelPicker();
   }
 
+  // What the composer's agent / model pickers show for a chat (same rules as renderAgentPicker
+  // and renderModelPicker), for the swipe preview: no requests, the model list as already loaded.
+  function choiceView(agent, model) {
+    const id = agentFor(agent);
+    const item = providerItems.find((row) => row.id === id);
+    const models = Boolean(modelSwitcher && item && item.kind !== "assist");
+    const hidden = agentChoices(providerItems).length < 2 && !models;
+    return {
+      agentId: id,
+      hidden,
+      agentText: agentText(item),
+      modelHidden: !models,
+      modelText: models ? model || modelDefaults.get(id) || item.model || "" : "",
+    };
+  }
+
   function agentModels(id) {
     let list = modelLists.get(id);
     if (!list) {
@@ -4684,6 +5506,7 @@ export async function mountAiWorkspace(root, options = {}) {
       modelLists.set(id, list);
       list.then((body) => {
         if (!body?.models?.length) modelLists.delete(id);
+        else if (body.default) modelDefaults.set(id, body.default);
       });
     }
     return list;
@@ -4875,12 +5698,31 @@ export async function mountAiWorkspace(root, options = {}) {
     });
   }
 
+  // A pure confirm in Home Assistant's own look (its "Delete automation?" box): heading, no close X.
+  // The own ha-dialog-header replaces the default one (which carries the X); header-title stays as the
+  // accessible name. Escape and the backdrop still close the dialog, the same as Cancel.
+  function confirmHeading(dialog, title) {
+    const header = document.createElement("ha-dialog-header");
+    header.slot = "header";
+    const heading = document.createElement("span");
+    heading.slot = "title";
+    heading.className = "confirm-title";
+    header.append(heading);
+    dialog.append(header);
+    const set = (text) => {
+      heading.textContent = text;
+      dialog.setAttribute("header-title", text);
+    };
+    set(title);
+    return set;
+  }
+
   function askConfirm(title, body, confirmLabel) {
     return new Promise((resolve) => {
       const dialog = document.createElement("ha-dialog");
-      dialog.setAttribute("header-title", title);
       dialog.setAttribute("width", "small");
       dialog.setAttribute("type", "alert");
+      confirmHeading(dialog, title);
       const copy = document.createElement("p");
       copy.className = "dialog-copy";
       copy.textContent = body;
@@ -4984,6 +5826,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     clearChatCache(localStorage, chatCacheSlot(), { id: session.id });
+    peekStore.drop(session.id);
     if (session.id === sessionId) startNewChat();
     chatQueues.drop(session.id);
     dropDraft(session.id);
@@ -4999,7 +5842,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!id || sessionId !== id || !isPlaceholderTitle(titleEl.textContent, t("new_chat"))) return;
     let session = null;
     try {
-      const response = await apiFetch(`${API}/sessions/${id}`, {}, { timeout: LOAD_TIMEOUT_MS });
+      const response = await apiFetch(sessionMessagesUrl(API, id, { limit: 1 }), {}, { timeout: LOAD_TIMEOUT_MS });
       if (response?.ok) session = await response.json();
     } catch (_error) {
       return;
@@ -5082,23 +5925,7 @@ export async function mountAiWorkspace(root, options = {}) {
   const readSent = new Map();
 
   function paintRowUnread(row, on) {
-    if (!row) return;
-    row.dataset.unread = on ? "1" : "0";
-    const item = row.querySelector(".session");
-    let dot = row.querySelector(".unread-dot");
-    if (!on) {
-      dot?.remove();
-      return;
-    }
-    if (dot || !item) return;
-    dot = document.createElement("span");
-    dot.className = "unread-dot";
-    dot.setAttribute("role", "img");
-    dot.setAttribute("aria-label", t("unread_reply"));
-    dot.title = t("unread_reply");
-    const label = item.querySelector(".item-text");
-    if (label) label.after(dot);
-    else item.prepend(dot);
+    paintUnreadMark(row, on, t("unread_reply"));
   }
 
   function setRowUnread(id, on) {
@@ -5112,9 +5939,9 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function syncUnreadBadge() {
-    const rows = [...(sessionsEl?.querySelectorAll(".session-row[data-unread='1']") || [])];
+    // Only rows that show their dot count, so the badge never points at a dot nobody can find.
     const unread = anyUnread(
-      rows.map((row) => ({ id: row.dataset.sessionId, unread: true })),
+      unreadRowIds(sessionsEl, t("unread_reply")).map((id) => ({ id, unread: true })),
       sessionId,
       chatVisible(),
     );
@@ -5134,6 +5961,7 @@ export async function mountAiWorkspace(root, options = {}) {
       }
     });
     options.onUnread?.(unread);
+    maybeSwipeHint();
   }
 
   /** The open, visible chat was seen up to its newest message: on the server, so on every device. */
@@ -5241,7 +6069,6 @@ export async function mountAiWorkspace(root, options = {}) {
       label.after(mark);
     }
     const openHere = session.id === sessionId && chatVisible();
-    if (session.unread && !openHere) paintRowUnread(row, true);
     if (session.id === sessionId) {
       markSessionSelected(item, true);
       markSessionSelected(row, true);
@@ -5285,6 +6112,8 @@ export async function mountAiWorkspace(root, options = {}) {
     host.append(more);
     item.append(host);
     row.append(item);
+    // After the item is in the row: the dot goes into it (before, only the flag was set).
+    if (session.unread && !openHere) paintRowUnread(row, true);
     return row;
   }
 
@@ -5338,6 +6167,11 @@ export async function mountAiWorkspace(root, options = {}) {
     paintSessionList(sessions, query);
     syncUnreadBadge();
     scheduleSessionsPoll(sessions);
+    // The first list: now the swipe neighbours are known (the open chat may have come first).
+    if (!query && !swipeListSeen) {
+      swipeListSeen = true;
+      prefetchSwipeNeighbours();
+    }
   }
 
   // Rows only count all chats while nothing filters them, and an active search keeps its way out.
@@ -5412,6 +6246,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return null;
     }
     sessionId = session.id;
+    bindChatUsage(session.id);
     adoptNewChat(session.id);
     freshChat = false;
     chatAgent = session.provider || chatAgent;
@@ -5429,6 +6264,9 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   async function openSession(id, fromUrl = false) {
+    // Opened by other means (chat list, link, back button): the next swipe takes a fresh order.
+    if (id !== swipeOpening && id !== sessionId) swipeCarousel.reset();
+    swipeOpening = "";
     const work = loadSession(id, fromUrl);
     sessionLoad = work.then(() => {}, () => {});
     return work;
@@ -5546,7 +6384,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const early = takeSessionPrefetch(id);
     if (early) return early;
     try {
-      const response = await apiFetch(`${API}/sessions/${id}`, { priority: "high" }, { raise: true, timeout: LOAD_TIMEOUT_MS });
+      const response = await apiFetch(sessionMessagesUrl(API, id), { priority: "high" }, { raise: true, timeout: LOAD_TIMEOUT_MS });
       return { response, body: response?.ok ? await response.json() : null };
     } catch (error) {
       return { response: null, body: null, timedOut: error?.name === "TimeoutError" || error?.name === "AbortError" };
@@ -5565,9 +6403,12 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     watchGen += 1;
     clearLoadState();
+    if (switching) resetChatHistory();
     if (!id) {
+      resetChatHistory();
       routeGen += 1;
       sessionId = "";
+      bindChatUsage("");
       if (switching || draftOwner == null) switchComposer("");
       freshChat = true;
       setChatChoice("", "");
@@ -5583,6 +6424,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const initial = firstLoad;
     firstLoad = false;
     sessionId = id;
+    bindChatUsage(id);
     if (switching || draftOwner == null) switchComposer(id);
     freshChat = false;
     const listed = sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`);
@@ -5591,10 +6433,13 @@ export async function mountAiWorkspace(root, options = {}) {
     if (compact) localStorage.setItem("ai_workspace_session", id);
     if (!fromUrl) goToSession(id);
     // The last chat seen in this browser paints at once; the server's answer replaces it if it differs.
-    const cached = readChatCache(localStorage, chatCacheSlot(), id);
+    // Swiped to (or prefetched for the swipe preview): the same newest page, kept in memory.
+    const cached = readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id);
     if (cached) {
       setChatChoice(cached.provider, cached.model);
       paintSession(cached, gen);
+      // The usage line as last seen (the swipe preview showed it): no gap until /usage answers.
+      paintKnownUsage(id);
     } else if (initial) {
       showMessageSkeleton();
     } else if (switching) {
@@ -5620,12 +6465,17 @@ export async function mountAiWorkspace(root, options = {}) {
       clearLoadState();
       // Only a chat that is really gone falls back to a new chat.
       clearChatCache(localStorage, chatCacheSlot(), { id });
+      peekStore.drop(id);
       chatQueues.drop(id);
       dropDraft(id);
       sessionId = "";
+      bindChatUsage("");
+      freshChat = true;
+      setChatChoice("", "");
       switchComposer("");
       titleEl.textContent = t("new_chat");
       showEmpty();
+      selectSessionRow("");
       goToSession("", true);
       return;
     }
@@ -5634,25 +6484,31 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const session = body;
+    adoptHistoryPage(chatHistory, session);
     setChatChoice(session.provider, session.model);
-    if (!cached || !sameChat(cached, session)) paintSession(session, gen);
+    if (!cached || !sameChat(cached, session)) paintSession({ ...session, messages: chatHistory.messages }, gen);
     else {
       // Same newest messages: only the older ones, which the cache leaves out, are added above.
       turnHasHistory = Boolean(session.has_activity);
-      prependOlder(session.messages, olderCount(cached, session));
+      prependOlder(chatHistory.messages, olderCount(cached, session));
     }
-    writeChatCache(localStorage, chatCacheSlot(), session);
+    ensureHistoryLoadMore();
+    writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
+    const peekRow = trimChatForCache(sessionForCache(session));
+    if (peekRow) peekStore.set(id, peekRow);
     if (Array.isArray(session.approvals)) syncApprovals(session.approvals, id);
     selectSessionRow(id);
     // Queued prompts of this chat (written before switching away) go on from here.
     if (nextTurns.length) resumeQueue(id);
     else if (session.pending) watchPending(id);
-    else markRead(id, session.messages);
+    else markRead(id, chatHistory.messages);
     // Steer messages Home Assistant still holds (sent before a reload or from another device).
     syncSteers(id).then((added) => {
       if (added && id === sessionId) resumeQueue(id);
     });
     refreshChatUsage();
+    // Touch screens: the neighbours' pages and preview cards are ready before the first swipe.
+    prefetchSwipeNeighbours();
   }
 
   function prependOlder(messages, count) {
@@ -5664,16 +6520,19 @@ export async function mountAiWorkspace(root, options = {}) {
         follow: false,
         createdAt: message.createdAt,
         part: message.part,
+        messageId: message.id,
         parent: head,
       });
     }
-    holdChatScroll(() => {
-      const first = logEl.querySelector(".bubble");
+    anchorPrepend(logEl, chatEl, () => {
+      const first = logEl.querySelector(".bubble:not(.history-load-more)");
       if (first) logEl.insertBefore(head, first);
       else logEl.prepend(head);
     });
     settleTools(logEl);
     syncCopyChat();
+    syncContentVisibility(logEl);
+    ensureHistoryLoadMore();
     stickToBottom();
   }
 
@@ -5709,6 +6568,7 @@ export async function mountAiWorkspace(root, options = {}) {
           follow: false,
           createdAt: message.createdAt,
           part: message.part,
+          messageId: message.id,
           parent,
         });
       }
@@ -5717,6 +6577,8 @@ export async function mountAiWorkspace(root, options = {}) {
       if (gen !== routeGen) return;
       settleTools(logEl);
       syncCopyChat();
+      syncContentVisibility(logEl);
+      ensureHistoryLoadMore();
       if (!("has_activity" in session)) refreshTurnHistory();
       clipToBottom();
       stickToBottom();
@@ -5741,6 +6603,7 @@ export async function mountAiWorkspace(root, options = {}) {
       if (first) logEl.insertBefore(head, first);
       else logEl.prepend(head);
       settleTools(logEl);
+      syncContentVisibility(logEl);
       // Older replies get their own action row too.
       syncCopyChat();
       stickToBottom();
@@ -5748,12 +6611,15 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function needsPaint(session) {
-    const messages = session.messages || [];
+    const messages = chatHistory.messages.length ? chatHistory.messages : session.messages || [];
     const bubbles = [...logEl.querySelectorAll(".bubble")].filter((bubble) => !bubble.classList.contains("reply-part"));
-    if (bubbles.length !== messages.length) return true;
+    if (bubbles.length < messages.length && messages.length - bubbles.length > 2) return true;
+    if (bubbles.length > messages.length + 4) return true;
     if (!messages.length) return false;
     const lastBubble = bubbles[bubbles.length - 1];
     if (lastBubble.classList.contains("streaming") || lastBubble.classList.contains("error")) return true;
+    // A note the chat added itself (not from the stored reply) gives way to what the server has.
+    if (lastBubble.classList.contains("reply-unconfirmed")) return true;
     // A reply split by steered messages: all its parts together are the stored text.
     const shown = turnText(lastBubble).trim();
     const stored = String(messages[messages.length - 1].content || "").trim();
@@ -5852,6 +6718,14 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data, bubble);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "job_notice") {
+          // The automatic notice this reply answers: its chip goes right above the reply.
+          const prev = bubble.previousElementSibling;
+          if (!prev?.classList?.contains("job-notice") || prev.dataset.notice !== noticeSignature(data)) {
+            logEl.insertBefore(noticeBubble(data, { animate: caughtUp }), bubble);
+          }
+        } else if (name === "new_chat") {
+          showNewChatHint(bubble, data);
         } else if (name === "steer") {
           onSteer(data, id);
         } else if (name === "title" && data.title) {
@@ -5876,71 +6750,121 @@ export async function mountAiWorkspace(root, options = {}) {
     // an already-finished chat (overlay resume, visibility, etc.).
     let sawPending = Boolean(logEl.querySelector(".bubble.assistant.streaming"));
     // Polling every 2 seconds for up to an hour; following a live reply does not use up attempts.
-    for (let attempt = 0; attempt < 1800; attempt += 1) {
-      if (gen !== watchGen || sessionId !== id || liveStream || !chatVisible()) return false;
-      let session;
-      try {
-        const pendingResponse = await apiFetch(`${API}/sessions/${id}`);
-        if (gen !== watchGen || sessionId !== id || liveStream) return false;
-        if (pendingResponse?.status === 404) {
-          chatGone();
-          return false;
-        }
-        if (!pendingResponse?.ok) return false;
-        session = await pendingResponse.json();
-      } catch (error) {
-        if (!isDisconnect(error) && attempt > 2) return false;
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        continue;
-      }
-      if (session.pending) {
+    // Failed fetches (network not back yet after a resume) are tried again with backoff.
+    const result = await pollSession({
+      fetchSession: () => apiFetch(sessionMessagesUrl(API, id)),
+      follow: () => followLive(id, gen),
+      isStale: () => gen !== watchGen || sessionId !== id || liveStream,
+      isVisible: chatVisible,
+      sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+      now: () => performance.now(),
+      onPending: () => {
         sawPending = true;
         ensureThinkingBubble();
-        const followed = performance.now();
-        if (await followLive(id, gen)) {
-          // A follow that ends at once (dropped connection) must not turn into a tight loop.
-          if (performance.now() - followed < 2000) await new Promise((resolve) => window.setTimeout(resolve, 1000));
-          else attempt -= 1;
-          continue;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 2000));
-        continue;
-      }
-      if (needsPaint(session)) paintSession(session);
-      else {
-        const live = logEl.querySelector(".bubble.assistant.streaming");
-        if (live) {
-          live.classList.remove("streaming");
-          stampReply(live);
-          setActivity(live, "");
-        }
-        // Nothing runs any more, so no tool chip can still be busy. Without this a reply
-        // followed after a dropped connection kept "Calling N tools" and its shimmer.
-        settleTools(logEl);
-      }
-      streaming = false;
-      resizeComposer();
-      syncCopyChat();
-      applySessionTitle(id, session.title);
-      bumpSession(id, session.title, session.pinned);
-      writeChatCache(localStorage, chatCacheSlot(), session);
-      markRead(id, session.messages);
-      if (sawPending) {
-        // A reply that ended while the page was away may have left a steer message queued.
-        syncSteers(id).then((added) => {
-          if (added && id === sessionId) resumeQueue(id);
-        });
-      }
-      if (sawPending && voice.speak && voice.tts) {
-        const leftover = speechTail(speakRaw, lastAssistantText());
-        if (leftover) {
-          feedSpeech(leftover);
-          drainSpeech(true);
-        }
-      }
-      return true;
+      },
+    });
+    if (result.kind === "gone") {
+      if (recovering?.id === id) recovering = null;
+      chatGone();
+      return false;
     }
-    return false;
+    if (result.kind === "gave_up") {
+      if (gen === watchGen && sessionId === id) replyUnconfirmed(id);
+      return false;
+    }
+    if (result.kind !== "session") return false;
+    const session = result.session;
+    const step = recovering?.id === id ? recoveryStep(result) : "";
+    mergeHistoryTail(chatHistory, session);
+    const merged = { ...session, messages: chatHistory.messages };
+    if (needsPaint(merged)) paintSession(merged);
+    else {
+      const live = logEl.querySelector(".bubble.assistant.streaming");
+      if (live) {
+        live.classList.remove("streaming");
+        stampReply(live);
+        setActivity(live, "");
+      }
+      // Nothing runs any more, so no tool chip can still be busy. Without this a reply
+      // followed after a dropped connection kept "Calling N tools" and its shimmer.
+      settleTools(logEl);
+    }
+    if (step) finishRecovery(id, step);
+    streaming = false;
+    resizeComposer();
+    syncCopyChat();
+    applySessionTitle(id, session.title);
+    bumpSession(id, session.title, session.pinned);
+    writeChatCache(localStorage, chatCacheSlot(), sessionForCache(session));
+    markRead(id, chatHistory.messages);
+    if (sawPending) {
+      // A reply that ended while the page was away may have left a steer message queued.
+      syncSteers(id).then((added) => {
+        if (added && id === sessionId) resumeQueue(id);
+      });
+    }
+    if (sawPending && voice.speak && voice.tts) {
+      const leftover = speechTail(speakRaw, lastAssistantText());
+      if (leftover) {
+        feedSpeech(leftover);
+        drainSpeech(true);
+      }
+    }
+    return true;
+  }
+
+  // The stream of a reply dropped: the bubble stays neutral ("Thinking") until the server says
+  // what became of it. Hidden page: nothing is decided now; visibilitychange/pageshow/focus/online look again.
+  function awaitRecovery(id, bubble) {
+    recovering = { id, bubble };
+    bubble.classList.remove("error", "reply-unconfirmed");
+    bubble.querySelector(":scope > .reply-cut")?.remove();
+    bubble.classList.add("streaming");
+    ensureActivitySlot(bubble);
+    setActivity(bubble, t("thinking"));
+    streaming = true;
+    resizeComposer();
+  }
+
+  // Back on screen (or online again) with a reply still undecided: ask the server.
+  function retryRecovery() {
+    if (recovering && recovering.id === sessionId && !liveStream && chatVisible()) watchPending(sessionId);
+  }
+
+  // The server answered after a dropped stream. The chat was painted from it already (complete
+  // reply, or the stored reply with its interrupted note); only "nothing stored" needs a note here.
+  function finishRecovery(id, step) {
+    if (recovering?.id !== id) return;
+    recovering = null;
+    // Prompts queued behind the reply go out now (no-op when the send itself already flushes them).
+    if (nextTurns.length) window.setTimeout(() => resumeQueue(id), 0);
+    if (step !== "lost") return;
+    const last = [...logEl.querySelectorAll(".bubble")].pop();
+    if (!last || !last.classList.contains("user")) return;
+    const bubble = addBubble("assistant", "", [], { animate: false, follow: false });
+    const node = bubble.querySelector(".text");
+    if (node) {
+      setMarkdown(node, t("reply_lost"));
+      node.hidden = false;
+    }
+    bubble.classList.add("error", "has-text");
+    stampReply(bubble);
+  }
+
+  // Home Assistant did not answer for about a minute: say so without guessing a cause. The
+  // reply stays wanted: the next visibilitychange, focus or online event looks again.
+  function replyUnconfirmed(id) {
+    if (recovering?.id !== id) return;
+    const bubble = recovering.bubble?.isConnected ? recovering.bubble : logEl.querySelector(".bubble.assistant.streaming");
+    streaming = false;
+    resizeComposer();
+    if (!bubble) return;
+    bubble.classList.remove("streaming");
+    settleTools(bubble);
+    settleTurnParts(bubble);
+    setActivity(bubble, "");
+    bubble.classList.add("reply-unconfirmed");
+    markReplyCut(bubble, "reply_unconfirmed");
   }
 
   async function readSSE(response, onEvent) {
@@ -5984,12 +6908,14 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
   let capture = null;
   let captureStarting = false;
   let captureTicket = 0;
+  // Bumped whenever the composer text is sent/consumed: dictation results still on their
+  // way (late browser results, a pending STT request) belong to the old text and are dropped.
+  let dictationEpoch = 0;
   let listening = false;
-  let speechBase = "";
+  let dictation = null;
 
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -6248,17 +7174,24 @@ export async function mountAiWorkspace(root, options = {}) {
     return hass?.locale?.language || hass?.language || navigator.language || "en";
   }
 
-  function stopSpeech() {
+  function resetMicUi() {
     listening = false;
     for (const btn of composerControls(".mic")) {
       btn.classList.remove("listening");
       btn.label = t("dictate");
       btn.querySelector("ha-icon")?.setAttribute("icon", "mdi:microphone");
     }
-    try {
-      recognition?.stop();
-    } catch (_err) {
-      /* already stopped */
+  }
+
+  // discard: the composer text was just sent (or queued/steered) — end the dictation for
+  // good so nothing it still delivers can refill the composer.
+  function stopSpeech({ discard = false } = {}) {
+    resetMicUi();
+    if (discard) {
+      dictationEpoch += 1;
+      dictation?.cancel();
+    } else {
+      dictation?.stop();
     }
     captureTicket += 1;
     const active = capture;
@@ -6294,49 +7227,29 @@ export async function mountAiWorkspace(root, options = {}) {
       showMicHelp();
       return;
     }
-    if (!recognition) {
-      recognition = new SpeechRecognitionAPI();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.onresult = (event) => {
-        let finals = "";
-        let interim = "";
-        for (let i = 0; i < event.results.length; i += 1) {
-          const chunk = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) finals += chunk;
-          else interim += chunk;
-        }
-        const parts = [speechBase, finals, interim].filter((part) => String(part).trim());
-        const spoken = parts.join(" ").replace(/\s+/g, " ").trim();
-        setComposerText(interim ? `${spoken} ` : spoken);
-        resizeComposer();
-      };
-      recognition.onerror = (event) => {
-        if (event.error === "not-allowed") {
-          for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
+    if (!dictation) {
+      dictation = createDictation({
+        Recognition: SpeechRecognitionAPI,
+        getText: () => messageEl.value,
+        setText: (text) => {
+          setComposerText(text);
+          resizeComposer();
+        },
+        language: speechLanguage,
+        onState: (active) => {
+          if (active) {
+            listening = true;
+            setMicListening(true);
+          } else resetMicUi();
+        },
+        onBlocked: () => {
           showMicHelp();
-        }
-        if (event.error !== "no-speech") stopSpeech();
-      };
-      recognition.onend = () => {
-        if (!listening) return;
-        try {
-          recognition.start();
-        } catch (_err) {
-          stopSpeech();
-        }
-      };
+          for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
+        },
+        onFail: showMicHelp,
+      });
     }
-    recognition.lang = speechLanguage();
-    speechBase = messageEl.value.trim();
-    listening = true;
-    setMicListening(true);
-    try {
-      recognition.start();
-    } catch (_err) {
-      stopSpeech();
-      showMicHelp();
-    }
+    dictation.start();
   }
 
   agentMenu?.addEventListener("wa-select", (event) => {
@@ -6497,6 +7410,7 @@ export async function mountAiWorkspace(root, options = {}) {
     capture = null;
     stopSpeech();
     if (!active) return;
+    const epoch = dictationEpoch;
     let wav;
     try {
       wav = await active.stop();
@@ -6515,7 +7429,8 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     const body = await response.json();
     const said = String(body.text || "").trim();
-    if (!said) return;
+    // Sent (or the chat changed) while the text was being recognized: not for this composer.
+    if (!said || epoch !== dictationEpoch) return;
     const base = messageEl.value.trim();
     setComposerText([base, said].filter(Boolean).join(" "));
     resizeComposer();
@@ -7144,7 +8059,13 @@ export async function mountAiWorkspace(root, options = {}) {
         headerUsageOn = body.show_chat_usage !== false;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
+        const nextBranch = body.new_chat_button !== false;
+        if (nextBranch !== newChatButton) {
+          newChatButton = nextBranch;
+          syncCopyChat();
+        }
         busyMode = busyModeOf(body.busy_input);
+        setSwipeChats(body.swipe_unread !== false);
         checkVersion(body.version);
         if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
           defaultAgentId = nextDefault;
@@ -7206,6 +8127,9 @@ export async function mountAiWorkspace(root, options = {}) {
       text = messageEl.value.trim();
       attachments = pending.slice();
       if (text || attachments.length) {
+        // What is in the field now is what goes out. End the dictation before any wait, so
+        // a late result (Android sends the final words after stop) cannot refill the field.
+        stopSpeech({ discard: true });
         // Strict FIFO: while prompts wait, a new one goes to the end of the line, never ahead.
         // Steering only applies while a turn runs.
         const route = routeSend({
@@ -7269,7 +8193,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const token = streamToken;
     const abort = new AbortController();
     streamAbort = abort;
-    stopSpeech();
+    stopSpeech({ discard: !keepComposer });
     const speechPlaying = Boolean(
       speakBusy || (replyAudio && !replyAudio.paused && !replyAudio.ended && replyObjectUrl),
     );
@@ -7317,6 +8241,7 @@ export async function mountAiWorkspace(root, options = {}) {
     let busyRetry = false;
     let chatId = "";
     liveStream = true;
+    recovering = null;
     try {
       if (token !== streamToken) return;
       if (!sessionId) {
@@ -7413,6 +8338,8 @@ export async function mountAiWorkspace(root, options = {}) {
           applyFallback(data, assistant);
         } else if (name === "approval") {
           showApproval(data.approval);
+        } else if (name === "new_chat") {
+          showNewChatHint(assistant, data);
         } else if (name === "steer") {
           onSteer(data, chatId);
         } else if (name === "error" && data.connection && !streamFull) {
@@ -7443,6 +8370,8 @@ export async function mountAiWorkspace(root, options = {}) {
         } else if (name === "done") {
           sawDone = true;
           streamFinal = true;
+          // Jobs the turn started may ask for an approval now that no tool call is open.
+          window.setTimeout(refreshPending, 4000);
           clearConnectionError();
           streamNode = streamNode || assistant.querySelector(".text");
           if (data.answer) {
@@ -7473,7 +8402,7 @@ export async function mountAiWorkspace(root, options = {}) {
           applySessionTitle(chatId, data.title);
           bumpSession(chatId, data.title);
         } else if (name === "usage") {
-          applyTurnUsage(data);
+          applyTurnUsage(data, chatId);
         }
         if (name !== "text") scrollChatToBottom();
       });
@@ -7509,31 +8438,12 @@ export async function mountAiWorkspace(root, options = {}) {
       liveStream = false;
       let followUp = true;
       if (recover && sessionId === chatId) {
-        assistant.classList.remove("error");
+        // The stream dropped (Android pauses a hidden page, a network blip): only the server
+        // knows whether the reply still runs, is complete, or was cut off. Until it said so the
+        // bubble stays neutral; a hidden page is asked again once it is back (retryRecovery).
+        awaitRecovery(chatId, assistant);
         const found = await watchPending(chatId);
         followUp = found;
-        if (!found) {
-          streaming = false;
-          assistant.classList.remove("streaming");
-          stampReply(assistant);
-          settleTools(assistant);
-          settleTurnParts(assistant);
-          setActivity(assistant, "");
-          if (!streamFull) {
-            assistant.classList.add("error");
-            const node = assistant.querySelector(".text");
-            if (node && !node.content) {
-              // The connection dropped and the reply did not show up; say so instead of "Thinking".
-              setMarkdown(node, t("reply_lost"));
-              node.hidden = false;
-              assistant.classList.add("has-text");
-            } else {
-              // Part of the reply arrived, then it stopped: do not let it look finished.
-              assistant.classList.remove("error");
-              markReplyCut(assistant);
-            }
-          }
-        }
       } else {
         streaming = false;
         settleTools(assistant);
@@ -7567,7 +8477,54 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   });
 
+  // Rotation / resize: keep the reading position (bottom, or the topmost visible bubble)
+  // instead of the px scrollTop, and write it back instantly until the layout settles.
+  function afterLayoutWrite() {
+    scrollLock += 1;
+    lastScrollTop = chatEl.scrollTop;
+    acceptedTop = lastScrollTop;
+    requestAnimationFrame(() => {
+      scrollLock = Math.max(0, scrollLock - 1);
+    });
+  }
+  layoutKeeper = createLayoutKeeper({
+    chatEl,
+    logEl,
+    isPinned: () => pinBottom && !holdFollow,
+    onWrite: afterLayoutWrite,
+    onSettled: () => {
+      lastScrollTop = chatEl.scrollTop;
+      acceptedTop = lastScrollTop;
+      syncHeaderShadow();
+      syncScrollBottomBtn();
+    },
+  });
+  // The on-screen keyboard changes only the height; its own logic (applyKeyboardInset) owns that.
+  function layoutWatch() {
+    return { watchHeight: !keyboardOpen && !composerFocused() };
+  }
+  function settleLayout(opts = layoutWatch()) {
+    if (!layoutKeeper.checkLayout(opts)) return false;
+    if (followRaf) {
+      cancelAnimationFrame(followRaf);
+      followRaf = 0;
+    }
+    return true;
+  }
+
   chatEl.addEventListener("scroll", () => {
+    if (settleLayout()) {
+      syncHeaderShadow();
+      lastScrollTop = chatEl.scrollTop;
+      acceptedTop = lastScrollTop;
+      syncScrollBottomBtn();
+      return;
+    }
+    onChatScroll();
+    layoutKeeper.capture();
+  }, { passive: true });
+
+  function onChatScroll() {
     const top = chatEl.scrollTop;
     syncHeaderShadow();
     if (!scrollLock && typingGuard() && Math.abs(top - acceptedTop) > 0.5) {
@@ -7582,6 +8539,7 @@ export async function mountAiWorkspace(root, options = {}) {
     if (scrollLock) return;
     if (movedUp && isUserScroll()) {
       releaseFollow();
+      if (top < HISTORY_SCROLL_THRESHOLD && chatHistory.hasMore && !chatHistory.loading) loadOlderHistory();
       return;
     }
     if (holdFollow) {
@@ -7595,7 +8553,7 @@ export async function mountAiWorkspace(root, options = {}) {
       clipToBottom();
       followBottom();
     }
-  }, { passive: true });
+  }
   syncHeaderShadow();
 
   let lastTouchY = 0;
@@ -7615,7 +8573,10 @@ export async function mountAiWorkspace(root, options = {}) {
 
   chatEl.addEventListener("touchstart", (event) => {
     lastTouchY = event.touches[0]?.clientY || 0;
-    if (!fromComposer(event)) markUserScroll();
+    if (!fromComposer(event)) {
+      markUserScroll();
+      layoutKeeper.cancel();
+    }
   }, { passive: true });
   chatEl.addEventListener("touchmove", (event) => {
     onLeaveClip(event, event.touches[0]?.clientY || 0);
@@ -7623,7 +8584,10 @@ export async function mountAiWorkspace(root, options = {}) {
   chatEl.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
     lastTouchY = event.clientY;
-    if (!fromComposer(event)) markUserScroll();
+    if (!fromComposer(event)) {
+      markUserScroll();
+      layoutKeeper.cancel();
+    }
   }, { passive: true });
   chatEl.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
@@ -7633,6 +8597,7 @@ export async function mountAiWorkspace(root, options = {}) {
   chatEl.addEventListener("wheel", (event) => {
     if (fromComposer(event)) return;
     markUserScroll();
+    layoutKeeper.cancel();
     if (event.deltaY < 0) releaseFollow();
   }, { passive: true });
 
@@ -7649,7 +8614,13 @@ export async function mountAiWorkspace(root, options = {}) {
       }, 60);
     });
   }
-  listen(window.visualViewport, "resize", syncKeyboardInset);
+  listen(window.visualViewport, "resize", () => {
+    settleLayout();
+    syncKeyboardInset();
+  });
+  // Fires before the new size is laid out on some phones: start holding the position now.
+  listen(window, "orientationchange", () => settleLayout({ force: true }));
+  listen(window.screen?.orientation, "change", () => settleLayout({ force: true }));
   listen(window.visualViewport, "scroll", () => {
     if (composerFocused()) syncKeyboardInset();
   });
@@ -7681,6 +8652,770 @@ export async function mountAiWorkspace(root, options = {}) {
     event.preventDefault();
     form.requestSubmit();
   }, { capture: true });
+  // --- Swipe on the composer between chats (touch only, chat_swipe.js) ---
+  // Like Android's gesture bar: the whole chat view follows the finger and the neighbouring chat
+  // slides in next to it as a live preview (title + newest messages; skeleton lines until loaded).
+  // Finger left→right = next chat in the carousel order (unread newest first, pinned, the rest by
+  // recency; frozen per swipe sequence), it comes in from the left; right→left = back. Release past
+  // ~35 % of the width or with a flick switches, anything else springs back; the ends rubber-band.
+  // Only on the input row, only while it is empty; vertical moves and taps stay with the browser.
+
+  function swipeAllowed() {
+    return swipeChats && !compact && Boolean(sessionsEl);
+  }
+
+  function setSwipeChats(on) {
+    swipeChats = Boolean(on);
+    wrap?.classList.toggle("swipe-chats", swipeAllowed());
+    if (!swipeChats) {
+      swipeCarousel.reset();
+      dropSwipeDrag();
+      root.querySelector(".swipe-toast.is-hint")?.remove();
+    }
+  }
+  wrap?.classList.toggle("swipe-chats", swipeAllowed());
+
+  function composerEmpty() {
+    return !String(messageEl?.value ?? "").trim() && !listening;
+  }
+
+  function touchScreen() {
+    return Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+  }
+
+  // The sidebar list in its order (pins first, then by recency; rows move up on new activity),
+  // with the unread dot as shown. While a search filters the rows: the cached full list.
+  function swipeChatsList() {
+    const rows = [...(sessionsEl?.querySelectorAll(".session-row") || [])];
+    const at = new Map(cachedSessions.map((session) => [String(session?.id || ""), session?.updated_at || ""]));
+    if (rows.length && !searchInput?.value.trim()) {
+      return rows.map((row) => ({
+        id: row.dataset.sessionId,
+        pinned: row.dataset.pinned === "1",
+        unread: row.dataset.unread === "1",
+        updated_at: at.get(row.dataset.sessionId) || "",
+      }));
+    }
+    const pinned = cachedSessions.filter((session) => session?.pinned);
+    const rest = cachedSessions.filter((session) => !session?.pinned);
+    return [...pinned, ...rest].map((session) => ({
+      id: session.id,
+      pinned: Boolean(session.pinned),
+      unread: swipeRow(session.id)?.dataset.unread === "1" || (Boolean(session.unread) && !swipeRow(session.id)),
+      updated_at: session.updated_at || "",
+    }));
+  }
+
+  function swipeTargets() {
+    return swipeOrder(swipeChatsList(), sessionId);
+  }
+
+  function swipeExists(id) {
+    return Boolean(swipeRow(id)) || cachedSessions.some((session) => session?.id === id);
+  }
+
+  function swipeRow(id) {
+    return sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`) || null;
+  }
+
+  function swipeCarouselArgs() {
+    return {
+      currentId: freshChat ? "" : sessionId,
+      build: (current) => swipeOrder(swipeChatsList(), current),
+      exists: swipeExists,
+    };
+  }
+
+  function inSwipeArea(event) {
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+    let area = false;
+    for (const node of path) {
+      const cls = node?.classList;
+      if (!cls) continue;
+      if (cls.contains("attach-menu") || cls.contains("attach-row") || cls.contains("next-row")) return false;
+      if (cls.contains("composer-row") || cls.contains("composer-field")) area = true;
+      if (cls.contains("composer")) break;
+    }
+    return area;
+  }
+
+  // Newest page of a neighbour (and its usage line), fetched when a chat opens, at drag start and
+  // after each switch, so its preview and the switch itself paint at once. Low priority.
+  function swipePrefetch(id) {
+    if (!id) return null;
+    swipeUsagePrefetch(id);
+    if (peekStore.fresh(id)) return null;
+    if (peekLoads.has(id)) return peekLoads.get(id);
+    const work = apiFetch(sessionMessagesUrl(API, id), { priority: "low" }, { timeout: LOAD_TIMEOUT_MS })
+      .then(async (response) => (response?.ok ? response.json() : null))
+      .catch(() => null)
+      .then((body) => {
+        peekLoads.delete(id);
+        const row = body ? trimChatForCache({ ...body, id }) : null;
+        if (row) peekStore.set(id, row);
+        if (row) fillSwipePeek(id);
+        return row;
+      });
+    peekLoads.set(id, work);
+    return work;
+  }
+
+  // The neighbour's usage summary for the header line of its preview (the same /usage answer the
+  // real header gets after the switch).
+  function swipeUsagePrefetch(id) {
+    if (!id || !usageTracking || !showChatUsage || usageLoads.has(id)) return null;
+    const known = knownUsageAt.get(id);
+    if (known && Date.now() - known < SWIPE_PEEK_FRESH_MS) return null;
+    const work = apiFetch(`${API}/usage?session_id=${encodeURIComponent(id)}`, { priority: "low" })
+      .then(async (response) => (response?.ok ? response.json() : null))
+      .catch(() => null)
+      .then((body) => {
+        usageLoads.delete(id);
+        if (!body) return;
+        if (body.plan_quota && typeof body.plan_quota === "object") lastPlanQuota = body.plan_quota;
+        rememberChatUsage(id, body.session);
+        fillSwipePeekUsage(id);
+      });
+    usageLoads.set(id, work);
+    return work;
+  }
+
+  function prefetchSwipeNeighbours() {
+    if (!swipeAllowed() || !touchScreen()) return;
+    const args = swipeCarouselArgs();
+    const ids = [swipeCarousel.peek("next", args), swipeCarousel.peek("prev", args)];
+    const loads = ids.map((id) => swipePrefetch(id));
+    // Prebuilt while idle, so the first drag only moves finished cards.
+    Promise.all(loads).then(warmSwipePeeks);
+  }
+
+  // What a chat looked like when it was last open here (so swiping back has its preview).
+  function rememberOpenChat() {
+    if (freshChat || !sessionId) return;
+    const base = peekStore.get(sessionId) || readChatCache(localStorage, chatCacheSlot(), sessionId);
+    if (!base) return;
+    const messages = chatHistory.messages.length ? chatHistory.messages : base.messages;
+    const row = trimChatForCache({ ...base, title: base.title, messages });
+    if (row) peekStore.set(sessionId, row);
+  }
+
+  function swipePeekRow(id) {
+    return peekStore.get(id) || readChatCache(localStorage, chatCacheSlot(), id);
+  }
+
+  // Everything a preview shows of chat `id`: its newest messages (or the skeleton), title, agent /
+  // model, usage summary and draft, from what is already here (no request).
+  function swipePeekView(id) {
+    const row = swipePeekRow(id);
+    const listed = cachedSessions.find((session) => session?.id === id) || null;
+    const plan = swipePeekPlan(row, swipeRow(id)?.dataset.title || listed?.title || "");
+    const choice = choiceView(row ? plan.provider : listed?.provider || "", row ? plan.model : listed?.model || "");
+    const slot = draftSlot(id);
+    const key = draftKey();
+    const draft = String((key ? readDraft(localStorage, key, slot) : draftMemory.get(slot)) || "");
+    const usage = usageTracking && showChatUsage ? knownUsage.get(id) || null : null;
+    return { id, row, plan, choice, draft, usage };
+  }
+
+  function swipePeekKeyOf(view, rect) {
+    return swipePeekKey({
+      signature: view.row ? chatSignature(view.row) : "skeleton",
+      usage: view.usage ? JSON.stringify([view.usage.turns, view.usage.cost_usd, knownUsageAt.get(view.id) || 0]) : "",
+      agent: `${view.choice.agentId}|${view.choice.hidden}|${view.choice.agentText}`,
+      model: `${view.choice.modelHidden}|${view.choice.modelText}`,
+      draft: view.draft,
+      width: rect?.width,
+      height: rect?.height,
+      theme: `${previewShellClass()}|${wrap.className.replace(/\bswipe-dragging\b/, "")}`,
+    });
+  }
+
+  // The real chat view's classes, without what belongs to its current state.
+  function previewShellClass() {
+    const skip = new Set(["is-swipe-card", "reading", "welcome", "is-filled"]);
+    return [...chatEl.classList].filter((name) => !skip.has(name)).concat("swipe-peek-chat").join(" ");
+  }
+
+  function placeSwipePeek(el, rect, host) {
+    el.style.left = `${rect.left - host.left}px`;
+    el.style.top = `${rect.top - host.top}px`;
+    el.style.width = `${rect.width}px`;
+    el.style.height = `${rect.height}px`;
+  }
+
+  // The preview card is the real chat view, built by the same code: a copy of its header (title,
+  // usage line), a log painted by addBubble (markdown, bubbles, collapsed tool chips, reply rows)
+  // and a copy of its composer (placeholder, attach / mic / send, agent and model pickers). Copies
+  // carry no ids and no listeners; the card is inert. Built once per chat and content (at prefetch
+  // or drag start), reused for every drag while it still matches; nothing is built per frame.
+  function buildSwipePeek(id, rect, host, view = swipePeekView(id)) {
+    const el = document.createElement("div");
+    el.className = "swipe-peek";
+    el.dataset.sessionId = id;
+    el.setAttribute("aria-hidden", "true");
+    el.setAttribute("inert", "");
+    placeSwipePeek(el, rect, host);
+    const shell = document.createElement("section");
+    shell.className = previewShellClass();
+    const head = headerEl ? stripPreviewIds(headerEl.cloneNode(true)) : document.createElement("header");
+    head.classList.remove("scrolled");
+    const stage = document.createElement("div");
+    stage.className = "stage";
+    const log = document.createElement("div");
+    log.className = "log";
+    stage.append(log, previewComposer());
+    shell.append(head, stage);
+    el.append(shell);
+    wrap.append(el);
+    fillSwipePeekEl(el, id, view);
+    // Markdown renders asynchronously and fonts arrive late: the card stays at its end as it grows.
+    if (typeof ResizeObserver === "function") {
+      el._watch = new ResizeObserver(() => bottomSwipePeek(el));
+      el._watch.observe(log);
+    }
+    document.fonts?.ready?.then(() => bottomSwipePeek(el));
+    return el;
+  }
+
+  // A copy of the real composer: same markup and look, nothing of this chat's state in it.
+  function previewComposer() {
+    const bar = stripPreviewIds(form.cloneNode(true));
+    bar.querySelectorAll(".scroll-bottom, .swipe-toast, .approval-stack, .attach-menu, input[type='file'], ha-dropdown-item").forEach((node) => node.remove());
+    bar.querySelectorAll(".next-row, .attach-row").forEach((node) => {
+      node.replaceChildren();
+      node.hidden = true;
+    });
+    bar.querySelectorAll(".listening").forEach((node) => node.classList.remove("listening"));
+    bar.querySelectorAll("[aria-expanded='true']").forEach((node) => node.setAttribute("aria-expanded", "false"));
+    const boxCopy = bar.querySelector(".composer-box");
+    if (boxCopy) for (const prop of ["transform", "transition", "willChange"]) boxCopy.style[prop] = "";
+    return bar;
+  }
+
+  function removeSwipePeek(el) {
+    el?._watch?.disconnect();
+    el?.remove();
+  }
+
+  // Back to its hidden resting place, ready for the next drag.
+  function parkSwipePeek(el) {
+    if (!el) return;
+    el.classList.remove("is-shown", "is-covering", "is-leaving");
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.borderRadius = "";
+  }
+
+  // The card for chat `id`: the prebuilt one if it still shows what the chat is now, else built.
+  function ensureSwipePeek(id, rect, host) {
+    const view = swipePeekView(id);
+    const key = swipePeekKeyOf(view, rect);
+    const card = peekCards.get(id);
+    if (card?.el.isConnected && card.key === key && !card.el.classList.contains("is-covering")) {
+      placeSwipePeek(card.el, rect, host);
+      return card.el;
+    }
+    if (card && !card.el.classList.contains("is-covering")) removeSwipePeek(card.el);
+    const el = buildSwipePeek(id, rect, host, view);
+    peekCards.set(id, { el, key, rect: { width: rect.width, height: rect.height } });
+    trimPeekCards([id]);
+    return el;
+  }
+
+  function trimPeekCards(keep = []) {
+    const busy = new Set([...keep, ...Object.values(swipeDrag?.peeks || {}).map((peek) => peek.id)]);
+    for (const [id, card] of [...peekCards]) {
+      if (peekCards.size <= SWIPE_PEEK_CARDS_MAX) break;
+      if (busy.has(id) || card.el.classList.contains("is-covering")) continue;
+      removeSwipePeek(card.el);
+      peekCards.delete(id);
+    }
+  }
+
+  // After a chat opened (or a switch): the two neighbours' cards built while the browser is idle.
+  let peekWarmTimer = 0;
+  function warmSwipePeeks() {
+    if (peekWarmTimer || !swipeAllowed() || !touchScreen()) return;
+    peekWarmTimer = window.setTimeout(() => {
+      const run = () => {
+        peekWarmTimer = 0;
+        if (swipeDrag || swipeSettling || !swipeAllowed() || !chatEl.isConnected || !chatVisible()) return;
+        const rect = chatEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const host = wrap.getBoundingClientRect();
+        const args = swipeCarouselArgs();
+        const ids = [swipeCarousel.peek("next", args), swipeCarousel.peek("prev", args)].filter(Boolean);
+        for (const id of ids) {
+          // Not loaded yet (the list came after the chat): its page fills the card when it arrives.
+          swipePrefetch(id);
+          ensureSwipePeek(id, rect, host);
+        }
+        for (const [id, card] of [...peekCards]) {
+          if (ids.includes(id) || card.el.classList.contains("is-covering")) continue;
+          removeSwipePeek(card.el);
+          peekCards.delete(id);
+        }
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 1200 });
+      else run();
+    }, 250);
+  }
+
+  // The preview shows the END of the chat, as the real view after the switch: newest message at
+  // the bottom, right above the composer. Laid out while still hidden, so it never shows the top.
+  function bottomSwipePeek(el) {
+    const view = el?.isConnected ? el.querySelector(":scope > .chat") : null;
+    if (!view) return;
+    view.scrollTop = swipePeekScrollTop(view.scrollHeight, view.clientHeight);
+    // The header's shadow, as syncHeaderShadow draws it on the real view.
+    view.querySelector(":scope > header")?.classList.toggle("scrolled", view.scrollTop > 0);
+    el.dataset.bottomAt = String(view.scrollHeight);
+  }
+
+  function fillSwipePeekEl(el, id, view = swipePeekView(id)) {
+    const shell = el.querySelector(":scope > .chat");
+    if (!shell) return;
+    const { plan } = view;
+    el.classList.toggle("is-loading", plan.skeleton);
+    // An empty chat opens in the welcome layout; a long one stands at the bottom (is-filled).
+    shell.classList.toggle("welcome", plan.empty);
+    shell.classList.toggle("is-filled", Boolean(plan.filled) && !plan.empty);
+    paintPreviewHeader(shell.querySelector(":scope > header"), view);
+    paintPreviewLog(shell.querySelector(".log"), view);
+    paintPreviewComposer(shell.querySelector(".composer"), view);
+    bottomSwipePeek(el);
+  }
+
+  function paintPreviewHeader(head, view) {
+    if (!head) return;
+    const title = head.querySelector(".title");
+    if (title) title.textContent = displayTitle(view.plan.title);
+    paintPreviewUsage(head.querySelector(".chat-usage"), view);
+  }
+
+  function paintPreviewUsage(line, view) {
+    if (!line) return;
+    line.replaceChildren();
+    line.title = "";
+    line.hidden = true;
+    if (view.usage) showChatSummary(view.usage, { el: line, agentId: view.choice.agentId });
+  }
+
+  // The newest messages through the real renderer (addBubble, settleTools, the reply rows).
+  function paintPreviewLog(log, view) {
+    if (!log) return;
+    const { plan } = view;
+    if (plan.skeleton) {
+      log.innerHTML = messageSkeleton();
+      return;
+    }
+    if (plan.empty) {
+      const note = document.createElement("p");
+      note.className = "empty";
+      note.textContent = t("empty");
+      log.replaceChildren(note);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const message of paintPlan(plan.messages)) {
+      addBubble(message.role, message.content, message.events, {
+        animate: false,
+        follow: false,
+        createdAt: message.createdAt,
+        part: message.part,
+        messageId: message.id,
+        parent: frag,
+        preview: true,
+      });
+    }
+    log.replaceChildren(frag);
+    settleTools(log);
+    paintReplyRows(replyEntries(log), { chatId: view.id, preview: true });
+    // The history button sits in the newest reply's row, as in the real view (inert here).
+    const last = log.querySelector(".reply-actions.is-last");
+    if (plan.hasActivity && last) last.insertBefore(previewHistoryButton(), last.querySelector(":scope > .reply-time"));
+  }
+
+  function previewHistoryButton() {
+    const btn = document.createElement("ha-icon-button");
+    btn.className = "history-chat";
+    btn.setAttribute("label", t("activity"));
+    btn.setAttribute("aria-label", t("activity"));
+    const icon = document.createElement("ha-icon");
+    icon.setAttribute("icon", "mdi:history");
+    btn.appendChild(icon);
+    return btn;
+  }
+
+  // The target chat's agent / model in the pickers, and its draft in the field.
+  function paintPreviewComposer(bar, view) {
+    if (!bar) return;
+    const { choice, draft } = view;
+    const picker = bar.querySelector(".agent-picker");
+    const agentMenuCopy = bar.querySelector(".agent-menu");
+    if (picker) picker.hidden = choice.hidden;
+    if (agentMenuCopy) agentMenuCopy.hidden = choice.hidden;
+    const agentCopy = bar.querySelector(".agent-menu .agent-trigger-label");
+    if (agentCopy) agentCopy.textContent = choice.agentText;
+    const modelMenuCopy = bar.querySelector(".model-menu");
+    if (modelMenuCopy) modelMenuCopy.hidden = choice.modelHidden;
+    const modelCopy = bar.querySelector(".model-trigger-label");
+    if (modelCopy) modelCopy.textContent = choice.modelText;
+    for (const input of bar.querySelectorAll(".message")) {
+      try {
+        input.value = draft;
+      } catch (_err) {
+        /* not upgraded yet */
+      }
+    }
+  }
+
+  // A neighbour arrived while its skeleton is on screen: fill it in. A card already showing
+  // messages is rebuilt at the next drag instead (no flash under the finger).
+  function fillSwipePeek(id) {
+    const card = peekCards.get(id);
+    if (!card) return;
+    if (card.el.classList.contains("is-loading")) {
+      const view = swipePeekView(id);
+      fillSwipePeekEl(card.el, id, view);
+      card.key = swipePeekKeyOf(view, card.rect);
+    } else {
+      card.key = "";
+    }
+  }
+
+  // Its usage line arrived: only the header line changes.
+  function fillSwipePeekUsage(id) {
+    const card = peekCards.get(id);
+    const line = card?.el.querySelector(":scope > .chat > header .chat-usage");
+    if (!line || card.el.classList.contains("is-covering")) return;
+    const view = swipePeekView(id);
+    paintPreviewUsage(line, view);
+    if (card.key) card.key = swipePeekKeyOf(view, card.rect);
+  }
+
+  function swipeTargetOf(dir) {
+    if (!swipeDrag) return "";
+    return swipeDrag.targets[swipeStepOf(dir)] || "";
+  }
+
+  function beginSwipeDrag() {
+    dropSwipeDrag();
+    const rect = chatEl.getBoundingClientRect();
+    const host = wrap.getBoundingClientRect();
+    const args = swipeCarouselArgs();
+    const targets = { next: swipeCarousel.peek("next", args), prev: swipeCarousel.peek("prev", args) };
+    // "right" (next) comes in from the left, "left" (back) from the right.
+    const peeks = {};
+    for (const dir of ["right", "left"]) {
+      const id = targets[swipeStepOf(dir)];
+      if (id) peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
+    }
+    swipeDrag = { width: rect.width || 1, targets, peeks, dx: 0, raf: 0 };
+    swipePrefetch(targets.next);
+    swipePrefetch(targets.prev);
+    closeAttachMenu();
+    wrap.classList.add("swipe-dragging");
+    chatEl.classList.add("is-swipe-card");
+  }
+
+  function paintSwipeCards(frame, dir) {
+    chatEl.style.transform = `translate3d(${frame.x}px, 0, 0) scale(${frame.scale})`;
+    chatEl.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
+    for (const [side, peek] of Object.entries(swipeDrag?.peeks || {})) {
+      const shown = side === dir && frame.peekX != null;
+      const was = peek.el.classList.contains("is-shown");
+      peek.el.classList.toggle("is-shown", shown);
+      if (!shown) continue;
+      // Coming into view: still at the end (fonts or a late fill may have grown it).
+      if (!was) {
+        const view = peek.el.querySelector(":scope > .chat");
+        if (view && String(view.scrollHeight) !== peek.el.dataset.bottomAt) bottomSwipePeek(peek.el);
+      }
+      peek.el.style.transform = `translate3d(${frame.peekX}px, 0, 0) scale(${frame.scale})`;
+      peek.el.style.borderRadius = frame.radius ? `${frame.radius}px` : "";
+    }
+  }
+
+  // One write per frame, whatever the pointer rate.
+  function moveSwipeDrag(dx) {
+    if (!swipeDrag) return;
+    swipeDrag.dx = dx;
+    if (swipeDrag.raf) return;
+    swipeDrag.raf = requestAnimationFrame(() => {
+      if (!swipeDrag) return;
+      swipeDrag.raf = 0;
+      const dir = swipeDirOf(swipeDrag.dx);
+      paintSwipeCards(swipeFrame(swipeDrag.dx, swipeDrag.width, { hasTarget: Boolean(swipeTargetOf(dir)) }), dir);
+    });
+  }
+
+  function clearSwipeCard() {
+    chatEl.style.transition = "";
+    chatEl.style.transform = "";
+    chatEl.style.borderRadius = "";
+    chatEl.classList.remove("is-swipe-card");
+    wrap?.classList.remove("swipe-dragging");
+  }
+
+  // Drop the gesture at once (option off, cancelled, teardown): no animation.
+  function dropSwipeDrag() {
+    const drag = swipeDrag;
+    swipeDrag = null;
+    if (drag?.raf) cancelAnimationFrame(drag.raf);
+    // The cards stay (hidden) for the next drag; trimPeekCards / warmSwipePeeks drop stale ones.
+    for (const peek of Object.values(drag?.peeks || {})) parkSwipePeek(peek.el);
+    clearSwipeCard();
+  }
+
+  // Both cards to where they end (commit: open chat out, preview in; else back), ~250 ms ease-out.
+  function snapSwipeCards(commit, dir) {
+    const drag = swipeDrag;
+    if (drag?.raf) {
+      cancelAnimationFrame(drag.raf);
+      drag.raf = 0;
+    }
+    const to = swipeSnapTarget(commit, dir, drag?.width || 1);
+    const ms = swipeSnapMs(reduceMotion);
+    const peek = drag?.peeks[dir]?.el || null;
+    const moving = [chatEl, peek].filter(Boolean);
+    for (const el of moving) el.style.transition = ms ? `transform ${ms}ms ${SWIPE_SNAP_EASING}, border-radius ${ms}ms ${SWIPE_SNAP_EASING}` : "none";
+    if (ms) chatEl.getBoundingClientRect();
+    chatEl.style.transform = to.x ? `translate3d(${to.x}px, 0, 0)` : "translate3d(0, 0, 0)";
+    chatEl.style.borderRadius = "";
+    if (peek && to.peekX != null) {
+      peek.classList.add("is-shown");
+      peek.style.transform = `translate3d(${to.peekX}px, 0, 0)`;
+      peek.style.borderRadius = "";
+    }
+    return new Promise((resolve) => (ms ? window.setTimeout(resolve, ms + 20) : resolve()));
+  }
+
+  async function cancelSwipeDrag(dir) {
+    if (!swipeDrag) return;
+    swipeSettling = true;
+    const drag = swipeDrag;
+    try {
+      await snapSwipeCards(false, dir || swipeDirOf(drag.dx));
+    } finally {
+      if (swipeDrag === drag) dropSwipeDrag();
+      swipeSettling = false;
+    }
+  }
+
+  // Commit: the preview takes the place of the chat view, the chat opens the normal way under it
+  // (URL/history, cache, paged history, usage line, mark read), then the preview fades away.
+  async function commitSwipeDrag(dir) {
+    const drag = swipeDrag;
+    if (!drag) return;
+    swipeSettling = true;
+    try {
+      await finishSwipeCommit(drag, dir);
+    } finally {
+      swipeSettling = false;
+      if (swipeDrag === drag) dropSwipeDrag();
+    }
+    prefetchSwipeNeighbours();
+  }
+
+  async function finishSwipeCommit(drag, dir) {
+    markSwipeHintSeen();
+    navigator.vibrate?.(10);
+    await snapSwipeCards(true, dir);
+    const peek = drag.peeks[dir]?.el || null;
+    const id = swipeCarousel.step(swipeStepOf(dir), swipeCarouselArgs());
+    if (!id) return;
+    // Keep the preview; everything else of the gesture goes.
+    if (peek) peek.classList.add("is-covering");
+    for (const [side, other] of Object.entries(drag.peeks)) if (side !== dir) parkSwipePeek(other.el);
+    if (drag.raf) cancelAnimationFrame(drag.raf);
+    swipeDrag = null;
+    rememberOpenChat();
+    swipeOpen(id);
+    // The real view is under the preview now: back to its place without a transition.
+    chatEl.style.transition = "none";
+    clearSwipeCard();
+    const painted = Boolean(swipePeekRow(id));
+    if (!painted) await Promise.race([sessionLoad, new Promise((resolve) => window.setTimeout(resolve, 700))]);
+    // The real view stands at its bottom BEFORE the preview fades: no jump when it goes.
+    await settleSwipeBottom();
+    if (peek) {
+      // That chat is open now: its card is done (the next one for it is built when it is a neighbour).
+      if (peekCards.get(id)?.el === peek) peekCards.delete(id);
+      if (reduceMotion) removeSwipePeek(peek);
+      else {
+        peek.classList.add("is-leaving");
+        window.setTimeout(() => removeSwipePeek(peek), 180);
+      }
+    }
+  }
+
+  // Pin the freshly opened chat to its end and keep it there until its height stops changing
+  // (fonts, content-visibility bubbles rendering at real size), a few frames at most.
+  async function settleSwipeBottom() {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await Promise.race([document.fonts?.ready || null, new Promise((resolve) => window.setTimeout(resolve, 120))]);
+    clipToBottom();
+    let height = -1;
+    for (let i = 0; i < 8; i += 1) {
+      writeScrollTop(followMax());
+      lastScrollTop = chatEl.scrollTop;
+      await frame();
+      if (chatEl.scrollHeight === height && Math.abs(chatEl.scrollTop - followMax()) < 1) break;
+      height = chatEl.scrollHeight;
+    }
+    syncScrollBottomBtn();
+  }
+
+  function swipeToast(text, { hint = false } = {}) {
+    if (!form || !text) return;
+    window.clearTimeout(swipeToastTimer);
+    form.querySelector(".swipe-toast")?.remove();
+    const toast = document.createElement("div");
+    toast.className = `swipe-toast${hint ? " is-hint" : ""}`;
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    const label = document.createElement("span");
+    label.textContent = text;
+    toast.append(label);
+    form.append(toast);
+    requestAnimationFrame(() => toast.classList.add("is-visible"));
+    swipeToastTimer = window.setTimeout(() => {
+      toast.classList.remove("is-visible");
+      window.setTimeout(() => toast.remove(), 220);
+    }, hint ? 4200 : 1400);
+  }
+
+  function swipeHintSeen() {
+    try {
+      return localStorage.getItem(SWIPE_HINT_KEY) === "1";
+    } catch (_err) {
+      return swipeHintShown;
+    }
+  }
+
+  function markSwipeHintSeen() {
+    swipeHintShown = true;
+    try {
+      localStorage.setItem(SWIPE_HINT_KEY, "1");
+    } catch (_err) {
+      /* private mode */
+    }
+  }
+
+  // Once per browser: the first time a chat has a new reply while the composer is empty.
+  function maybeSwipeHint() {
+    if (!swipeReady || swipeHintShown || !form) return;
+    const show = wantsSwipeHint({
+      enabled: swipeAllowed() && chatVisible(),
+      touch: touchScreen(),
+      inputEmpty: composerEmpty(),
+      hasTarget: swipeTargets().length > 0,
+      seen: swipeHintSeen(),
+    });
+    if (!show) return;
+    markSwipeHintSeen();
+    swipeToast(t("swipe_hint"), { hint: true });
+    swipeNudge();
+  }
+
+  // The hint also shows the gesture: the whole chat view slides right (next) and springs back,
+  // twice. Reduced motion: text only.
+  function swipeNudge() {
+    const frames = swipeNudgeFrames(reduceMotion);
+    if (!frames.length || !chatEl || typeof chatEl.animate !== "function") return;
+    chatEl.animate(frames, { duration: SWIPE_NUDGE_MS, delay: 250, easing: "ease-out" });
+  }
+
+  function swipeOpen(id) {
+    closeAttachMenu();
+    swipeOpening = id;
+    openSession(id);
+  }
+
+  form.addEventListener("pointerdown", (event) => {
+    swipe = null;
+    if (swipeSettling || swipeDrag) return;
+    if (!swipeAllowed() || !inSwipeArea(event)) return;
+    swipe = swipeStart({
+      enabled: true,
+      pointerType: event.pointerType,
+      isPrimary: event.isPrimary,
+      x: event.clientX,
+      y: event.clientY,
+      width: window.innerWidth || document.documentElement?.clientWidth || 0,
+      inputEmpty: composerEmpty(),
+    });
+    if (!swipe) return;
+    swipe.pointerId = event.pointerId;
+    swipe.samples = swipeTrack([], event.timeStamp || performance.now(), event.clientX);
+  }, { capture: true, passive: true });
+  form.addEventListener("pointermove", (event) => {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const before = swipe.phase;
+    const samples = swipeTrack(swipe.samples, event.timeStamp || performance.now(), event.clientX);
+    swipe = { ...swipeMove(swipe, event.clientX, event.clientY), samples };
+    if (swipe.phase === "cancelled") {
+      if (before === "horizontal") cancelSwipeDrag();
+      swipe = null;
+      return;
+    }
+    if (swipe.phase !== "horizontal") return;
+    if (before !== "horizontal") beginSwipeDrag();
+    moveSwipeDrag(swipe.dx);
+  }, { capture: true, passive: true });
+  const endSwipe = (event) => {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const state = swipe;
+    swipe = null;
+    if (state.phase !== "horizontal") return;
+    // A horizontal drag is never a tap on mic, attach or send.
+    swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS;
+    if (event.type === "pointercancel") {
+      cancelSwipeDrag();
+      return;
+    }
+    const moved = swipeMove(state, event.clientX, event.clientY);
+    const samples = swipeTrack(state.samples, event.timeStamp || performance.now(), event.clientX);
+    const release = swipeRelease({
+      dx: moved.dx,
+      dy: moved.dy,
+      width: swipeDrag?.width || chatEl.clientWidth,
+      velocity: swipeVelocity(samples),
+      hasTarget: Boolean(swipeTargetOf(swipeDirOf(moved.dx))),
+    });
+    if (release.commit) commitSwipeDrag(release.dir);
+    else cancelSwipeDrag(release.dir);
+  };
+  form.addEventListener("pointerup", endSwipe, { capture: true, passive: true });
+  form.addEventListener("pointercancel", endSwipe, { capture: true, passive: true });
+  // While the view follows the finger: no text selection, no scroll, no synthetic click/focus.
+  form.addEventListener("touchmove", (event) => {
+    if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
+  }, { capture: true, passive: false });
+  form.addEventListener("touchend", (event) => {
+    if (performance.now() < swipeClickBlock && event.cancelable) event.preventDefault();
+  }, { capture: true, passive: false });
+  form.addEventListener("click", (event) => {
+    if (performance.now() >= swipeClickBlock) return;
+    swipeClickBlock = 0;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+  form.addEventListener("input", () => {
+    if (!composerEmpty()) return;
+    maybeSwipeHint();
+  });
+  teardown.push(() => {
+    window.clearTimeout(swipeToastTimer);
+    dropSwipeDrag();
+    window.clearTimeout(peekWarmTimer);
+    peekWarmTimer = 0;
+    peekCards.clear();
+    root.querySelectorAll(".swipe-peek").forEach((el) => removeSwipePeek(el));
+  });
+  swipeReady = true;
+
   // --- Attach menu (touch screens) ---
   let attachMenu = null;
 
@@ -7800,14 +9535,24 @@ export async function mountAiWorkspace(root, options = {}) {
     jumpToBottom();
   });
   const scrollBtnWatch = new ResizeObserver(() => {
+    // The chat's own box changed (rotation, resize): restore the anchor, no follow animation.
+    if (settleLayout()) {
+      syncScrollBottomBtn();
+      return;
+    }
+    onLogResize();
+    layoutKeeper.capture();
+  });
+  function onLogResize() {
     if (keyboardOpen || composerFocused()) {
       syncScrollBottomBtn();
       if (!pinBottom || holdFollow || !nearBottom()) return;
     }
     if (pinBottom && nearBottom()) followBottom();
     else syncScrollBottomBtn();
-  });
+  }
   scrollBtnWatch.observe(logEl);
+  scrollBtnWatch.observe(chatEl);
   teardown.push(() => scrollBtnWatch.disconnect());
 
   function startNewChat() {
@@ -7818,6 +9563,7 @@ export async function mountAiWorkspace(root, options = {}) {
     routeGen += 1;
     watchGen += 1;
     sessionId = "";
+    bindChatUsage("");
     if (!wasNew) switchComposer("");
     freshChat = true;
     setChatChoice("", "");
@@ -8143,8 +9889,10 @@ export async function mountAiWorkspace(root, options = {}) {
     return [...before, ...(cost ? [cost] : []), ...after].join(" · ");
   }
 
-  function applyTurnUsage(data) {
+  function applyTurnUsage(data, chatId = sessionId) {
     if (!data || !usageTracking) return;
+    // A turn of a chat that is no longer on screen does not paint this chat's header.
+    if (!usageBinding.owns(chatId, sessionId)) return;
     // A worker job's usage is stored on its own; the "last" line stays this turn's.
     if (chatUsageEl && showChatUsage && !data.worker) {
       const plan = isPlanItem(providerItems.find((item) => item.id === (data.agent_id || selectedAgent())));
@@ -8165,16 +9913,17 @@ export async function mountAiWorkspace(root, options = {}) {
 
   // The whole chat: new tokens (no cache reads) with units, then plan limits and/or the API-billed $
   // (2 decimals), turns. The full breakdown is the line's title.
-  function showChatSummary(summary) {
+  // el / agentId: the swipe preview paints another chat's line (its agent) into its header copy.
+  function showChatSummary(summary, { el = null, agentId = selectedAgent() } = {}) {
     const bits = {
       tokens: `${formatTokens(newTokens(summary))} ${t("usage_tokens")}`,
       turns: summary.turns ? `${summary.turns} ${turnWord(summary.turns)}` : "",
     };
-    const current = providerItems.find((item) => item.id === selectedAgent());
+    const current = providerItems.find((item) => item.id === agentId);
     const slot = headerCost(summary, providerItems, current);
     let cost = slot.cost == null ? "" : formatMoney(slot.cost);
     if (slot.missing && !slot.cost) cost = t("usage_unknown_cost");
-    let snap = slot.plan ? chatPlanSnap() : null;
+    let snap = slot.plan ? chatPlanSnap(agentId) : null;
     if (slot.plan && !snap) {
       // The chat's plan turns ran on another plan agent than the one picked now.
       for (const row of summary.by_agent || []) {
@@ -8182,31 +9931,59 @@ export async function mountAiWorkspace(root, options = {}) {
         if (snap) break;
       }
     }
+    if (el) {
+      paintUsageLine(el, "", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
+      return;
+    }
     setChatUsageLine("", bits, cost, snap, slot.plan, usageBreakdown(summary, breakdownLabels()));
     chatUsageShown.summary = summary;
   }
 
+  // The chat's usage summary as last loaded here (null: no turns yet), so the swipe preview and
+  // the switch after it show the line at once; the fresh answer replaces it.
+  function rememberChatUsage(id, summary) {
+    if (!id) return;
+    knownUsage.delete(id);
+    knownUsage.set(id, summary && summary.turns ? summary : null);
+    knownUsageAt.set(id, Date.now());
+    while (knownUsage.size > SWIPE_PEEK_STORE_MAX) {
+      const oldest = knownUsage.keys().next().value;
+      knownUsage.delete(oldest);
+      knownUsageAt.delete(oldest);
+    }
+  }
+
+  // Opening a chat: its known line at once (after the switch the header matches the preview).
+  function paintKnownUsage(id) {
+    if (!id || !chatUsageEl || !usageTracking || !showChatUsage || !knownUsage.has(id)) return;
+    if (!usageBinding.owns(id, sessionId)) return;
+    const summary = knownUsage.get(id);
+    if (summary) showChatSummary(summary);
+  }
+
   async function refreshChatUsage() {
+    bindChatUsage(sessionId);
     if (!chatUsageEl || !usageTracking || !showChatUsage) {
-      if (chatUsageEl) {
-        chatUsageEl.hidden = true;
-        chatUsageEl.textContent = "";
-      }
+      clearChatUsageLine();
       return;
     }
-    if (!sessionId) {
-      chatUsageEl.hidden = true;
-      chatUsageEl.textContent = "";
+    // A new chat has no turns: no line at all, never the last chat's numbers.
+    const ticket = usageBinding.ticket(sessionId);
+    if (!ticket) {
+      clearChatUsageLine();
       return;
     }
     try {
-      const resp = await apiFetch(`${API}/usage?session_id=${encodeURIComponent(sessionId)}`);
-      if (!resp?.ok) return;
+      const resp = await apiFetch(`${API}/usage?session_id=${encodeURIComponent(ticket.id)}`);
+      if (!resp?.ok || !usageBinding.accepts(ticket, sessionId)) return;
       const body = await resp.json();
       if (body.plan_quota && typeof body.plan_quota === "object") lastPlanQuota = body.plan_quota;
+      // The user switched chats (sidebar, back gesture) while this was on its way.
+      if (!usageBinding.accepts(ticket, sessionId)) return;
       const summary = body.session;
+      rememberChatUsage(ticket.id, summary);
       if (!summary || !summary.turns) {
-        chatUsageEl.hidden = true;
+        clearChatUsageLine();
         return;
       }
       showChatSummary(summary);
@@ -8985,6 +10762,7 @@ export async function mountAiWorkspace(root, options = {}) {
         apiFetch,
         openPath: openHaPath,
         openChat: (id) => goToSession(id),
+        confirm: askConfirm,
       });
     }
     await tasksPage.load();
@@ -9024,6 +10802,8 @@ export async function mountAiWorkspace(root, options = {}) {
   sessionsEl?.addEventListener("scroll", closeSessionMenu, { passive: true });
   listen(window, "keydown", (event) => {
     if (event.key !== "Escape") return;
+    // An open dialog takes the Escape itself (it cancels); nothing behind it closes as well.
+    if (root.querySelector("ha-dialog[open]")) return;
     if (wrap.classList.contains("history-open")) {
       closeHistory();
       return;
@@ -9040,7 +10820,6 @@ export async function mountAiWorkspace(root, options = {}) {
       closeUsageOverlay();
       return;
     }
-    if (root.querySelector("ha-dialog[open]")) return;
     if (root.querySelector(".session-more[aria-expanded='true'], .agent-trigger[aria-expanded='true']")) return;
     if (wrap.classList.contains("nav-open")) setNavOpen(false);
   });
@@ -9086,6 +10865,7 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(window, "focus", loadDictate);
   listen(window, "beforeunload", warnUnsaved);
   listen(window, "online", reconcileQueue);
+  listen(window, "online", retryRecovery);
   const reconcileTimer = window.setInterval(reconcileQueue, 10000);
   teardown.push(() => window.clearInterval(reconcileTimer));
   listen(document, "visibilitychange", () => {
@@ -9095,9 +10875,18 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!document.hidden) void refreshSessions();
     if (sessionId && chatVisible()) watchPending(sessionId);
     if (sessionId && chatVisible() && !document.hidden) refreshApprovals(sessionId);
+    if (!document.hidden) refreshPending();
     if (bannerEl && !bannerEl.hidden) loadProviders();
   });
+  listen(pendingOpen, "click", (event) => {
+    event.preventDefault();
+    pendingShown = !pendingShown;
+    syncApprovalsShown();
+  });
+  startPendingPoll();
   listen(window, "resize", () => {
+    // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
+    settleLayout();
     if (messageEl) resizeComposer();
   });
   listen(document, "visibilitychange", onSpeakVisibility);
@@ -9108,6 +10897,12 @@ export async function mountAiWorkspace(root, options = {}) {
   listen(window, "pageshow", () => {
     if (sessionId && chatVisible()) watchPending(sessionId);
     if (sessionId && chatVisible()) refreshApprovals(sessionId);
+    refreshPending();
+  });
+  // Android app (WebView) back in front: not every resume fires visibilitychange.
+  listen(window, "focus", () => {
+    if (!document.hidden) refreshPending();
+    retryRecovery();
   });
 
   const startRoute = compact || !routed ? { view: "chat", sessionId: "" } : workspaceRoute();
@@ -9164,7 +10959,7 @@ export async function mountAiWorkspace(root, options = {}) {
     destroyed = true;
     // Queued prompts of the open chat still go out there, also with the panel closed.
     if (openChat) sendQueueInBackground(openChat);
-    stopSpeech();
+    stopSpeech({ discard: true });
     watchGen += 1;
     routeGen += 1;
     for (const undo of teardown.splice(0)) undo();

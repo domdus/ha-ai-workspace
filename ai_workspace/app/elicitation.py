@@ -218,6 +218,8 @@ def _worker_card(job: dict[str, Any], approval: dict[str, Any]) -> dict[str, Any
         "command": text("command"),
         "workspace": str(job.get("workspace") or "").strip()[:120],
         "digest": text("digest", 64),
+        # When the worker asked: a job asks several times, each answer counts for its own request.
+        "requested_at": text("requested_at", 40),
     }
 
 

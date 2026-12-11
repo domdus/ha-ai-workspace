@@ -37,6 +37,11 @@
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
               "busy_input": "Zprávy během odpovědi",
+              "approval_notify": "Oznámení o schválení",
+              "job_followup": "Úlohy workeru se ozvou samy",
+              "new_chat_suggest": "Návrh nového chatu",
+              "new_chat_button": "Tlačítko „Pokračovat v novém chatu“ pod odpověďmi",
+              "swipe_unread": "Přejíždění mezi chaty",
               "enable_sidebar": "Zobrazit AI Workspace v postranním panelu",
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
@@ -49,6 +54,11 @@
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
               "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
+              "approval_notify": "Když úloha workeru čeká na vaše schválení a není otevřená žádná stránka AI Workspace: vypnuto (výchozí), oznámení Home Assistant, nebo oznámení plus push do companion aplikací.",
+              "job_followup": "Ve výchozím stavu zapnuto. Když úloha workeru, kterou tento chat spustil na pozadí, skončí nebo čeká na nové schválení, chat dostane krátké upozornění a agent sám podá zprávu. Není třeba psát \"Status\". Běžící odpověď se nikdy nepřeruší; upozornění počká, až skončí.",
+              "new_chat_suggest": "Ve výchozím stavu zapnuto. Když v chatu začnete nové téma s vlastním rozsahem, agent může navrhnout pokračovat v novém chatu; pod jeho odpovědí se objeví malý odkaz. Nikdy v prvních kolech chatu, nejvýše jednou za 10 kol a už ne v chatu, kde jste návrh skryli.",
+              "new_chat_button": "Ve výchozím stavu zapnuto. Pod každou hotovou odpovědí vedle předčítání tlačítko pokračuje touto odpovědí v novém chatu: vaše otázka a odpověď budou jeho první zprávou s odkazem na tento chat. Vypnuto tlačítko skryje. Nezávislé na „Návrh nového chatu“.",
+              "swipe_unread": "Ve výchozím stavu zapnuto. Na telefonu a tabletu přejetím doprava po prázdném poli zprávy přejdete na další chat, doleva zpět. Pořadí: chaty s novou odpovědí (nejnovější první), pak připnuté chaty, pak všechny ostatní podle poslední aktivity. Vypnuto vypne gesto i jeho jednorázovou nápovědu.",
               "enable_sidebar": "Přidá AI Workspace do postranního panelu Home Assistant. Vypnuto: správci mohou /ai-workspace stále otevřít přímo.",
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
@@ -154,6 +164,11 @@
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
               "busy_input": "Zprávy během odpovědi",
+              "approval_notify": "Oznámení o schválení",
+              "job_followup": "Úlohy workeru se ozvou samy",
+              "new_chat_suggest": "Návrh nového chatu",
+              "new_chat_button": "Tlačítko „Pokračovat v novém chatu“ pod odpověďmi",
+              "swipe_unread": "Přejíždění mezi chaty",
               "enable_sidebar": "Zobrazit AI Workspace v postranním panelu",
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
@@ -166,6 +181,11 @@
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
               "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
+              "approval_notify": "Když úloha workeru čeká na vaše schválení a není otevřená žádná stránka AI Workspace: vypnuto (výchozí), oznámení Home Assistant, nebo oznámení plus push do companion aplikací.",
+              "job_followup": "Ve výchozím stavu zapnuto. Když úloha workeru, kterou tento chat spustil na pozadí, skončí nebo čeká na nové schválení, chat dostane krátké upozornění a agent sám podá zprávu. Není třeba psát \"Status\". Běžící odpověď se nikdy nepřeruší; upozornění počká, až skončí.",
+              "new_chat_suggest": "Ve výchozím stavu zapnuto. Když v chatu začnete nové téma s vlastním rozsahem, agent může navrhnout pokračovat v novém chatu; pod jeho odpovědí se objeví malý odkaz. Nikdy v prvních kolech chatu, nejvýše jednou za 10 kol a už ne v chatu, kde jste návrh skryli.",
+              "new_chat_button": "Ve výchozím stavu zapnuto. Pod každou hotovou odpovědí vedle předčítání tlačítko pokračuje touto odpovědí v novém chatu: vaše otázka a odpověď budou jeho první zprávou s odkazem na tento chat. Vypnuto tlačítko skryje. Nezávislé na „Návrh nového chatu“.",
+              "swipe_unread": "Ve výchozím stavu zapnuto. Na telefonu a tabletu přejetím doprava po prázdném poli zprávy přejdete na další chat, doleva zpět. Pořadí: chaty s novou odpovědí (nejnovější první), pak připnuté chaty, pak všechny ostatní podle poslední aktivity. Vypnuto vypne gesto i jeho jednorázovou nápovědu.",
               "enable_sidebar": "Přidá AI Workspace do postranního panelu Home Assistant. Vypnuto: správci mohou /ai-workspace stále otevřít přímo.",
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
@@ -718,6 +738,13 @@
       "options": {
         "none": "Bez chatu",
         "task": "Chat úlohy"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Vypnuto",
+        "notification": "Oznámení",
+        "push": "Oznámení + push"
       }
     }
   },

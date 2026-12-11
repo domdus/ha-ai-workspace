@@ -37,8 +37,8 @@ CODEX_RUNTIME_OLD = (
 )
 _RUNTIME_KINDS = frozenset({"cursor", "claude", "codex"})
 OUTDATED_RUNTIME = (
-    "The AI Workspace Runtime is {have}, this integration is {want}. Update the Runtime "
-    "(App or Docker image) so Cursor and Claude SDK agents get the same fixes."
+    "The AI Workspace Runtime is {have}; AI Workspace {integration} needs Runtime {want} or newer. "
+    "Update the Runtime (App or Docker image)."
 )
 OUTDATED_RUNTIME_KEY = "outdated_runtime"
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:b(\d+))?")
@@ -53,28 +53,45 @@ def _version_key(text: str) -> tuple[int, int, int, int] | None:
     return int(major), int(minor), int(patch), int(beta) if beta else 1_000_000
 
 
-# The oldest Runtime this integration works with as intended. Raise it in a release that
-# changes the Runtime (ai_workspace/app), so older Runtimes get the update notice. A release
-# that only changes the integration leaves it, and no notice appears.
+# The Runtime has its own version (ai_workspace/config.yaml); it is bumped only when the Runtime
+# image changes, so "integration 1.6.4b18 + Runtime 1.6.4b17" is normal. MIN_RUNTIME is the
+# oldest Runtime this integration works with: raise it, in the same release, to the Runtime
+# version that brings a feature the integration needs. Older Runtimes get the update notice;
+# any Runtime at or above it is fine, whatever the integration version (see AGENTS.md).
 MIN_RUNTIME = "1.6.3"
 
 
-def runtime_notice(
-    runtime_version: str, integration_version: str = VERSION, min_runtime: str = ""
-) -> tuple[str, dict[str, str]] | None:
-    """Warn when the Runtime is a minor release behind, or older than min_runtime."""
-    want = _version_key(integration_version)
-    if want is None:
-        return None
+def runtime_ok(runtime_version: str, min_runtime: str = MIN_RUNTIME) -> bool:
+    """True when the Runtime is known and at least min_runtime. Never compared to VERSION."""
     have = _version_key(runtime_version)
+    if have is None:
+        return False
     floor = _version_key(min_runtime)
-    if have is not None:
-        if (have[0], have[1]) > (want[0], want[1]) or have >= want:
-            return None
-        if (have[0], have[1]) == (want[0], want[1]) and (floor is None or have >= floor):
-            return None
+    return floor is None or have >= floor
+
+
+def runtime_notice(
+    runtime_version: str, min_runtime: str = MIN_RUNTIME, integration_version: str = VERSION
+) -> tuple[str, dict[str, str]] | None:
+    """Update notice when the Runtime is older than min_runtime (or reports no version)."""
+    if runtime_ok(runtime_version, min_runtime):
+        return None
     have_label = str(runtime_version or "").strip()
-    return (OUTDATED_RUNTIME_KEY, {"have": have_label, "want": integration_version})
+    return (
+        OUTDATED_RUNTIME_KEY,
+        {"have": have_label, "want": str(min_runtime), "integration": str(integration_version)},
+    )
+
+
+def version_info(bucket: dict | None) -> dict[str, object]:
+    """Both versions side by side, for the health endpoint and diagnostics."""
+    runtime_version = str((bucket or {}).get("runtime_version") or "")
+    return {
+        "integration_version": VERSION,
+        "runtime_version": runtime_version,
+        "min_runtime": MIN_RUNTIME,
+        "runtime_ok": runtime_ok(runtime_version),
+    }
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -439,12 +456,13 @@ async def async_bind_runtime(hass: HomeAssistant, bucket: dict | None = None, *,
             await async_merge_runtime_plan_quota(hass, plan_quota)
         except Exception:  # noqa: BLE001 - plan quota is extra; binding the Runtime must not fail on it.
             _LOGGER.warning("Could not store the Runtime's plan quota", exc_info=True)
-    notice = runtime_notice(data["runtime_version"], VERSION, MIN_RUNTIME)
+    notice = runtime_notice(data["runtime_version"])
     if notice and data.get("runtime_notice") != notice:
         _LOGGER.warning(
             OUTDATED_RUNTIME.format(
                 have=notice[1].get("have") or "older than 1.4.3",
                 want=notice[1]["want"],
+                integration=notice[1]["integration"],
             )
         )
     data["runtime_notice"] = notice

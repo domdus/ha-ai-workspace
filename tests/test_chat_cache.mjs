@@ -186,12 +186,15 @@ assert.equal((chatSrc.match(/`\$\{API\}\/ui`/g) || []).length, 1);
 assert.match(chatSrc, /sessionLoad\.then\(\(\) => whenIdle\(startDeferred\)\)/);
 assert.ok(!/\n  loadProviders\(\);\n  loadDictate\(\);\n/.test(chatSrc));
 assert.match(chatSrc, /readChatCache\(localStorage, chatCacheSlot\(\), id\)/);
-assert.match(chatSrc, /if \(!cached \|\| !sameChat\(cached, session\)\) paintSession\(session, gen\);/);
-assert.match(chatSrc, /prependOlder\(session\.messages, olderCount\(cached, session\)\)/);
+assert.match(
+  chatSrc,
+  /if \(!cached \|\| !sameChat\(cached, session\)\) paintSession\(\{ \.\.\.session, messages: chatHistory\.messages \}, gen\);/,
+);
+assert.match(chatSrc, /prependOlder\(chatHistory\.messages, olderCount\(cached, session\)\)/);
 assert.match(chatSrc, /clearChatCache\(localStorage, chatCacheSlot\(\), \{ id: session\.id \}\)/);
 
 // Unread dot: on rows, on the chat list buttons, live from the list poll, read when opened and visible.
-assert.match(chatSrc, /dot\.setAttribute\("aria-label", t\("unread_reply"\)\)/);
+assert.match(chatSrc, /paintUnreadMark\(row, on, t\("unread_reply"\)\)/);
 assert.match(chatSrc, /options\.onUnread\?\.\(unread\)/);
 assert.match(chatSrc, /busy \? SESSIONS_POLL_BUSY_MS : SESSIONS_POLL_IDLE_MS/);
 assert.match(chatSrc, /if \(sessionId === chatId\) markRead\(chatId\);/);

@@ -24,6 +24,11 @@ from .const import (
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
     CONF_BUSY_INPUT,
+    CONF_APPROVAL_NOTIFY,
+    CONF_JOB_FOLLOWUP,
+    CONF_NEW_CHAT_SUGGEST,
+    CONF_NEW_CHAT_BUTTON,
+    CONF_SWIPE_UNREAD,
     CONF_FALLBACK_AGENTS,
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_RETURN,
@@ -235,6 +240,11 @@ async def _build_settings(hass: HomeAssistant, entry: ConfigEntry) -> Settings:
         default_agent=str(data.get(CONF_DEFAULT_AGENT) or "").strip(),
         model_switcher=bool(data.get(CONF_MODEL_SWITCHER, False)),
         busy_input=_busy_input(data.get(CONF_BUSY_INPUT)),
+        approval_notify=_approval_notify(data.get(CONF_APPROVAL_NOTIFY)),
+        job_followup=bool(data.get(CONF_JOB_FOLLOWUP, True)),
+        new_chat_suggest=bool(data.get(CONF_NEW_CHAT_SUGGEST, True)),
+        new_chat_button=bool(data.get(CONF_NEW_CHAT_BUTTON, True)),
+        swipe_unread=bool(data.get(CONF_SWIPE_UNREAD, True)),
         fallback_enabled=bool(data.get(CONF_FALLBACK_ENABLED, False)),
         fallback_agents=_fallback_agents(data.get(CONF_FALLBACK_AGENTS)),
         fallback_return=_fallback_return(data.get(CONF_FALLBACK_RETURN)),
@@ -259,6 +269,12 @@ def _fallback_agents(value) -> tuple[str, ...]:
         if key and key not in out:
             out.append(key)
     return tuple(out)
+
+
+def _approval_notify(value) -> str:
+    from .pending_approvals import notify_mode_of
+
+    return notify_mode_of(value)
 
 
 def _busy_input(value) -> str:
@@ -618,6 +634,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_setup_house_map(hass, store, settings.house_map)
     await _prune_all_chats(hass, store, settings.keep_chats)
     entry.async_on_unload(entry.add_update_listener(_reload))
+    from .pending_approvals import start as start_pending_approvals, stop as stop_pending_approvals
+
+    start_pending_approvals(hass)
+    entry.async_on_unload(lambda: stop_pending_approvals(hass))
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     from .voice import resolved_overlay_tts
 

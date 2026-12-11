@@ -21,6 +21,9 @@ END
 # New tokens: everything but cache reads (uncached input + cache writes + output), per row.
 _NEW_TOKENS = f"MAX(0, ({_COUNTED_TOKENS}) - cache_read_tokens)"
 
+# UI history pages: newest slice for GET /sessions/{id}?limit=… (display only; prompts use list_messages).
+MESSAGES_PAGE_MAX = 200
+
 
 def _counted_tokens(
     prompt_tokens: int = 0,
@@ -116,6 +119,8 @@ class Session:
     # Newest message id the user has seen in this chat; an agent reply after it is unread.
     read_id: int = 0
     unread: bool = False
+    # The chat this one was continued from ("Continue in a new chat", new_chat.py), or "".
+    source_id: str = ""
 
 
 ACTIVITY_CAP = 30
@@ -239,6 +244,26 @@ class Store:
                 closed_at TEXT
             );
             CREATE INDEX IF NOT EXISTS approvals_session ON approvals(session_id, status);
+            CREATE TABLE IF NOT EXISTS new_chat_suggestions (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                brief TEXT NOT NULL,
+                turn INTEGER NOT NULL DEFAULT 0,
+                message_id INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'pending',
+                target TEXT NOT NULL DEFAULT '',
+                existing_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS new_chat_suggestions_session ON new_chat_suggestions(session_id);
+            CREATE TABLE IF NOT EXISTS approval_dismissals (
+                user_id TEXT NOT NULL,
+                approval_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, approval_id)
+            );
             """
         )
         cols = {row[1] for row in self._conn.execute("PRAGMA table_info(sessions)")}
@@ -246,12 +271,18 @@ class Store:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         if "model" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+        if "source_id" not in cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN source_id TEXT NOT NULL DEFAULT ''")
         if "read_id" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN read_id INTEGER NOT NULL DEFAULT 0")
             # Chats from before the update count as read: no dot on every old chat.
             self._conn.execute(
                 "UPDATE sessions SET read_id = COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.session_id = sessions.id), 0)"
             )
+        suggestion_cols = {row[1] for row in self._conn.execute("PRAGMA table_info(new_chat_suggestions)")}
+        if "existing_id" not in suggestion_cols:
+            # The agent may point a suggestion at an existing chat (1.6.4b11).
+            self._conn.execute("ALTER TABLE new_chat_suggestions ADD COLUMN existing_id TEXT NOT NULL DEFAULT ''")
         activity_cols = {row[1] for row in self._conn.execute("PRAGMA table_info(activity)")}
         if "session_id" not in activity_cols:
             self._conn.execute("ALTER TABLE activity ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
@@ -586,6 +617,57 @@ class Store:
             for row in rows
         ]
 
+    def list_messages_page(
+        self,
+        session_id: str,
+        *,
+        limit: int,
+        before: int | None = None,
+    ) -> tuple[list[ChatMessage], bool]:
+        """Newest ``limit`` rows, or older than ``before``. Returns (slice, has_older)."""
+        session_id = _text(session_id)
+        limit = max(1, min(int(limit), MESSAGES_PAGE_MAX))
+        before_id = int(before) if before is not None else None
+        with self._lock:
+            if before_id is not None:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE session_id = ? AND id < ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (session_id, before_id, limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE session_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (session_id, limit),
+                ).fetchall()
+            messages = [
+                ChatMessage(
+                    id=row["id"],
+                    session_id=row["session_id"],
+                    role=row["role"],
+                    content=row["content"],
+                    events=row["events"],
+                    created_at=row["created_at"],
+                )
+                for row in reversed(rows)
+            ]
+            if not messages:
+                return [], False
+            older = self._conn.execute(
+                "SELECT 1 FROM messages WHERE session_id = ? AND id < ? LIMIT 1",
+                (session_id, messages[0].id),
+            ).fetchone()
+        return messages, older is not None
+
     def has_session_activity(self, session_id: str) -> bool:
         session_id = _text(session_id)
         if not session_id:
@@ -604,6 +686,7 @@ class Store:
         with self._lock:
             self._conn.execute("DELETE FROM messages WHERE session_id = ?", (_text(session_id),))
             self._conn.execute("DELETE FROM approvals WHERE session_id = ?", (_text(session_id),))
+            self._conn.execute("DELETE FROM new_chat_suggestions WHERE session_id = ?", (_text(session_id),))
             self._conn.execute("DELETE FROM sessions WHERE id = ?", (_text(session_id),))
             self._conn.commit()
         return True
@@ -1267,6 +1350,54 @@ class Store:
             rows = self._conn.execute(query + " ORDER BY created_at, id", (_text(session_id),)).fetchall()
         return [dict(row) for row in rows]
 
+    def open_approvals(self) -> list[dict]:
+        """Every open card of every chat, and the ones of no chat (session_id "")."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at, id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def session_owner(self, session_id: str) -> str:
+        """The user a chat belongs to, or "" when there is no such chat."""
+        session_id = _text(session_id)
+        if not session_id:
+            return ""
+        with self._lock:
+            row = self._conn.execute("SELECT user_id FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return str(row[0]) if row else ""
+
+    def settled_approvals(self) -> list[dict]:
+        """Cards the user answered (allow/deny): a job still listed as waiting is not new.
+
+        Not "cancel"/"ended": an elicitation that closed with its tool call hands over to a polled card.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM approvals WHERE status IN ('accept', 'decline') ORDER BY created_at DESC LIMIT 500"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def dismiss_approval(self, user_id: str, item_id: str) -> None:
+        """The user closed an answered or stale card: it is not shown again on any device."""
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO approval_dismissals (user_id, approval_id, created_at) VALUES (?, ?, ?)",
+                (_text(user_id), _text(item_id), _now()),
+            )
+            self._conn.execute(
+                "DELETE FROM approval_dismissals WHERE rowid NOT IN "
+                "(SELECT rowid FROM approval_dismissals ORDER BY created_at DESC LIMIT 1000)"
+            )
+            self._conn.commit()
+
+    def dismissed_approvals(self, user_id: str) -> set[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT approval_id FROM approval_dismissals WHERE user_id = ?", (_text(user_id),)
+            ).fetchall()
+        return {str(row[0]) for row in rows}
+
     def close_approval(self, item_id: str, status: str) -> bool:
         """Mark an open card answered, expired or gone. False when it was not open any more."""
         with self._lock:
@@ -1276,6 +1407,95 @@ class Store:
             )
             self._conn.commit()
         return cur.rowcount > 0
+
+    # --- "Continue in a new chat" (new_chat.py) ------------------------------------------------
+
+    def count_user_messages(self, session_id: str) -> int:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'user'", (_text(session_id),)
+            ).fetchone()
+        return int(row[0] or 0) if row else 0
+
+    def list_new_chat_suggestions(self, session_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM new_chat_suggestions WHERE session_id = ? ORDER BY created_at, rowid",
+                (_text(session_id),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_new_chat_suggestion(self, item_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM new_chat_suggestions WHERE id = ?", (_text(item_id),)).fetchone()
+        return dict(row) if row else None
+
+    def add_new_chat_suggestion(
+        self, item_id: str, session_id: str, user_id: str, title: str, brief: str, turn: int, existing_id: str = ""
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO new_chat_suggestions
+                    (id, session_id, user_id, title, brief, turn, status, existing_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                """,
+                (
+                    _text(item_id), _text(session_id), _text(user_id), title, brief, int(turn),
+                    _text(existing_id), _now(),
+                ),
+            )
+            self._conn.commit()
+
+    def take_new_chat_suggestions(self, session_id: str) -> list[dict]:
+        """The suggestions this turn's agent made (status pending); they become "open"."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM new_chat_suggestions WHERE session_id = ? AND status = 'pending' ORDER BY created_at, rowid",
+                (_text(session_id),),
+            ).fetchall()
+            if rows:
+                self._conn.execute(
+                    "UPDATE new_chat_suggestions SET status = 'open' WHERE session_id = ? AND status = 'pending'",
+                    (_text(session_id),),
+                )
+                self._conn.commit()
+        return [{**dict(row), "status": "open"} for row in rows]
+
+    def update_new_chat_suggestion(self, item_id: str, **fields) -> None:
+        allowed = {key: value for key, value in fields.items() if key in ("status", "target", "message_id")}
+        if not allowed:
+            return
+        sets = ", ".join(f"{key} = ?" for key in allowed)
+        with self._lock:
+            self._conn.execute(
+                f"UPDATE new_chat_suggestions SET {sets} WHERE id = ?", (*allowed.values(), _text(item_id))
+            )
+            self._conn.commit()
+
+    def get_message(self, message_id: int) -> ChatMessage | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM messages WHERE id = ?", (int(message_id),)).fetchone()
+        if row is None:
+            return None
+        return ChatMessage(
+            id=row["id"],
+            session_id=row["session_id"],
+            role=row["role"],
+            content=row["content"],
+            events=row["events"],
+            created_at=row["created_at"],
+        )
+
+    def set_message_events(self, message_id: int, events: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE messages SET events = ? WHERE id = ?", (events, int(message_id)))
+            self._conn.commit()
+
+    def set_source(self, session_id: str, source_id: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE sessions SET source_id = ? WHERE id = ?", (_text(source_id), _text(session_id)))
+            self._conn.commit()
 
 
 def _restore_target(document: str) -> tuple[str, str, str]:
@@ -1357,4 +1577,5 @@ def _session(row: sqlite3.Row) -> Session:
         model=str(row["model"] or "") if "model" in row.keys() else "",
         read_id=read_id,
         unread=last_reply > read_id,
+        source_id=str(row["source_id"] or "") if "source_id" in keys else "",
     )

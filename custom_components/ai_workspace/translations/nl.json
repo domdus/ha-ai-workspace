@@ -37,6 +37,11 @@
               "default_agent": "Standaardagent",
               "model_switcher": "Modelkeuze tonen",
               "busy_input": "Berichten tijdens een antwoord",
+              "approval_notify": "Melding bij goedkeuring",
+              "job_followup": "Worker-jobs melden zich",
+              "new_chat_suggest": "Nieuwe chat voorstellen",
+              "new_chat_button": "Knop ‘Verder in nieuwe chat’ onder antwoorden",
+              "swipe_unread": "Vegen tussen chats",
               "enable_sidebar": "AI Workspace in de zijbalk tonen",
               "enable_overlay": "Zwevende AI-knop tonen",
               "enable_dictate": "Dicteerknop tonen",
@@ -49,6 +54,11 @@
               "default_agent": "Agent waarmee een nieuwe chat begint. Elke chat onthoudt de agent (en het model) die het laatst is gebruikt. Laatst gebruikt: de agent die je het laatst in deze browser koos. Staat Fallback aan, dan beslist de agentlijst daarvan.",
               "model_switcher": "Standaard uit. Voegt naast de agentkeuze een modelkeuze toe, zodat een chat een ander model van dezelfde agent kan gebruiken. Het model van de agent blijft de standaard.",
               "busy_input": "Wachtrij (standaard): een bericht dat je stuurt terwijl de agent nog antwoordt, gaat weg als het antwoord klaar is. Bijsturen: het gaat na de huidige stap van de agent in het lopende antwoord (een lopende toolaanroep wordt nooit afgebroken, er gaat niets van het antwoord verloren). Eindigt het antwoord eerder, dan komt het bericht in de wachtrij en wordt het daarna één keer verstuurd.",
+              "approval_notify": "Als een worker-taak op je goedkeuring wacht en er geen AI Workspace-pagina open is: uit (standaard), een Home Assistant-melding, of een melding plus een push naar de companion-apps.",
+              "job_followup": "Standaard aan. Als een worker-job die deze chat op de achtergrond startte klaar is of op een nieuwe goedkeuring wacht, krijgt de chat een korte melding en rapporteert de agent zelf. Je hoeft geen \"Status\" te schrijven. Een lopend antwoord wordt nooit onderbroken; de melding wacht tot het klaar is.",
+              "new_chat_suggest": "Standaard aan. Als je in een chat een nieuw onderwerp met een eigen omvang begint, kan de agent voorstellen het in een nieuwe chat voort te zetten; onder zijn antwoord verschijnt een kleine link. Nooit in de eerste beurten van een chat, hooguit eens per 10 beurten en niet meer in een chat waarin je een voorstel hebt verborgen.",
+              "new_chat_button": "Standaard aan. Onder elk voltooid antwoord, naast voorlezen, zet een knop dat antwoord voort in een nieuwe chat: je vraag en het antwoord worden het eerste bericht, met een link naar deze chat. Uit verbergt de knop. Los van ‘Nieuwe chat voorstellen’.",
+              "swipe_unread": "Standaard aan. Op telefoon en tablet ga je door naar rechts te vegen over het lege berichtveld naar de volgende chat, naar links terug. Volgorde: chats met een nieuw antwoord (nieuwste eerst), dan vastgezette chats, dan alle andere op recentheid. Uit schakelt het gebaar en de eenmalige tip uit.",
               "enable_sidebar": "Voegt AI Workspace toe aan de zijbalk van Home Assistant. Uit: beheerders kunnen /ai-workspace nog steeds direct openen.",
               "enable_overlay": "Een ronde AI-knop in de hoek van elke Home Assistant-pagina, zodat je iets kunt vragen zonder de pagina te verlaten. Op Instellingen-pagina's staat hij hoger zodat hij geen andere knoppen bedekt.",
               "enable_dictate": "Microfoonknop in het berichtveld. Verberg hem als je nooit dicteert.",
@@ -154,6 +164,11 @@
               "default_agent": "Standaardagent",
               "model_switcher": "Modelkeuze tonen",
               "busy_input": "Berichten tijdens een antwoord",
+              "approval_notify": "Melding bij goedkeuring",
+              "job_followup": "Worker-jobs melden zich",
+              "new_chat_suggest": "Nieuwe chat voorstellen",
+              "new_chat_button": "Knop ‘Verder in nieuwe chat’ onder antwoorden",
+              "swipe_unread": "Vegen tussen chats",
               "enable_sidebar": "AI Workspace in de zijbalk tonen",
               "enable_overlay": "Zwevende AI-knop tonen",
               "enable_dictate": "Dicteerknop tonen",
@@ -166,6 +181,11 @@
               "default_agent": "Agent waarmee een nieuwe chat begint. Elke chat onthoudt de agent (en het model) die het laatst is gebruikt. Laatst gebruikt: de agent die je het laatst in deze browser koos. Staat Fallback aan, dan beslist de agentlijst daarvan.",
               "model_switcher": "Standaard uit. Voegt naast de agentkeuze een modelkeuze toe, zodat een chat een ander model van dezelfde agent kan gebruiken. Het model van de agent blijft de standaard.",
               "busy_input": "Wachtrij (standaard): een bericht dat je stuurt terwijl de agent nog antwoordt, gaat weg als het antwoord klaar is. Bijsturen: het gaat na de huidige stap van de agent in het lopende antwoord (een lopende toolaanroep wordt nooit afgebroken, er gaat niets van het antwoord verloren). Eindigt het antwoord eerder, dan komt het bericht in de wachtrij en wordt het daarna één keer verstuurd.",
+              "approval_notify": "Als een worker-taak op je goedkeuring wacht en er geen AI Workspace-pagina open is: uit (standaard), een Home Assistant-melding, of een melding plus een push naar de companion-apps.",
+              "job_followup": "Standaard aan. Als een worker-job die deze chat op de achtergrond startte klaar is of op een nieuwe goedkeuring wacht, krijgt de chat een korte melding en rapporteert de agent zelf. Je hoeft geen \"Status\" te schrijven. Een lopend antwoord wordt nooit onderbroken; de melding wacht tot het klaar is.",
+              "new_chat_suggest": "Standaard aan. Als je in een chat een nieuw onderwerp met een eigen omvang begint, kan de agent voorstellen het in een nieuwe chat voort te zetten; onder zijn antwoord verschijnt een kleine link. Nooit in de eerste beurten van een chat, hooguit eens per 10 beurten en niet meer in een chat waarin je een voorstel hebt verborgen.",
+              "new_chat_button": "Standaard aan. Onder elk voltooid antwoord, naast voorlezen, zet een knop dat antwoord voort in een nieuwe chat: je vraag en het antwoord worden het eerste bericht, met een link naar deze chat. Uit verbergt de knop. Los van ‘Nieuwe chat voorstellen’.",
+              "swipe_unread": "Standaard aan. Op telefoon en tablet ga je door naar rechts te vegen over het lege berichtveld naar de volgende chat, naar links terug. Volgorde: chats met een nieuw antwoord (nieuwste eerst), dan vastgezette chats, dan alle andere op recentheid. Uit schakelt het gebaar en de eenmalige tip uit.",
               "enable_sidebar": "Voegt AI Workspace toe aan de zijbalk van Home Assistant. Uit: beheerders kunnen /ai-workspace nog steeds direct openen.",
               "enable_overlay": "Een ronde AI-knop in de hoek van elke Home Assistant-pagina, zodat je iets kunt vragen zonder de pagina te verlaten. Op Instellingen-pagina's staat hij hoger zodat hij geen andere knoppen bedekt.",
               "enable_dictate": "Microfoonknop in het berichtveld. Verberg hem als je nooit dicteert.",
@@ -718,6 +738,13 @@
       "options": {
         "none": "Geen chat",
         "task": "Taakchat"
+      }
+    },
+    "approval_notify": {
+      "options": {
+        "off": "Uit",
+        "notification": "Melding",
+        "push": "Melding + push"
       }
     }
   },

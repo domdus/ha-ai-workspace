@@ -249,5 +249,6 @@ def test_runtime_clipping_keeps_the_excerpt_and_offers_the_chat_tools(monkeypatc
     asyncio.run(collect())
     assert note in sent["message"] and "y" * 1201 not in sent["message"]
     chats = sent["mcp"]["servers"]["chats"]
-    assert chats["url"].endswith("/api/ai_workspace/chats/mcp")
+    # The chat id rides along for suggest_new_chat (new_chat.py).
+    assert chats["url"].endswith("/api/ai_workspace/chats/mcp?session=s1")
     assert chats["headers"]["Authorization"] == "Bearer tok"

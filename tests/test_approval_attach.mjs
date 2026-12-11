@@ -81,7 +81,7 @@ assert.match(chat, /setAttribute\("role", "menuitem"\)/);
 assert.match(chat, /setAttribute\("aria-expanded", "true"\)/);
 assert.match(chat, /listen\(window, "pointerdown"/);
 // The approval card draws the blocks on every path (worker card and elicitation card).
-assert.match(chat, /blocks\.forEach\(\(view\) => card\.append\(approvalBlock\(view, data\.id\)\)\);[\s\S]*blocks\.forEach\(\(view\) => card\.append\(approvalBlock\(view, data\.id\)\)\);/);
+assert.match(chat, /blocks\.forEach\(\(view\) => body\.append\(approvalBlock\(view, data\.id\)\)\);[\s\S]*blocks\.forEach\(\(view\) => body\.append\(approvalBlock\(view, data\.id\)\)\);/);
 assert.match(chat, /setAttribute\("aria-expanded", "false"\)/);
 const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8");
 assert.match(css, /\.attach-menu \{/);
