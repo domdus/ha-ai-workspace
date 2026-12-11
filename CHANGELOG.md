@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4b28
+
+- **Unread dot in the chat list fixed:** after opening AI Workspace the chat list button could show the blue unread dot while no chat in the list had one (pinned or not). A row built when the list was drawn got its "unread" flag before its content was attached, so the flag was set but the dot was never drawn; it only appeared after the next quiet list poll (up to a minute), and every time the list was redrawn (new chat, new title, pin) the dots were lost again.
+- The row dot is now drawn after the row is complete, and the badge on the chat list buttons and in the panel header is computed from the rows that **show** a dot (a flagged row without its dot gets it first). Badge visible ⇔ at least one chat in the list shows the dot, in the pinned and normal section, anywhere in the list; live when a reply arrives and when a chat is read (also via swipe).
+- New regression test `tests/test_unread_marks.mjs`.
+- Integration and frontend only; Runtime stays **1.6.4b17** (no App update).
+
 ## 1.6.4b27
 
 - **Swipe preview shows the end of the chat:** while you drag, the neighbouring chat's preview now stands at its **bottom**, newest message right above the message box, exactly where the real chat will be after the switch. Before, a long last reply showed its beginning (texts were cut from the end and clamped to a few lines), so the view jumped when the card snapped in.

@@ -194,7 +194,7 @@ assert.match(chatSrc, /prependOlder\(chatHistory\.messages, olderCount\(cached, 
 assert.match(chatSrc, /clearChatCache\(localStorage, chatCacheSlot\(\), \{ id: session\.id \}\)/);
 
 // Unread dot: on rows, on the chat list buttons, live from the list poll, read when opened and visible.
-assert.match(chatSrc, /dot\.setAttribute\("aria-label", t\("unread_reply"\)\)/);
+assert.match(chatSrc, /paintUnreadMark\(row, on, t\("unread_reply"\)\)/);
 assert.match(chatSrc, /options\.onUnread\?\.\(unread\)/);
 assert.match(chatSrc, /busy \? SESSIONS_POLL_BUSY_MS : SESSIONS_POLL_IDLE_MS/);
 assert.match(chatSrc, /if \(sessionId === chatId\) markRead\(chatId\);/);

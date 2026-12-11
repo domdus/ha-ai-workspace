@@ -69,6 +69,7 @@ const {
   SWIPE_CLICK_BLOCK_MS,
   SWIPE_NUDGE_MS,
 } = await import(`./chat_swipe.js${CACHE}`);
+const { paintRowUnread: paintUnreadMark, unreadRowIds } = await import(`./unread_marks.js${CACHE}`);
 const { pollSession, recoveryStep, cutNoteKey } = await import(`./reply_recovery.js${CACHE}`);
 const {
   draftStoreKey,
@@ -5873,23 +5874,7 @@ export async function mountAiWorkspace(root, options = {}) {
   const readSent = new Map();
 
   function paintRowUnread(row, on) {
-    if (!row) return;
-    row.dataset.unread = on ? "1" : "0";
-    const item = row.querySelector(".session");
-    let dot = row.querySelector(".unread-dot");
-    if (!on) {
-      dot?.remove();
-      return;
-    }
-    if (dot || !item) return;
-    dot = document.createElement("span");
-    dot.className = "unread-dot";
-    dot.setAttribute("role", "img");
-    dot.setAttribute("aria-label", t("unread_reply"));
-    dot.title = t("unread_reply");
-    const label = item.querySelector(".item-text");
-    if (label) label.after(dot);
-    else item.prepend(dot);
+    paintUnreadMark(row, on, t("unread_reply"));
   }
 
   function setRowUnread(id, on) {
@@ -5903,9 +5888,9 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function syncUnreadBadge() {
-    const rows = [...(sessionsEl?.querySelectorAll(".session-row[data-unread='1']") || [])];
+    // Only rows that show their dot count, so the badge never points at a dot nobody can find.
     const unread = anyUnread(
-      rows.map((row) => ({ id: row.dataset.sessionId, unread: true })),
+      unreadRowIds(sessionsEl, t("unread_reply")).map((id) => ({ id, unread: true })),
       sessionId,
       chatVisible(),
     );
@@ -6033,7 +6018,6 @@ export async function mountAiWorkspace(root, options = {}) {
       label.after(mark);
     }
     const openHere = session.id === sessionId && chatVisible();
-    if (session.unread && !openHere) paintRowUnread(row, true);
     if (session.id === sessionId) {
       markSessionSelected(item, true);
       markSessionSelected(row, true);
@@ -6077,6 +6061,8 @@ export async function mountAiWorkspace(root, options = {}) {
     host.append(more);
     item.append(host);
     row.append(item);
+    // After the item is in the row: the dot goes into it (before, only the flag was set).
+    if (session.unread && !openHere) paintRowUnread(row, true);
     return row;
   }
 
