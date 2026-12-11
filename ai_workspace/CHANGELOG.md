@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.4
+
+Everything from 1.6.4b1 to 1.6.4b17; code identical to 1.6.4b17.
+
+- Prompt: external URLs as Markdown links, background worker jobs report back by themselves, suggest a new chat for an unrelated topic.
+- MCP elicitation: every approval request of a worker job counts on its own.
+
 ## 1.6.4b17
 
 - **Confirm dialogs in Home Assistant's look:** pure confirms have no close × any more, like HA's own "Delete automation?" box – heading, one sentence, **Cancel** and the action button. Applies to deleting a chat, deleting a task, the rollback "Restore" confirms and "Continue in a new chat" / "Continue in <chat>". The heading sits where it belongs, no gap where the × was. Escape and tapping the backdrop still cancel, exactly like **Cancel**.

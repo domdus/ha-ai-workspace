@@ -2,6 +2,34 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.4
+
+Everything from 1.6.4b1 to 1.6.4b29. Runtime **1.6.4** (same code as 1.6.4b17, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.4`); recommended, minimum stays 1.6.3.
+
+**New**
+- **Swipe between chats** (phones): drag the empty message box, the whole view follows with a live preview of the neighbouring chat. Option, on by default.
+- **Continue in a new chat:** button under every reply; agents may suggest a new or existing chat for an unrelated topic (option "Suggest a new chat").
+- **Worker jobs report back** in the chat by themselves when done, failed or waiting for approval (option, on by default).
+- **Pending approvals** independent of the chat turn: late and repeated job approvals get a card, plus "Allow for this job on this host".
+- **Approval notification** setting (`approval_notify`: off / notification / push).
+- **Separate Runtime version:** integration-only releases no longer trigger an App update; both versions in diagnostics and `/api/ai_workspace/health`.
+
+**Improved**
+- Long chats load paged (newest ~40 turns first) and render faster.
+- Rotation and resizing keep the reading position.
+- Cross-chat excerpts only on strong matches, at most one per message.
+- Confirm dialogs in HA look (no ×, Cancel button); deleting a task uses the app dialog.
+- Approval cards fit phone screens, Allow/Deny always reachable.
+- HA components theme: queue and steer chips share one shape.
+
+**Fixed**
+- Answered approval cards no longer come back; the × always works.
+- Bare URLs in bold/italic open the right address.
+- Back navigation shows the previous chat with its own usage line.
+- Dictation no longer refills the input after sending.
+- No false "reply cut off" after switching apps on Android; the note names the real cause.
+- Unread dots in the chat list match the header badge.
+
 ## 1.6.4b29
 
 - **Swipe preview looks exactly like the chat:** the neighbouring chat's card is now built by the same code as the real chat view, so the switch is invisible.
