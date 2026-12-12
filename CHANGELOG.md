@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b1
+
+- **Confirm dialogs get their close × back, top left in the heading row** (Home Assistant's dialog header, like the original rollback "Restore" confirm), and the separate **Cancel** button is gone. The ×, Escape and tapping the backdrop cancel. Applies to deleting a chat, deleting a task, the rollback confirms and "Continue in a new chat" / "Continue in <chat>". Reverts the 1.6.4b17 "no ×" look.
+- Only the action buttons sit bottom right, in **one row** also on a ~390px phone: new chat "In background" + **Switch**; existing chat "New chat" + "In background" + **Switch**; delete and rollback a red action button. Closing "Continue in a new chat" never dismisses the agent's suggestion.
+- Integration and frontend only; Runtime stays **1.6.4** (no App update).
+
 ## 1.6.4
 
 Everything from 1.6.4b1 to 1.6.4b29. Runtime **1.6.4** (same code as 1.6.4b17, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.4`); recommended, minimum stays 1.6.3.

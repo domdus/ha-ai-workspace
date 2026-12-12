@@ -386,7 +386,7 @@ export function mountTasksPage(el, options) {
     } else if (event.target.closest(".task-editor")) {
       options.openPath(`/config/automation/edit/${encodeURIComponent(row.id)}`);
     } else if (event.target.closest(".task-delete")) {
-      // The sidebar's chat-delete confirm (chat.js askConfirm): heading, one sentence, Cancel and a red Delete.
+      // The sidebar's chat-delete confirm (chat.js askConfirm): X and heading, one sentence, a red Delete.
       if (!(await options.confirm(s.delete_title, deleteText(row, s), s.delete))) return;
       try {
         await hass().callApi("DELETE", `config/automation/config/${encodeURIComponent(row.id)}`);

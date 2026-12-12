@@ -792,18 +792,6 @@ ha-button.new-chat {
   color: var(--primary-text-color);
 }
 
-/* Confirm heading without a close X (HA's dialog-box look): the title lines up with the text below. */
-.confirm-title {
-  display: block;
-  padding: 0 var(--ha-space-2, 8px);
-}
-
-@media all and (min-width: 450px) and (min-height: 500px) {
-  .confirm-title {
-    padding: 0 var(--ha-space-1, 4px);
-  }
-}
-
 .dialog-field,
 .ui-theme-standard .dialog-field {
   box-sizing: border-box;
@@ -3500,15 +3488,29 @@ ha-date-range-picker.usage-filter-dates {
   padding-inline: 0;
 }
 
-/* "Continue in a new chat": the rollback confirm's look (ha-dialog type "alert"). The plain buttons
-   share the footer's secondary slot and wrap to a second row on a narrow screen. */
+/* "Continue in a new chat": the action buttons stay in ONE row next to the primary button, also on a
+   ~390px phone (three buttons: New chat, In background, Switch). A bit wider than HA's small preset
+   (capped at 95vw by ha-dialog), tighter plain buttons; a long translation wraps inside its button. */
+.new-chat-dialog {
+  --ha-dialog-width-sm: 400px;
+}
+
 .new-chat-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+  gap: var(--ha-space-1, 4px);
   min-width: 0;
+}
+
+.new-chat-dialog ha-button {
+  --wa-form-control-padding-inline: var(--ha-space-3, 12px);
+  min-width: 0;
+}
+
+.new-chat-actions ha-button[appearance="plain"] {
+  --wa-form-control-padding-inline: var(--ha-space-2, 8px);
 }
 
 @media (max-width: 600px) {

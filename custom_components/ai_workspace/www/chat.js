@@ -3621,11 +3621,12 @@ export async function mountAiWorkspace(root, options = {}) {
     return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
   }
 
-  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): heading without
-  // a close X (HA's confirm look), one sentence, buttons bottom right; centered on phones too (type
-  // "alert"). The brief goes in as it is and the new chat is titled like every new chat. A suggestion
-  // naming an existing chat asks "Continue in <chat>?" first; "New chat" switches the dialog to the
-  // new-chat question. Cancel, Escape and the backdrop only close it (the suggestion stays).
+  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): close X and
+  // heading in one row (HA's dialog header), one sentence, only the action buttons bottom right in one
+  // row; centered on phones too (type "alert"). The brief goes in as it is and the new chat is titled
+  // like every new chat. A suggestion naming an existing chat asks "Continue in <chat>?" first; "New
+  // chat" switches the dialog to the new-chat question. The X, Escape and the backdrop only close it
+  // (the suggestion stays); there is no Cancel button.
   function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
     const owner = sessionId;
     if (!owner) return;
@@ -3635,12 +3636,11 @@ export async function mountAiWorkspace(root, options = {}) {
     dialog.setAttribute("width", "small");
     dialog.setAttribute("type", "alert");
     dialog.classList.add("new-chat-dialog");
-    const setHeading = confirmHeading(dialog, "");
     const copy = document.createElement("p");
     copy.className = "dialog-copy";
     const footer = document.createElement("ha-dialog-footer");
     footer.slot = "footer";
-    // The plain buttons share one slot that may wrap to a second row on a narrow screen.
+    // The plain buttons share one slot; with the primary button they stay in one row (chat.css).
     const plain = document.createElement("div");
     plain.className = "new-chat-actions";
     plain.slot = "secondaryAction";
@@ -3656,10 +3656,6 @@ export async function mountAiWorkspace(root, options = {}) {
       item.addEventListener("click", onClick);
       return item;
     };
-    // Cancel, Escape and the backdrop only close it (a suggestion stays).
-    const cancel = button(t("cancel"), () => {
-      dialog.open = false;
-    });
     const toNew = button(t("new_chat_choice_new"), () => render("new"));
     const background = button(t("new_chat_background"), () => start(true));
     const go = button(t("new_chat_switch"), () => start(false), true);
@@ -3669,14 +3665,14 @@ export async function mountAiWorkspace(root, options = {}) {
     function render(next) {
       mode = next;
       const view = confirmView(state, { mode, existing });
-      setHeading(t(view.heading));
+      dialog.setAttribute("header-title", t(view.heading));
       let text = view.text.key === "new_chat_confirm_existing"
         ? t(view.text.key, { title: shortTitle(displayTitle(view.text.title), 48) })
         : t(view.text.key, { topic: shortTitle(view.text.topic, 60) });
       const when = view.lastActive ? lastActive(view.lastActive, { locale: speechLanguage() }) : "";
       if (when) text += ` (${t("new_chat_last_active", { time: when })})`;
       copy.textContent = text;
-      plain.replaceChildren(cancel, ...(view.actions.includes("new") ? [toNew, background] : [background]));
+      plain.replaceChildren(...(view.actions.includes("new") ? [toNew, background] : [background]));
       sync();
     }
     function sync() {
@@ -5698,50 +5694,26 @@ export async function mountAiWorkspace(root, options = {}) {
     });
   }
 
-  // A pure confirm in Home Assistant's own look (its "Delete automation?" box): heading, no close X.
-  // The own ha-dialog-header replaces the default one (which carries the X); header-title stays as the
-  // accessible name. Escape and the backdrop still close the dialog, the same as Cancel.
-  function confirmHeading(dialog, title) {
-    const header = document.createElement("ha-dialog-header");
-    header.slot = "header";
-    const heading = document.createElement("span");
-    heading.slot = "title";
-    heading.className = "confirm-title";
-    header.append(heading);
-    dialog.append(header);
-    const set = (text) => {
-      heading.textContent = text;
-      dialog.setAttribute("header-title", text);
-    };
-    set(title);
-    return set;
-  }
-
+  // A simple confirm: close X and heading in one row (HA's dialog header), one sentence, only the red
+  // action button bottom right. The X, Escape and the backdrop cancel; there is no Cancel button.
   function askConfirm(title, body, confirmLabel) {
     return new Promise((resolve) => {
       const dialog = document.createElement("ha-dialog");
+      dialog.setAttribute("header-title", title);
       dialog.setAttribute("width", "small");
       dialog.setAttribute("type", "alert");
-      confirmHeading(dialog, title);
       const copy = document.createElement("p");
       copy.className = "dialog-copy";
       copy.textContent = body;
       const footer = document.createElement("ha-dialog-footer");
       footer.slot = "footer";
-      const cancel = document.createElement("ha-button");
-      cancel.setAttribute("appearance", "plain");
-      cancel.slot = "secondaryAction";
-      cancel.textContent = t("cancel");
       const ok = document.createElement("ha-button");
       ok.setAttribute("variant", "danger");
       ok.slot = "primaryAction";
       ok.textContent = confirmLabel;
-      footer.append(cancel, ok);
+      footer.append(ok);
       dialog.append(copy, footer);
       let confirmed = false;
-      cancel.addEventListener("click", () => {
-        dialog.open = false;
-      });
       ok.addEventListener("click", () => {
         confirmed = true;
         dialog.open = false;
