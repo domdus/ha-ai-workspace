@@ -10,7 +10,8 @@
  *   swipePeekPlan / createPeekStore – what the preview shows (cache or skeleton)
  *   swipePeekKey / stripPreviewIds  – reuse of a prebuilt preview card, clean clones of the real view
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
- *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
+ *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"; continues
+ *                                     after a pause instead of starting over (all chats reachable)
  *   swipeNudgeFrames                – the first-time hint animation
  */
 
@@ -322,8 +323,14 @@ export function unreadTargets(chats, currentId = "") {
  * A carousel over all chats with a frozen order. The first swipe of a sequence takes a snapshot:
  * [open chat, ...swipeOrder()]. "next" goes forward, "prev" back to where the sequence began;
  * no wrap-around, the ends bounce. Opening or reading a chat does not reshuffle it while swiping.
- * The snapshot is dropped after `ttl` ms without a swipe, when the open chat is no longer the one
- * the carousel stands on, or by reset() (a chat opened by other means).
+ *
+ * After `ttl` ms without a swipe the order is refreshed (new unread replies count), but the
+ * sequence CONTINUES where the carousel stands (1.6.5b4): the chats behind stay behind (prev), the
+ * ones not visited yet follow in the fresh order. Before, it started over from the top of the
+ * order, so "next" from the first pin went to the second and from the second back to the first:
+ * swiping at a reading pace never got past the pinned (and unread) chats.
+ * A fresh start only when the open chat is no longer the one the carousel stands on, or after
+ * reset() (a chat opened by other means).
  */
 export const SWIPE_SNAPSHOT_TTL_MS = 60_000;
 
@@ -332,8 +339,26 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
   let index = -1;
   let last = 0;
   let live = false;
-  const valid = (currentId, now) =>
-    live && now - last < ttl && String(currentId || "") === (index >= 0 ? ids[index] : "");
+  const standing = (current) => live && current === (index >= 0 ? ids[index] : "");
+  // The snapshot a swipe works on: kept, continued (expired) or new.
+  const plan = (current, build, now) => {
+    if (standing(current) && now - last < ttl) return { list: ids, at: index };
+    const order = ((typeof build === "function" ? build(current) : []) || []).map(String);
+    if (standing(current)) {
+      const behind = ids.slice(0, index + 1);
+      const seen = new Set(behind);
+      return { list: [...behind, ...order.filter((id) => id && !seen.has(id))], at: index };
+    }
+    return {
+      list: current ? [current, ...order.filter((id) => id && id !== current)] : order.filter(Boolean),
+      at: current ? 0 : -1,
+    };
+  };
+  const walk = (list, at, dir, exists) => {
+    const delta = dir === "next" ? 1 : -1;
+    for (let i = at + delta; i >= 0 && i < list.length; i += delta) if (exists(list[i])) return i;
+    return -1;
+  };
   return {
     /**
      * One swipe (step: "next" | "prev", see swipeStepOf). build(currentId) gives the current order (swipeOrder); exists(id) says the chat
@@ -341,20 +366,15 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
      */
     step(dir, { currentId = "", build, exists = () => true, now = Date.now() } = {}) {
       const current = String(currentId || "");
-      if (!valid(current, now)) {
-        const order = (typeof build === "function" ? build(current) : []) || [];
-        ids = current ? [current, ...order.filter((id) => id !== current)] : [...order];
-        index = current ? 0 : -1;
-        live = true;
-      }
+      const { list, at } = plan(current, build, now);
+      ids = list;
+      index = at;
+      live = true;
       last = now;
-      const delta = dir === "next" ? 1 : -1;
-      for (let at = index + delta; at >= 0 && at < ids.length; at += delta) {
-        if (!exists(ids[at])) continue;
-        index = at;
-        return ids[at];
-      }
-      return "";
+      const found = walk(ids, index, dir, exists);
+      if (found < 0) return "";
+      index = found;
+      return ids[found];
     },
     reset() {
       ids = [];
@@ -363,22 +383,24 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
     },
     /** A swipe in dir would go somewhere right now (no change to the snapshot). */
     peek(dir, { currentId = "", build, exists = () => true, now = Date.now() } = {}) {
-      const current = String(currentId || "");
-      let list = ids;
-      let at = index;
-      if (!valid(current, now)) {
-        const order = (typeof build === "function" ? build(current) : []) || [];
-        list = current ? [current, ...order.filter((id) => id !== current)] : [...order];
-        at = current ? 0 : -1;
-      }
-      const delta = dir === "next" ? 1 : -1;
-      for (let i = at + delta; i >= 0 && i < list.length; i += delta) if (exists(list[i])) return list[i];
-      return "";
+      const { list, at } = plan(String(currentId || ""), build, now);
+      const found = walk(list, at, dir, exists);
+      return found < 0 ? "" : list[found];
     },
     get snapshot() {
       return live ? { ids: [...ids], index, at: last } : null;
     },
   };
+}
+
+/**
+ * One carousel per page (the module is loaded once): a remount of the chat view (settings
+ * change, the app coming back) keeps the swipe sequence instead of starting over at the top.
+ */
+let sharedCarousel = null;
+export function sharedSwipeCarousel() {
+  if (!sharedCarousel) sharedCarousel = createSwipeCarousel();
+  return sharedCarousel;
 }
 
 // First-time hint: the chat view slides ~40px to the right (towards "next") and springs back, twice.

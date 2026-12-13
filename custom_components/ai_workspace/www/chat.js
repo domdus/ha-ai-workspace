@@ -68,7 +68,7 @@ const {
   SWIPE_PEEK_STORE_MAX,
   SWIPE_SNAP_EASING,
   swipeOrder,
-  createSwipeCarousel,
+  sharedSwipeCarousel,
   swipeNudgeFrames,
   wantsSwipeHint,
   SWIPE_HINT_KEY,
@@ -1435,7 +1435,7 @@ export async function mountAiWorkspace(root, options = {}) {
   let swipeOpening = "";
   let swipeDrag = null;
   let swipeSettling = false;
-  const swipeCarousel = createSwipeCarousel();
+  const swipeCarousel = sharedSwipeCarousel();
   // Newest pages of neighbouring chats for the swipe preview (memory only, chat_swipe.js).
   const peekStore = createPeekStore();
   const peekLoads = new Map();
@@ -6296,7 +6296,8 @@ export async function mountAiWorkspace(root, options = {}) {
 
   async function openSession(id, fromUrl = false) {
     // Opened by other means (chat list, link, back button): the next swipe takes a fresh order.
-    if (id !== swipeOpening && id !== sessionId) swipeCarousel.reset();
+    // Not the first chat of a (re)mount: the page-wide carousel goes on where it stood.
+    if (id !== swipeOpening && sessionId && id !== sessionId) swipeCarousel.reset();
     swipeOpening = "";
     const work = loadSession(id, fromUrl);
     sessionLoad = work.then(() => {}, () => {});

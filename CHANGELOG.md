@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b4
+
+- **Composer swipe reaches every chat again**, not only the pinned (and unread) ones. Cause: after a minute without a swipe (reading a chat) or a remount of the chat view, the carousel started over at the top of the order – "next" from the first pin went to the second, from the second back to the first, so unpinned chats were never reached.
+- Now the sequence continues where it stands: chats already seen stay behind (swipe back), the rest follows in the order unread → pinned → all other chats by recency; a new unread reply comes next. One carousel per page, so a remount keeps it. Previews stay lazy (only the two neighbours, bounded cache).
+- Frontend only; Runtime stays **1.6.5b2** (no App update).
+
 ## 1.6.5b3
 
 - **Push notifications** to the Home Assistant companion app when something happens in a chat you are not looking at: a finished reply (also background and job notice turns), a worker job result, a waiting approval ("Freigabe nötig: ssh root@host …").
