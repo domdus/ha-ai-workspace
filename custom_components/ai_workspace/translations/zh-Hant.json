@@ -68,6 +68,24 @@
               "keep_chats": "每人保留的最新未釘選聊天數。較舊的會被刪除，以免清單無限增長。釘選聊天一律保留。預設 30。"
             }
           },
+          "push": {
+            "name": "推播通知",
+            "description": "當你未在查看的聊天中發生事情時，推播到 Home Assistant 應用程式。",
+            "data": {
+              "push_notify": "推播通知",
+              "push_replies": "已完成的回覆",
+              "push_jobs": "Worker 工作結果",
+              "push_approvals": "等待中的核准",
+              "push_targets": "目標"
+            },
+            "data_description": {
+              "push_notify": "預設開啟。只有當你開啟的頁面都沒有顯示該聊天時才會推播；事件發生幾秒後會再次檢查。每個聊天一則通知，下一則會取代它；開啟聊天會將其清除。任務使用自己的通知目標。",
+              "push_replies": "預設開啟。回覆已完成（也包括在背景啟動的聊天和對自動工作通知的回覆）。推播會顯示回覆的前幾個字。",
+              "push_jobs": "預設開啟。該聊天的背景 worker 工作已結束。",
+              "push_approvals": "預設開啟。聊天中有一張核准卡片在等待：工具、user@host 和指令。",
+              "push_targets": "留空（預設）：聊天使用者註冊的應用程式（notify.mobile_app_…）。在此選擇 notify 服務以改為傳送給它們。"
+            }
+          },
           "cost": {
             "name": "費用和權杖",
             "description": "每則訊息傳送的內容以及如何記錄花費。",
@@ -207,6 +225,24 @@
               "fallback_enabled": "預設關閉。停止回覆、工具失敗、拒絕回答或錯誤請求都不會切換代理。",
               "fallback_agents": "僅在啟用備援時使用；在啟用備援並儲存之前，此清單只是建議。任務也遵循同一清單。 順序很重要：第一個是首選代理，新對話從它開始；其餘代理依由上而下的順序接手。拖曳代理即可變更順序。需要工作區或 shell 的任務只交給 Runtime 代理（Claude SDK、Cursor、Codex）。",
               "fallback_return": "關閉：對話留在接手的代理上。收到新訊息時：下一則訊息會再次嘗試首選代理。重設或等待之後：僅在其上限重設或等待時間（5、15、60 分鐘）過去之後。絕不在回覆中途切換。"
+            }
+          },
+          "push": {
+            "name": "推播通知",
+            "description": "當你未在查看的聊天中發生事情時，推播到 Home Assistant 應用程式。",
+            "data": {
+              "push_notify": "推播通知",
+              "push_replies": "已完成的回覆",
+              "push_jobs": "Worker 工作結果",
+              "push_approvals": "等待中的核准",
+              "push_targets": "目標"
+            },
+            "data_description": {
+              "push_notify": "預設開啟。只有當你開啟的頁面都沒有顯示該聊天時才會推播；事件發生幾秒後會再次檢查。每個聊天一則通知，下一則會取代它；開啟聊天會將其清除。任務使用自己的通知目標。",
+              "push_replies": "預設開啟。回覆已完成（也包括在背景啟動的聊天和對自動工作通知的回覆）。推播會顯示回覆的前幾個字。",
+              "push_jobs": "預設開啟。該聊天的背景 worker 工作已結束。",
+              "push_approvals": "預設開啟。聊天中有一張核准卡片在等待：工具、user@host 和指令。",
+              "push_targets": "留空（預設）：聊天使用者註冊的應用程式（notify.mobile_app_…）。在此選擇 notify 服務以改為傳送給它們。"
             }
           },
           "cost": {

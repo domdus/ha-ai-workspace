@@ -68,6 +68,24 @@
               "keep_chats": "Najnowsze nieprzypięte czaty zachowywane na osobę. Starsze są usuwane, żeby lista nie rosła bez końca. Przypięte czaty zostają zawsze. Domyślnie 30."
             }
           },
+          "push": {
+            "name": "Powiadomienia push",
+            "description": "Push do aplikacji Home Assistant, gdy coś dzieje się w czacie, którego nie oglądasz.",
+            "data": {
+              "push_notify": "Powiadomienia push",
+              "push_replies": "Zakończone odpowiedzi",
+              "push_jobs": "Wyniki zadań workera",
+              "push_approvals": "Oczekujące zatwierdzenia",
+              "push_targets": "Cele"
+            },
+            "data_description": {
+              "push_notify": "Domyślnie włączone. Push jest wysyłany tylko wtedy, gdy żadna z otwartych stron nie pokazuje tego czatu; kilka sekund po zdarzeniu jest to sprawdzane ponownie. Jedno powiadomienie na czat, następne je zastępuje; otwarcie czatu je usuwa. Zadania używają własnego celu powiadomień.",
+              "push_replies": "Domyślnie włączone. Odpowiedź jest gotowa (także czat uruchomiony w tle i odpowiedź na automatyczny komunikat zadania). Push pokazuje pierwsze słowa odpowiedzi.",
+              "push_jobs": "Domyślnie włączone. Zadanie workera w tle tego czatu zakończyło się.",
+              "push_approvals": "Domyślnie włączone. W czacie czeka karta zatwierdzenia: narzędzie, user@host i polecenie.",
+              "push_targets": "Puste (domyślnie): aplikacje zarejestrowane przez użytkownika czatu (notify.mobile_app_…). Wybierz tu usługi notify, aby wysyłać zamiast tego do nich."
+            }
+          },
           "cost": {
             "name": "Koszty i tokeny",
             "description": "Co wysyła każda wiadomość i jak śledzone są wydatki.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Domyślnie wyłączone. Zatrzymanie odpowiedzi, błąd narzędzia, odmowa lub błędne żądanie nigdy nie zmieniają agenta.",
               "fallback_agents": "Używana tylko przy włączonym zapasie; dopóki nie zapiszesz z włączonym zapasem, lista jest tylko propozycją. Zadania korzystają z tej samej listy. Kolejność ma znaczenie: pierwszy agent jest preferowany i od niego zaczynają się nowe czaty; pozostali przejmują od góry do dołu. Przeciągnij agenta, aby zmienić kolejność. Zadania wymagające przestrzeni roboczej lub powłoki trafiają tylko do agentów Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Wyłączone: czat zostaje przy agencie, który przejął. Przy nowej wiadomości: następna wiadomość znów próbuje preferowanego agenta. Po resecie lub czasie oczekiwania: dopiero gdy jego limit się zresetuje lub minie czas oczekiwania (5, 15, 60 minut). Nigdy w trakcie odpowiedzi."
+            }
+          },
+          "push": {
+            "name": "Powiadomienia push",
+            "description": "Push do aplikacji Home Assistant, gdy coś dzieje się w czacie, którego nie oglądasz.",
+            "data": {
+              "push_notify": "Powiadomienia push",
+              "push_replies": "Zakończone odpowiedzi",
+              "push_jobs": "Wyniki zadań workera",
+              "push_approvals": "Oczekujące zatwierdzenia",
+              "push_targets": "Cele"
+            },
+            "data_description": {
+              "push_notify": "Domyślnie włączone. Push jest wysyłany tylko wtedy, gdy żadna z otwartych stron nie pokazuje tego czatu; kilka sekund po zdarzeniu jest to sprawdzane ponownie. Jedno powiadomienie na czat, następne je zastępuje; otwarcie czatu je usuwa. Zadania używają własnego celu powiadomień.",
+              "push_replies": "Domyślnie włączone. Odpowiedź jest gotowa (także czat uruchomiony w tle i odpowiedź na automatyczny komunikat zadania). Push pokazuje pierwsze słowa odpowiedzi.",
+              "push_jobs": "Domyślnie włączone. Zadanie workera w tle tego czatu zakończyło się.",
+              "push_approvals": "Domyślnie włączone. W czacie czeka karta zatwierdzenia: narzędzie, user@host i polecenie.",
+              "push_targets": "Puste (domyślnie): aplikacje zarejestrowane przez użytkownika czatu (notify.mobile_app_…). Wybierz tu usługi notify, aby wysyłać zamiast tego do nich."
             }
           },
           "cost": {

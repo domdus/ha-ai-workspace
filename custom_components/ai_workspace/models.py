@@ -118,6 +118,12 @@ class Settings:
     approval_notify: str = "off"
     # Background worker jobs of a chat report back by themselves (job_followup.py).
     job_followup: bool = True
+    # Push to the companion app for chats nobody looks at (push_notify.py).
+    push_notify: bool = True
+    push_replies: bool = True
+    push_jobs: bool = True
+    push_approvals: bool = True
+    push_targets: tuple[str, ...] = ()
     # The agent may suggest continuing a new topic in its own chat (new_chat.py).
     new_chat_suggest: bool = True
     # The "Continue in a new chat" button under every finished reply.

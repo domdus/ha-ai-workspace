@@ -68,6 +68,24 @@
               "keep_chats": "Plej novaj nealpinglitaj babilejoj konservataj po persono. Pli malnovaj estas forigitaj, por ke la listo ne kresku senfine. Alpinglitaj babilejoj ĉiam restas. Defaŭlte 30."
             }
           },
+          "push": {
+            "name": "Puŝaj sciigoj",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo, kiun vi ne rigardas.",
+            "data": {
+              "push_notify": "Puŝaj sciigoj",
+              "push_replies": "Finitaj respondoj",
+              "push_jobs": "Rezultoj de laborist-taskoj",
+              "push_approvals": "Atendantaj aproboj",
+              "push_targets": "Celoj"
+            },
+            "data_description": {
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj malfermitaj paĝoj montras tiun babilon; kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
+              "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
+              "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",
+              "push_targets": "Malplena (defaŭlte): la aplikaĵoj registritaj de la uzanto de la babilo (notify.mobile_app_…). Elektu ĉi tie notify-servojn por sendi al ili anstataŭe."
+            }
+          },
           "cost": {
             "name": "Kosto kaj ĵetonoj",
             "description": "Kion ĉiu mesaĝo sendas kaj kiel elspezoj estas registrataj.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Defaŭlte malŝaltita. Haltigita respondo, fiaskanta ilo, rifuzo aŭ malĝusta peto neniam ŝanĝas la agenton.",
               "fallback_agents": "Uzata nur kiam rezervo estas ŝaltita; ĝis vi konservas kun ŝaltita rezervo, la listo estas nur propono. Taskoj sekvas la saman liston. La ordo gravas: la unua agento estas la preferata kaj novaj babiloj komenciĝas per ĝi; la aliaj transprenas de supre malsupren. Trenu agenton por ŝanĝi la ordon. Taskoj, kiuj bezonas laborspacon aŭ ŝelon, iras nur al Runtime-agentoj (Claude SDK, Cursor, Codex).",
               "fallback_return": "Malŝaltita: la babilo restas ĉe la agento, kiu transprenis. Ĉe nova mesaĝo: la sekva mesaĝo reprovas la preferatan agenton. Post restarigo aŭ atendo: nur kiam ĝia limo restariĝis aŭ la atendotempo (5, 15, 60 minutoj) pasis. Neniam meze de respondo."
+            }
+          },
+          "push": {
+            "name": "Puŝaj sciigoj",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo, kiun vi ne rigardas.",
+            "data": {
+              "push_notify": "Puŝaj sciigoj",
+              "push_replies": "Finitaj respondoj",
+              "push_jobs": "Rezultoj de laborist-taskoj",
+              "push_approvals": "Atendantaj aproboj",
+              "push_targets": "Celoj"
+            },
+            "data_description": {
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj malfermitaj paĝoj montras tiun babilon; kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
+              "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
+              "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",
+              "push_targets": "Malplena (defaŭlte): la aplikaĵoj registritaj de la uzanto de la babilo (notify.mobile_app_…). Elektu ĉi tie notify-servojn por sendi al ili anstataŭe."
             }
           },
           "cost": {

@@ -38,6 +38,11 @@ from .const import (
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
+    CONF_PUSH_NOTIFY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_JOBS,
+    CONF_PUSH_APPROVALS,
+    CONF_PUSH_TARGETS,
     CONF_NEW_CHAT_SUGGEST,
     CONF_NEW_CHAT_BUTTON,
     CONF_SWIPE_UNREAD,
@@ -103,6 +108,7 @@ SECTION_CHAT = "chat"
 SECTION_COST = "cost"
 SECTION_HOUSE = "house"
 SECTION_FALLBACK = "fallback"
+SECTION_PUSH = "push"
 # The "Last used" choice of the Default agent field. Stored as "", like before 1.6.1.
 LAST_USED = "last_used"
 _SHARED_KEYS = (
@@ -130,6 +136,11 @@ _SHARED_KEYS = (
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
+    CONF_PUSH_NOTIFY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_JOBS,
+    CONF_PUSH_APPROVALS,
+    CONF_PUSH_TARGETS,
     CONF_NEW_CHAT_SUGGEST,
     CONF_NEW_CHAT_BUTTON,
     CONF_SWIPE_UNREAD,
@@ -302,6 +313,39 @@ def _chat_schema(current: dict, agents: list | None = None) -> vol.Schema:
     )
 
 
+def _notify_services(hass: HomeAssistant | None) -> list[str]:
+    if hass is None:
+        return []
+    try:
+        return sorted(hass.services.async_services().get("notify", {}))
+    except Exception:  # noqa: BLE001 - the form still opens without the list
+        return []
+
+
+def _push_schema(current: dict, services: list[str] | None = None) -> vol.Schema:
+    """Push to the companion app for chats nobody looks at (push_notify.py): on by default."""
+    from .push_notify import explicit_targets
+
+    saved = explicit_targets(current.get(CONF_PUSH_TARGETS))
+    names = list(services or [])
+    names += [name for name in saved if name not in names]
+    return vol.Schema(
+        {
+            vol.Optional(CONF_PUSH_NOTIFY, default=bool(current.get(CONF_PUSH_NOTIFY, True))): cv.boolean,
+            vol.Optional(CONF_PUSH_REPLIES, default=bool(current.get(CONF_PUSH_REPLIES, True))): cv.boolean,
+            vol.Optional(CONF_PUSH_JOBS, default=bool(current.get(CONF_PUSH_JOBS, True))): cv.boolean,
+            vol.Optional(CONF_PUSH_APPROVALS, default=bool(current.get(CONF_PUSH_APPROVALS, True))): cv.boolean,
+            vol.Optional(CONF_PUSH_TARGETS, default=saved): SelectSelector(
+                SelectSelectorConfig(
+                    options=[{"value": name, "label": f"notify.{name}"} for name in names],
+                    multiple=True,
+                    mode="dropdown",
+                )
+            ),
+        }
+    )
+
+
 def _cost_schema(current: dict) -> vol.Schema:
     return vol.Schema(
         {
@@ -392,6 +436,10 @@ def _normalize(user_input: dict, hass: HomeAssistant | None = None) -> dict:
         if isinstance(raw, str):
             raw = [raw]
         out[CONF_FALLBACK_AGENTS] = list(dict.fromkeys(str(item) for item in raw if str(item or "").strip()))
+    if CONF_PUSH_TARGETS in out:
+        from .push_notify import explicit_targets
+
+        out[CONF_PUSH_TARGETS] = explicit_targets(out.get(CONF_PUSH_TARGETS))
     return out
 
 
@@ -469,7 +517,7 @@ def _flatten(user_input: dict) -> dict:
     if isinstance(prompt, dict) and CONF_NOTES_TEXT not in prompt:
         # The notes field was emptied.
         out[CONF_NOTES_TEXT] = ""
-    for key in (SECTION_MCP, SECTION_CHAT, SECTION_FALLBACK, SECTION_VOICE, SECTION_COST, SECTION_HOUSE, SECTION_PROMPT):
+    for key in (SECTION_MCP, SECTION_CHAT, SECTION_FALLBACK, SECTION_PUSH, SECTION_VOICE, SECTION_COST, SECTION_HOUSE, SECTION_PROMPT):
         nested = out.pop(key, None)
         if isinstance(nested, dict):
             out.update(nested)
@@ -563,6 +611,9 @@ async def _shared_form(
     fields[vol.Required(SECTION_CHAT)] = section(_chat_schema(defaults, agents), {"collapsed": False})
     if agents:
         fields[vol.Required(SECTION_FALLBACK)] = section(_fallback_schema(defaults, agents), {"collapsed": True})
+    fields[vol.Required(SECTION_PUSH)] = section(
+        _push_schema(defaults, _notify_services(hass)), {"collapsed": True}
+    )
     fields[vol.Optional(SECTION_VOICE, default=voice)] = _SideBySide(_voice_schema(voice, stt, tts))
     fields[vol.Required(SECTION_COST)] = section(_cost_schema(defaults), {"collapsed": True})
     fields[vol.Required(SECTION_HOUSE)] = section(_house_schema(defaults), {"collapsed": True})

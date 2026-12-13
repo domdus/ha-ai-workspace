@@ -68,6 +68,24 @@
               "keep_chats": "Chats no fijados más recientes que se conservan por persona. Los más antiguos se eliminan para que la lista no crezca sin fin. Los chats fijados se conservan siempre. Por defecto 30."
             }
           },
+          "push": {
+            "name": "Notificaciones push",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat que no estás mirando.",
+            "data": {
+              "push_notify": "Notificaciones push",
+              "push_replies": "Respuestas terminadas",
+              "push_jobs": "Resultados de trabajos del worker",
+              "push_approvals": "Aprobaciones pendientes",
+              "push_targets": "Destinos"
+            },
+            "data_description": {
+              "push_notify": "Activado por defecto. Solo se envía si ninguna de tus páginas abiertas muestra ese chat; unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
+              "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
+              "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",
+              "push_targets": "Vacío (por defecto): las apps registradas por el usuario del chat (notify.mobile_app_…). Elige aquí servicios notify para enviar a ellos en su lugar."
+            }
+          },
           "cost": {
             "name": "Coste y tokens",
             "description": "Qué envía cada mensaje y cómo se registra el gasto.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Desactivado por defecto. Detener una respuesta, una herramienta que falla, un rechazo o una petición incorrecta nunca cambian de agente.",
               "fallback_agents": "Solo se usa con el respaldo activado; hasta que guardes con el respaldo activado, la lista es solo una sugerencia. Las tareas siguen la misma lista. El orden cuenta: el primer agente es el preferido y los chats nuevos empiezan con él; los demás toman el relevo de arriba abajo. Arrastra un agente para cambiar el orden. Las tareas que necesitan un espacio de trabajo o un shell solo van a agentes Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Desactivado: el chat se queda con el agente que tomó el relevo. Con un mensaje nuevo: el siguiente mensaje vuelve a probar el agente preferido. Tras el restablecimiento o la espera: solo cuando se haya restablecido su límite o haya pasado la espera (5, 15, 60 minutos). Nunca a mitad de una respuesta."
+            }
+          },
+          "push": {
+            "name": "Notificaciones push",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat que no estás mirando.",
+            "data": {
+              "push_notify": "Notificaciones push",
+              "push_replies": "Respuestas terminadas",
+              "push_jobs": "Resultados de trabajos del worker",
+              "push_approvals": "Aprobaciones pendientes",
+              "push_targets": "Destinos"
+            },
+            "data_description": {
+              "push_notify": "Activado por defecto. Solo se envía si ninguna de tus páginas abiertas muestra ese chat; unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
+              "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
+              "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",
+              "push_targets": "Vacío (por defecto): las apps registradas por el usuario del chat (notify.mobile_app_…). Elige aquí servicios notify para enviar a ellos en su lugar."
             }
           },
           "cost": {

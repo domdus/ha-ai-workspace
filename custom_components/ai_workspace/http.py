@@ -2241,6 +2241,17 @@ class ChatView(HomeAssistantView):
                 if bool(getattr(settings, "change_history", True)):
                     await flush_logical_commit(hass, store, user_id, session.id)
                 _release_lock(data, session.id, lock)
+            if not unsent:
+                # Nobody looks at this chat: a push to the user's companion app (push_notify.py).
+                from .push_notify import notice_text, notify_event, preview, reply_kind
+
+                await notify_event(
+                    hass,
+                    session.id,
+                    reply_kind(notice),
+                    preview(answer) or notice_text(notice),
+                    user_id,
+                )
             if error is None and callable(suggest):
                 try:
                     raw = await asyncio.wait_for(suggest(message, ""), timeout=12)

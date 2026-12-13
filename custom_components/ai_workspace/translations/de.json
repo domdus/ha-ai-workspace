@@ -68,6 +68,24 @@
               "keep_chats": "Neueste nicht angeheftete Chats pro Person. Ältere werden gelöscht, damit die Liste nicht endlos wächst. Angeheftete Chats bleiben immer. Standard 30."
             }
           },
+          "push": {
+            "name": "Push-Benachrichtigungen",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, den du gerade nicht ansiehst.",
+            "data": {
+              "push_notify": "Push-Benachrichtigungen",
+              "push_replies": "Fertige Antworten",
+              "push_jobs": "Ergebnisse von Worker-Jobs",
+              "push_approvals": "Wartende Freigaben",
+              "push_targets": "Ziele"
+            },
+            "data_description": {
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn keine deiner offenen Seiten diesen Chat zeigt; ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
+              "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
+              "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",
+              "push_targets": "Leer (Standard): die Apps, die der Benutzer des Chats registriert hat (notify.mobile_app_…). Wähle hier Notify-Dienste, um stattdessen an diese zu senden."
+            }
+          },
           "cost": {
             "name": "Kosten und Tokens",
             "description": "Was jede Nachricht sendet und wie Ausgaben erfasst werden.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Standardmäßig aus. Eine gestoppte Antwort, ein fehlschlagendes Tool, eine Ablehnung oder eine fehlerhafte Anfrage wechseln nie den Agent.",
               "fallback_agents": "Gilt nur bei aktivem Fallback; bis du mit aktivem Fallback speicherst, ist die Liste nur ein Vorschlag. Aufgaben folgen derselben Liste. Die Reihenfolge zählt: Der erste Agent ist der bevorzugte, neue Chats starten mit ihm; die anderen übernehmen von oben nach unten. Ziehe einen Agenten, um die Reihenfolge zu ändern. Aufgaben, die einen Workspace oder eine Shell brauchen, gehen nur an Runtime-Agenten (Claude SDK, Cursor, Codex).",
               "fallback_return": "Aus: Der Chat bleibt beim Agent, der übernommen hat. Bei neuer Nachricht: Die nächste Nachricht versucht wieder den bevorzugten Agent. Nach Reset oder Wartezeit: erst wenn sein Limit zurückgesetzt ist oder die Wartezeit (5, 15, 60 Minuten) vorbei ist. Nie mitten in einer Antwort."
+            }
+          },
+          "push": {
+            "name": "Push-Benachrichtigungen",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, den du gerade nicht ansiehst.",
+            "data": {
+              "push_notify": "Push-Benachrichtigungen",
+              "push_replies": "Fertige Antworten",
+              "push_jobs": "Ergebnisse von Worker-Jobs",
+              "push_approvals": "Wartende Freigaben",
+              "push_targets": "Ziele"
+            },
+            "data_description": {
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn keine deiner offenen Seiten diesen Chat zeigt; ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
+              "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
+              "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",
+              "push_targets": "Leer (Standard): die Apps, die der Benutzer des Chats registriert hat (notify.mobile_app_…). Wähle hier Notify-Dienste, um stattdessen an diese zu senden."
             }
           },
           "cost": {

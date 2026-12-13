@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b3
+
+- **Push notifications** to the Home Assistant companion app when something happens in a chat you are not looking at: a finished reply (also background and job notice turns), a worker job result, a waiting approval ("Freigabe nötig: ssh root@host …").
+- Only when none of your pages shows that chat (pages report the visible chat every 15 s); checked again 5 s after the event. Tasks keep their own notify target.
+- Goes to the companion apps registered by the chat's user (`notify.mobile_app_…`), or to notify services picked in the options. Tapping opens the chat; one notification per chat (tag), cleared when you open it.
+- New options section **Push notifications**: master switch plus replies / job results / approvals (all on by default) and optional targets. All languages.
+- Integration and frontend only; Runtime stays **1.6.5b2** (no App update).
+
 ## 1.6.5b2
 
 - **Worker job notices arrive again** (field case "Totalausfall durch überbuchten Speicherpool"): the poller skipped every MCP connection without `agent_approve` – agent-worker offers it only with `APPROVAL_TOOL=true` (off by default), so its jobs were never watched. Now `agent_jobs` alone is enough; notices go out after the turn ends, also with no page open, once per job and state/approval. Without `agent_approve` the approval notice asks the agent to call `agent_job` once, which brings the approval card.

@@ -68,6 +68,24 @@
               "keep_chats": "Hər şəxs üçün saxlanılan ən yeni sancılmamış söhbətlər. Siyahı sonsuz böyüməsin deyə köhnələri silinir. Sancılmış söhbətlər həmişə saxlanılır. Defolt 30."
             }
           },
+          "push": {
+            "name": "Push bildirişləri",
+            "description": "Baxmadığınız söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "data": {
+              "push_notify": "Push bildirişləri",
+              "push_replies": "Bitmiş cavablar",
+              "push_jobs": "Worker iş nəticələri",
+              "push_approvals": "Gözləyən təsdiqlər",
+              "push_targets": "Hədəflər"
+            },
+            "data_description": {
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız açıq səhifələrinizdən heç biri həmin söhbəti göstərmədikdə gedir; hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
+              "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
+              "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",
+              "push_targets": "Boş (defolt): söhbət istifadəçisinin qeydiyyatdan keçirdiyi tətbiqlər (notify.mobile_app_…). Onların əvəzinə göndərmək üçün burada notify xidmətlərini seçin."
+            }
+          },
           "cost": {
             "name": "Xərc və tokenlər",
             "description": "Hər mesajın nə göndərdiyi və xərclərin necə izlənildiyi.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Defolt olaraq söndürülüb. Cavabı dayandırmaq, alət xətası, imtina və ya səhv sorğu heç vaxt agenti dəyişmir.",
               "fallback_agents": "Yalnız ehtiyat aktiv olduqda istifadə olunur; ehtiyat aktiv halda yadda saxlayana qədər siyahı sadəcə təklifdir. Tapşırıqlar da eyni siyahıya əməl edir. Sıra önəmlidir: birinci agent üstün agentdir və yeni söhbətlər onunla başlayır; digərləri yuxarıdan aşağı növbə ilə davam edir. Sıranı dəyişmək üçün agenti sürüşdürün. İş sahəsi və ya shell tələb edən tapşırıqlar yalnız Runtime agentlərinə (Claude SDK, Cursor, Codex) gedir.",
               "fallback_return": "Söndürülüb: söhbət davam edən agentdə qalır. Yeni mesajda: növbəti mesaj üstün agenti yenidən sınayır. Sıfırlanma və ya gözləmədən sonra: yalnız limiti sıfırlananda və ya gözləmə vaxtı (5, 15, 60 dəqiqə) keçəndə. Heç vaxt cavabın ortasında."
+            }
+          },
+          "push": {
+            "name": "Push bildirişləri",
+            "description": "Baxmadığınız söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "data": {
+              "push_notify": "Push bildirişləri",
+              "push_replies": "Bitmiş cavablar",
+              "push_jobs": "Worker iş nəticələri",
+              "push_approvals": "Gözləyən təsdiqlər",
+              "push_targets": "Hədəflər"
+            },
+            "data_description": {
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız açıq səhifələrinizdən heç biri həmin söhbəti göstərmədikdə gedir; hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
+              "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
+              "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",
+              "push_targets": "Boş (defolt): söhbət istifadəçisinin qeydiyyatdan keçirdiyi tətbiqlər (notify.mobile_app_…). Onların əvəzinə göndərmək üçün burada notify xidmətlərini seçin."
             }
           },
           "cost": {

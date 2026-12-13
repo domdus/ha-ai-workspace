@@ -68,6 +68,24 @@
               "keep_chats": "Discussions non épinglées les plus récentes conservées par personne. Les plus anciennes sont supprimées pour que la liste ne grossisse pas sans fin. Les discussions épinglées sont toujours conservées. Par défaut 30."
             }
           },
+          "push": {
+            "name": "Notifications push",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat que vous ne regardez pas.",
+            "data": {
+              "push_notify": "Notifications push",
+              "push_replies": "Réponses terminées",
+              "push_jobs": "Résultats des tâches du worker",
+              "push_approvals": "Approbations en attente",
+              "push_targets": "Cibles"
+            },
+            "data_description": {
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucune de vos pages ouvertes n'affiche ce chat ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
+              "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
+              "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",
+              "push_targets": "Vide (par défaut) : les apps enregistrées par l'utilisateur du chat (notify.mobile_app_…). Choisissez ici des services notify pour les utiliser à la place."
+            }
+          },
           "cost": {
             "name": "Coûts et jetons",
             "description": "Ce que chaque message envoie et comment les dépenses sont suivies.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Désactivé par défaut. Arrêter une réponse, un outil en échec, un refus ou une requête invalide ne change jamais d'agent.",
               "fallback_agents": "Utilisée uniquement si le secours est activé ; tant que vous n'enregistrez pas avec le secours activé, la liste n'est qu'une suggestion. Les tâches suivent la même liste. L'ordre compte : le premier agent est le préféré et les nouvelles discussions commencent avec lui ; les autres prennent le relais de haut en bas. Faites glisser un agent pour changer l'ordre. Les tâches qui demandent un espace de travail ou un shell ne vont qu'aux agents Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Désactivé : la discussion reste sur l'agent qui a pris le relais. À chaque nouveau message : le message suivant réessaie l'agent préféré. Après réinitialisation ou délai : seulement une fois sa limite réinitialisée ou le délai (5, 15, 60 minutes) écoulé. Jamais au milieu d'une réponse."
+            }
+          },
+          "push": {
+            "name": "Notifications push",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat que vous ne regardez pas.",
+            "data": {
+              "push_notify": "Notifications push",
+              "push_replies": "Réponses terminées",
+              "push_jobs": "Résultats des tâches du worker",
+              "push_approvals": "Approbations en attente",
+              "push_targets": "Cibles"
+            },
+            "data_description": {
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucune de vos pages ouvertes n'affiche ce chat ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
+              "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
+              "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",
+              "push_targets": "Vide (par défaut) : les apps enregistrées par l'utilisateur du chat (notify.mobile_app_…). Choisissez ici des services notify pour les utiliser à la place."
             }
           },
           "cost": {

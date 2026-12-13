@@ -312,6 +312,13 @@ CONF_BUSY_INPUT = "busy_input"
 # New worker approvals while no AI Workspace page is visible: off, notification, push.
 CONF_APPROVAL_NOTIFY = "approval_notify"
 CONF_JOB_FOLLOWUP = "job_followup"
+# Push to the companion app when something happens in a chat nobody looks at (push_notify.py).
+CONF_PUSH_NOTIFY = "push_notify"
+CONF_PUSH_REPLIES = "push_replies"
+CONF_PUSH_JOBS = "push_jobs"
+CONF_PUSH_APPROVALS = "push_approvals"
+# notify services picked by hand; empty = the companion apps of the chat's user.
+CONF_PUSH_TARGETS = "push_targets"
 # The agent may suggest continuing a new topic in its own chat (new_chat.py).
 CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
 # The "Continue in a new chat" button under every finished reply (new_chat.js, 1.6.4b15).

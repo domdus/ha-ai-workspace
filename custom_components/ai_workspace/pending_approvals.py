@@ -645,6 +645,11 @@ class PendingApprovals:
                 {"title": title, "message": text, "notification_id": f"{DOMAIN}_approval_{card.get('id')}"},
                 blocking=False,
             )
+            from .push_notify import KIND_APPROVAL, kind_enabled, notifier
+
+            if card.get("session_id") and notifier(self.hass) is not None and kind_enabled(settings, KIND_APPROVAL):
+                # The chat's user already gets a push for it (push_notify.py), with a link to the chat.
+                return
             if mode == "push":
                 for service in self.hass.services.async_services().get("notify", {}):
                     if service.startswith("mobile_app_"):

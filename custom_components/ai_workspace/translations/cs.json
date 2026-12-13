@@ -68,6 +68,24 @@
               "keep_chats": "Nejnovější nepřipnuté chaty uchované na osobu. Starší se mažou, aby seznam nerostl donekonečna. Připnuté chaty zůstanou vždy. Výchozí 30."
             }
           },
+          "push": {
+            "name": "Push oznámení",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, který právě nesledujete.",
+            "data": {
+              "push_notify": "Push oznámení",
+              "push_replies": "Dokončené odpovědi",
+              "push_jobs": "Výsledky úloh workeru",
+              "push_approvals": "Čekající schválení",
+              "push_targets": "Cíle"
+            },
+            "data_description": {
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když chat neukazuje žádná z vašich otevřených stránek; pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
+              "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
+              "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",
+              "push_targets": "Prázdné (výchozí): aplikace registrované uživatelem chatu (notify.mobile_app_…). Vyberte zde notify služby, chcete-li posílat místo toho na ně."
+            }
+          },
           "cost": {
             "name": "Náklady a tokeny",
             "description": "Co každá zpráva odesílá a jak se sledují výdaje.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Ve výchozím stavu vypnuto. Zastavená odpověď, selhání nástroje, odmítnutí nebo chybný požadavek nikdy agenta nemění.",
               "fallback_agents": "Platí jen při zapnuté záloze; dokud neuložíte se zapnutou zálohou, je seznam jen návrh. Úlohy se řídí stejným seznamem. Na pořadí záleží: první agent je preferovaný a nové chaty začínají s ním; ostatní přebírají shora dolů. Přetažením agenta změníte pořadí. Úlohy, které potřebují pracovní prostor nebo shell, jdou jen agentům Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Vypnuto: chat zůstane u agenta, který převzal. Při nové zprávě: další zpráva znovu zkusí preferovaného agenta. Po obnovení nebo čekání: až po obnovení jeho limitu nebo uplynutí čekací doby (5, 15, 60 minut). Nikdy uprostřed odpovědi."
+            }
+          },
+          "push": {
+            "name": "Push oznámení",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, který právě nesledujete.",
+            "data": {
+              "push_notify": "Push oznámení",
+              "push_replies": "Dokončené odpovědi",
+              "push_jobs": "Výsledky úloh workeru",
+              "push_approvals": "Čekající schválení",
+              "push_targets": "Cíle"
+            },
+            "data_description": {
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když chat neukazuje žádná z vašich otevřených stránek; pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
+              "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
+              "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",
+              "push_targets": "Prázdné (výchozí): aplikace registrované uživatelem chatu (notify.mobile_app_…). Vyberte zde notify služby, chcete-li posílat místo toho na ně."
             }
           },
           "cost": {

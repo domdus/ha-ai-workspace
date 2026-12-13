@@ -409,6 +409,8 @@ class JobFollowups:
         )
         if not self.enabled():
             # Off: states are still remembered, so turning it on does not replay old events.
+            # No notice turn will tell, so an ended job goes straight to the push (push_notify.py).
+            await self._push_ended(notices)
             notices = []
         queue_notices(self.pending, notices)
         prune(self.seen)
@@ -419,6 +421,15 @@ class JobFollowups:
                 "worker job %s of chat %s: %s (notice queued)", notice["job_id"], notice["session"], notice["state"]
             )
         return len(notices)
+
+    async def _push_ended(self, notices: list[dict[str, Any]]) -> None:
+        from .push_notify import KIND_JOB, notify_event, preview
+
+        language = str(getattr(getattr(self.hass, "config", None), "language", "") or "en")
+        for notice in notices:
+            if notice.get("state") in TERMINAL:
+                text = preview(notice_line(notice, language).strip("[]"))
+                await notify_event(self.hass, notice["session"], KIND_JOB, text)
 
     def _busy(self, session_id: str) -> bool:
         from .live_turn import live_turn

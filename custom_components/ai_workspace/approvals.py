@@ -189,6 +189,12 @@ async def _announce(hass: HomeAssistant, store, item_id: str, user_id: str, sess
         },
     )
     logger.info("approval card %s (%s) for chat %s", item_id, shown["kind"], session_id)
+    if session_id:
+        # Nobody looks at this chat: a push to the user's companion app (push_notify.py).
+        from .push_notify import KIND_APPROVAL, approval_text, notify_event
+
+        language = str(getattr(getattr(hass, "config", None), "language", "") or "en")
+        await notify_event(hass, session_id, KIND_APPROVAL, approval_text(shown, language), user_id)
     return shown
 
 
@@ -571,8 +577,39 @@ class PendingApprovalsView(HomeAssistantView):
         return response
 
 
+class PresenceView(HomeAssistantView):
+    """Which chat a page shows and whether it is visible (push_notify.py); a heartbeat every 15 s.
+
+    Body: {"client": page id, "session_id": chat on screen ("" = none), "visible": bool}.
+    """
+
+    url = "/api/ai_workspace/presence"
+    name = "api:ai_workspace:presence"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        from .push_notify import notifier
+
+        hass = _hass(request)
+        user_id = _user_id(request)
+        body = await _body(request)
+        client = _short(body.get("client"), 64)
+        session_id = _short(body.get("session_id"), 80)
+        visible = body.get("visible") is True
+        found = notifier(hass)
+        if found is not None and client:
+            if session_id and visible:
+                store = _data(hass).get("store")
+                owner = await hass.async_add_executor_job(store.session_owner, session_id) if store else ""
+                if owner != user_id:
+                    session_id = ""
+            await found.report(user_id, client, session_id, visible and bool(session_id))
+        return self.json({"ok": True})
+
+
 def register_approval_views(hass: HomeAssistant) -> None:
     hass.http.register_view(PendingApprovalsView)
+    hass.http.register_view(PresenceView)
     hass.http.register_view(ApprovalCallbackView)
     hass.http.register_view(SessionApprovalsView)
     hass.http.register_view(ApprovalAnswerView)

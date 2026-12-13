@@ -68,6 +68,24 @@
               "keep_chats": "Chat non fissate più recenti conservate per persona. Le più vecchie vengono eliminate così l'elenco non cresce all'infinito. Le chat fissate restano sempre. Predefinito 30."
             }
           },
+          "push": {
+            "name": "Notifiche push",
+            "description": "Push all'app di Home Assistant quando succede qualcosa in una chat che non stai guardando.",
+            "data": {
+              "push_notify": "Notifiche push",
+              "push_replies": "Risposte completate",
+              "push_jobs": "Risultati dei job del worker",
+              "push_approvals": "Approvazioni in attesa",
+              "push_targets": "Destinazioni"
+            },
+            "data_description": {
+              "push_notify": "Attivo per impostazione predefinita. Il push parte solo se nessuna delle tue pagine aperte mostra quella chat; pochi secondi dopo l'evento viene ricontrollato. Una notifica per chat, la successiva la sostituisce; aprire la chat la rimuove. Le attività usano la propria destinazione di notifica.",
+              "push_replies": "Attivo per impostazione predefinita. Una risposta è completata (anche una chat avviata in background e la risposta a un avviso automatico di job). Il push mostra le prime parole della risposta.",
+              "push_jobs": "Attivo per impostazione predefinita. Un job del worker in background della chat è terminato.",
+              "push_approvals": "Attivo per impostazione predefinita. Nella chat attende una scheda di approvazione: strumento, user@host e il comando.",
+              "push_targets": "Vuoto (predefinito): le app registrate dall'utente della chat (notify.mobile_app_…). Scegli qui i servizi notify per inviare invece a questi."
+            }
+          },
           "cost": {
             "name": "Costi e token",
             "description": "Cosa invia ogni messaggio e come viene registrata la spesa.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Disattivato per impostazione predefinita. Fermare una risposta, uno strumento che fallisce, un rifiuto o una richiesta errata non cambiano mai agente.",
               "fallback_agents": "Usato solo con la riserva attiva; finché non salvi con la riserva attiva, l'elenco è solo un suggerimento. Le attività seguono lo stesso elenco. L'ordine conta: il primo agente è quello preferito e le nuove chat iniziano con lui; gli altri subentrano dall'alto in basso. Trascina un agente per cambiare l'ordine. Le attività che richiedono un workspace o una shell vanno solo agli agenti Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Disattivato: la chat resta sull'agente subentrato. A ogni nuovo messaggio: il messaggio successivo riprova l'agente preferito. Dopo il reset o l'attesa: solo quando il suo limite è stato ripristinato o l'attesa (5, 15, 60 minuti) è passata. Mai a metà di una risposta."
+            }
+          },
+          "push": {
+            "name": "Notifiche push",
+            "description": "Push all'app di Home Assistant quando succede qualcosa in una chat che non stai guardando.",
+            "data": {
+              "push_notify": "Notifiche push",
+              "push_replies": "Risposte completate",
+              "push_jobs": "Risultati dei job del worker",
+              "push_approvals": "Approvazioni in attesa",
+              "push_targets": "Destinazioni"
+            },
+            "data_description": {
+              "push_notify": "Attivo per impostazione predefinita. Il push parte solo se nessuna delle tue pagine aperte mostra quella chat; pochi secondi dopo l'evento viene ricontrollato. Una notifica per chat, la successiva la sostituisce; aprire la chat la rimuove. Le attività usano la propria destinazione di notifica.",
+              "push_replies": "Attivo per impostazione predefinita. Una risposta è completata (anche una chat avviata in background e la risposta a un avviso automatico di job). Il push mostra le prime parole della risposta.",
+              "push_jobs": "Attivo per impostazione predefinita. Un job del worker in background della chat è terminato.",
+              "push_approvals": "Attivo per impostazione predefinita. Nella chat attende una scheda di approvazione: strumento, user@host e il comando.",
+              "push_targets": "Vuoto (predefinito): le app registrate dall'utente della chat (notify.mobile_app_…). Scegli qui i servizi notify per inviare invece a questi."
             }
           },
           "cost": {
