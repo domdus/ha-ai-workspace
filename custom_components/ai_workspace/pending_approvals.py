@@ -350,6 +350,15 @@ def sync_jobs(store, server: str, jobs: list[dict[str, Any]], scopes: list[str],
         if not item_id:
             continue
         wanted.add(item_id)
+        # The worker withdrew this job's earlier approval and asks anew (changed command): the new
+        # card names the one it replaces, so the page shows it in its place, marked as changed.
+        replaced = [
+            row["id"] for row in rows
+            if row.get("kind") == KIND and row.get("answer_key") == answer_key(server, worker["job_id"])
+            and row.get("id") not in ids
+        ]
+        if replaced:
+            card["replaces"] = replaced[-1]
         conversation = _short(job.get("conversation_id") or (job.get("approval") or {}).get("conversation_id"), 80)
         owner = store.session_owner(conversation) if conversation else ""
         session_id = conversation if owner else ""
@@ -538,30 +547,40 @@ class PendingApprovals:
             self._live_seen = 0.0
 
     async def _poll_one(self, name: str, cfg: dict[str, Any]) -> None:
+        # agent_jobs alone is enough for the job follow-ups (1.6.5b2): agent-worker offers
+        # agent_approve only with APPROVAL_TOOL=true (off by default). Before, a worker without it
+        # was skipped entirely, so no automatic notice ever reached its chats.
         conn = await self._connection(name, cfg)
-        if conn is None or JOBS_TOOL not in conn.tools or APPROVE_TOOL not in conn.tools:
+        if conn is None or JOBS_TOOL not in conn.tools:
             return
         result = await conn.client.call_tool(JOBS_TOOL, {}, timeout=self._timeout(cfg))
         data = tool_data(result)
-        jobs = waiting_jobs(data)
-        scopes = scopes_of(conn.tools[APPROVE_TOOL].get("inputSchema"))
         store = (self.hass.data.get(DOMAIN) or {}).get("store")
         if store is None:
             return
         live = live_jobs(data)
         if live and await self.hass.async_add_executor_job(ours, store, live):
             self._live_now = True
-        fresh, closed = await self.hass.async_add_executor_job(sync_jobs, store, name, jobs, scopes)
-        await self._shown(store, fresh, closed)
-        await self._follow_up(store, name, data)
+        cards = APPROVE_TOOL in conn.tools
+        if cards:
+            jobs = waiting_jobs(data)
+            scopes = scopes_of(conn.tools[APPROVE_TOOL].get("inputSchema"))
+            fresh, closed = await self.hass.async_add_executor_job(sync_jobs, store, name, jobs, scopes)
+            await self._shown(store, fresh, closed)
+        await self._follow_up(store, name, data, cards)
 
-    async def _follow_up(self, store, name: str, data: Any) -> None:
-        """Background jobs of our chats that ended or ask anew: a notice turn in their chat."""
+    async def _follow_up(self, store, name: str, data: Any, cards: bool = True) -> None:
+        """Background jobs of our chats that ended or ask anew: a notice turn in their chat.
+
+        ``cards``: the connection has agent_approve, so this poller shows approval cards itself.
+        Without it the notice turn asks the agent to call agent_job once (the worker then asks by
+        elicitation, which is a card as well).
+        """
         from .job_followup import followups
 
         found = followups(self.hass)
         try:
-            if await found.observe(name, _jobs_of(data), store.session_owner):
+            if await found.observe(name, _jobs_of(data), store.session_owner, cards=cards):
                 self._live_now = True
             await found.deliver()
             if found.pending:

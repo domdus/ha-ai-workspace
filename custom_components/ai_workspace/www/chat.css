@@ -3009,6 +3009,17 @@ ha-date-range-picker.usage-filter-dates {
 .approval-head strong {
   flex: 1 1 auto;
 }
+/* The worker replaced its earlier approval of this job: a small "changed" marker in the head. */
+.approval-changed {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--warning-color, #ffa600);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
 /* The X: a real hit area (>= 32px, also on phones), always clickable, also on a closed card. */
 .approval-dismiss {
   display: inline-flex;

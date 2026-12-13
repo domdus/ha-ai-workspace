@@ -3,7 +3,7 @@
 An MCP server asks the user a question with ``elicitation/create`` (MCP 2025-06-18). Its
 ``requestedSchema`` is a flat JSON Schema object with string, number, integer, boolean and
 enum fields. The chat shows those as a small form; an approval (no fields, or one required
-yes/no field) is just the two buttons.
+yes/no field) is just the two buttons (three with agent-worker's optional "grant" field).
 
 Pure Python: the integration and the Runtime ship separate copies of this file.
 """
@@ -105,15 +105,35 @@ def form_fields(schema: Any) -> list[dict[str, Any]]:
     return fields
 
 
+# agent-worker 0.7.7: an optional yes/no field next to the approval flag that widens the answer to
+# "allow further commands of this job on this host" (scope job_host). Drawn as its own button.
+GRANT_FIELDS = ("grant",)
+_JOB_ID = re.compile(r"\b([0-9a-f]{16})\b")
+_USER_HOST = re.compile(r"\b[\w.-]+@([A-Za-z0-9][\w.-]*[A-Za-z0-9])")
+
+
+def grant_field(fields: list[dict[str, Any]]) -> str:
+    """The optional "grant" yes/no field of an approval (agent-worker 0.7.7), else ""."""
+    flags = [field for field in fields if field.get("kind") == "boolean"]
+    required = [field for field in flags if field.get("required")]
+    optional = [field for field in flags if not field.get("required")]
+    if len(required) == 1 and len(optional) == 1 and optional[0].get("name") in GRANT_FIELDS:
+        return str(optional[0]["name"])
+    return ""
+
+
 def approval_field(fields: list[dict[str, Any]]) -> str:
     """The yes/no field the Allow button answers, when the form is an approval; else "".
 
-    That is a form whose only boolean field is required (agent-worker asks approve: bool plus an
-    optional note). Allow sends it as true; the field itself is not drawn.
+    That is a form whose only required boolean field is that flag (agent-worker asks approve: bool
+    plus an optional note, since 0.7.7 also an optional grant: bool). Allow sends it as true; the
+    field itself is not drawn, nor is the grant field (it is the "allow for this job" button).
     """
     flags = [field for field in fields if field.get("kind") == "boolean"]
     if len(flags) == 1 and flags[0].get("required"):
         return str(flags[0]["name"])
+    if grant_field(fields):
+        return str(next(field["name"] for field in flags if field.get("required")))
     return ""
 
 
@@ -440,6 +460,18 @@ def card_of(params: Any) -> dict[str, Any]:
         "approval_field": approval_field(fields),
         "confirmation": is_confirmation(fields),
     }
+    grant = grant_field(fields)
+    if grant:
+        # "Allow for this job": the same answer with the grant field true (agent-worker scope job_host).
+        card["grant_field"] = grant
+        card["scopes"] = ["once", "job_host"]
+        head = str(message).strip().splitlines()[0] if str(message).strip() else ""
+        job = _JOB_ID.search(head)
+        host = _USER_HOST.search(head)
+        if job:
+            card["job_id"] = job.group(1)
+        if host:
+            card["grant_host"] = _text(host.group(1), 120)
     review = review_of_approval(_meta_approval(params)) or review_of_message(message)
     if review is not None:
         if review["source"] == "approval":

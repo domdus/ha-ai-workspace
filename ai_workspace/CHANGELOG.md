@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5b2
+
+- Prompt: after starting background worker jobs, no polling loop in the turn (AI Workspace posts the updates); no promised follow-ups or invented card options; short status answers; progress sentences in the user's language too.
+- MCP elicitation: agent-worker 0.7.7 approvals with the optional `grant` field are an approval card again ("Allow for this job" sends `grant: true`).
+
 ## 1.6.4
 
 Everything from 1.6.4b1 to 1.6.4b17; code identical to 1.6.4b17.

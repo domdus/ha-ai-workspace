@@ -467,7 +467,12 @@ class ApprovalAnswerView(HomeAssistantView):
         if action not in ACTIONS:
             raise web.HTTPBadRequest(text="Unknown action.")
         card = public(row)
-        result, errors = check_answer(card.get("schema"), action, body.get("content"))
+        content = body.get("content")
+        grant = str(card.get("grant_field") or "")
+        if grant and action == "accept" and str(body.get("scope") or "") == "job_host":
+            # "Allow for this job" on an elicitation card: the worker reads it from its grant field.
+            content = {**(content if isinstance(content, dict) else {}), grant: True}
+        result, errors = check_answer(card.get("schema"), action, content)
         if result is None:
             return self.json({"status": "invalid", "errors": errors}, status_code=400)
         key = str(row.get("answer_key") or "")

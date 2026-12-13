@@ -21,6 +21,7 @@ status_message, conversation_id, background, waiting_for_approval, approval).
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 from typing import Any, Callable
@@ -133,12 +134,15 @@ def observe(
     owner_of: Callable[[str], str],
     server: str = "",
     now: float | None = None,
+    cards: bool = True,
 ) -> list[dict[str, Any]]:
     """Notices for background jobs of our chats whose state changed since the last look.
 
     ``seen`` (job -> {key, session, at}) is updated in place. A job seen for the first time only
     gets a notice when it waits for an approval right now: an end we never saw happen (a job from
     before this feature, or one that ended while nothing polled) is not replayed.
+    ``cards``: AI Workspace shows the approval card itself (the server has agent_approve); False
+    means the notice turn has to call agent_job once so the worker asks by elicitation.
     """
     stamp = time.time() if now is None else now
     out: list[dict[str, Any]] = []
@@ -175,6 +179,7 @@ def observe(
                 "key": key,
                 "text": message_of(job, state),
                 "target": target_of(job) if state == STATE_APPROVAL else "",
+                "card": bool(cards),
                 "at": stamp,
             }
         )
@@ -249,12 +254,19 @@ _WORDS = {
         STATE_APPROVAL: "Worker-Job {job} wartet auf Freigabe",
         "tail_done": (
             "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Hole das Ergebnis "
-            "mit den Job-Tools, falls nötig, und berichte dem Benutzer kurz, was herausgekommen ist.)"
+            "mit den Job-Tools, falls nötig, und berichte dem Benutzer kurz, was herausgekommen ist. "
+            "Antworte in der Sprache des Benutzers. Frage den Job nicht in einer Schleife ab.)"
         ),
         "tail_approval": (
             "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Die Freigabekarte "
             "zeigt AI Workspace selbst. Sag dem Benutzer in einem Satz, worauf der Job wartet; entscheide "
-            "nicht selbst und bitte nicht darum, 'Status' zu schreiben.)"
+            "nicht selbst und bitte nicht darum, 'Status' zu schreiben. Antworte in der Sprache des Benutzers.)"
+        ),
+        "tail_ask": (
+            "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Rufe agent_job einmal "
+            "mit job_id {jobs} auf, dann erscheint die Freigabekarte in diesem Chat. Sag dem Benutzer in einem "
+            "Satz, worauf der Job wartet; entscheide nicht selbst, rufe agent_approve nicht auf und frage den "
+            "Job nicht in einer Schleife ab. Antworte in der Sprache des Benutzers.)"
         ),
     },
     "en": {
@@ -264,12 +276,19 @@ _WORDS = {
         STATE_APPROVAL: "Worker job {job} is waiting for approval",
         "tail_done": (
             "(Automatic notice from AI Workspace, not written by the user. Fetch the result with the job "
-            "tools if needed and tell the user briefly how it went.)"
+            "tools if needed and tell the user briefly how it went. Answer in the user's language. Do not "
+            "poll the job in a loop.)"
         ),
         "tail_approval": (
             "(Automatic notice from AI Workspace, not written by the user. AI Workspace shows the approval "
             "card itself. Tell the user in one sentence what the job waits for; do not decide yourself and "
-            "do not ask the user to write 'Status'.)"
+            "do not ask the user to write 'Status'. Answer in the user's language.)"
+        ),
+        "tail_ask": (
+            "(Automatic notice from AI Workspace, not written by the user. Call agent_job once with job_id "
+            "{jobs}; the approval card then appears in this chat. Tell the user in one sentence what the job "
+            "waits for; do not decide yourself, do not call agent_approve and do not poll the job in a loop. "
+            "Answer in the user's language.)"
         ),
     },
 }
@@ -293,8 +312,17 @@ def notice_message(notices: list[dict[str, Any]], language: str = "en") -> str:
     """The automatic chat message for one or more notices of the same chat."""
     words = _words(language)
     lines = [notice_line(notice, language) for notice in notices]
-    only_approval = all(notice.get("state") == STATE_APPROVAL for notice in notices)
-    lines.append(words["tail_approval"] if only_approval else words["tail_done"])
+    approvals = [notice for notice in notices if notice.get("state") == STATE_APPROVAL]
+    # No card from the poller (the server has no agent_approve): the agent's agent_job call asks.
+    ask = [str(notice.get("job_id") or "") for notice in approvals if notice.get("card") is False]
+    if ask:
+        lines.append(words["tail_ask"].format(jobs=", ".join(job for job in ask if job)))
+        if len(approvals) != len(notices):
+            lines.append(words["tail_done"])
+    elif approvals and len(approvals) == len(notices):
+        lines.append(words["tail_approval"])
+    else:
+        lines.append(words["tail_done"])
     return "\n".join(lines)
 
 
@@ -370,11 +398,15 @@ class JobFollowups:
         if session_id:
             self._ended[session_id] = time.time()
 
-    async def observe(self, server: str, jobs: list[dict[str, Any]], owner_of: Callable[[str], str]) -> int:
+    async def observe(
+        self, server: str, jobs: list[dict[str, Any]], owner_of: Callable[[str], str], cards: bool = True
+    ) -> int:
         """Look at one agent_jobs answer; returns how many notices were queued."""
         await self.load()
         before = {key: dict(row) for key, row in self.seen.items()}
-        notices = await self.hass.async_add_executor_job(observe, jobs, self.seen, owner_of, server)
+        notices = await self.hass.async_add_executor_job(
+            functools.partial(observe, jobs, self.seen, owner_of, server, cards=cards)
+        )
         if not self.enabled():
             # Off: states are still remembered, so turning it on does not replay old events.
             notices = []

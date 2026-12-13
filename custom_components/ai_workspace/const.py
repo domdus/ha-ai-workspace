@@ -943,10 +943,14 @@ TASK_RULES = (
 WORKER_JOB_RULES = (
     "Background worker jobs: when you start a job with background=true, AI Workspace watches it for this chat. "
     "When it finishes, fails, is cancelled or waits for a new approval, this chat gets an automatic notice "
-    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. Approval cards appear by themselves. "
-    "So do not tell the user to write 'Status' or to ask again; say briefly what the job does and that the result "
-    "will follow here. An automatic notice is not written by the user: answer it briefly in the language of the "
-    "user's earlier messages, fetch the result with the job tools if needed, and never approve anything yourself."
+    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. "
+    "After starting background jobs, do not poll them in a loop (agent_jobs, agent_job) inside your turn: say in "
+    "one or two short sentences what runs and end your turn; AI Workspace posts the job updates here by itself. "
+    "So do not tell the user to write 'Status' or to ask again. Never promise a follow-up that does not exist "
+    "(no reminders, no checking back later on your own) and never describe buttons or options the approval "
+    "cards do not show. Keep status answers short. An automatic notice is not written by the user: answer it "
+    "briefly in the language of the user's earlier messages, fetch the result with the job tools if needed, and "
+    "never approve anything yourself."
 )
 # "Continue in a new chat" (new_chat.py): the suggest_new_chat tool; AI Workspace enforces the limits itself.
 NEW_CHAT_RULES = (
@@ -1103,6 +1107,11 @@ def token_mode_clip_user(mode: str) -> int | None:
 LANGUAGE_INSTRUCTION = (
     "Always answer in the same language the user wrote their latest message in."
 )
+# 1.6.5b2: progress sentences between tool calls came out in English in a German chat.
+LANGUAGE_ALL_TEXT = (
+    "That applies to every text you write, also short progress or status sentences between tool calls "
+    "(for example while a job runs); never switch to English for them."
+)
 _LANGUAGE_NAMES = {
     "ar": "Arabic",
     "bg": "Bulgarian",
@@ -1155,17 +1164,19 @@ def language_name(code: str) -> str:
     return _LANGUAGE_NAMES.get(primary, "")
 
 
-def language_instruction(code: str = "") -> str:
+def language_instruction(code: str = "", tools: bool = True) -> str:
+    """The language rule; ``tools=False`` (low-token mode, no tool calls) leaves out the progress note."""
     name = language_name(code)
+    head = f"{LANGUAGE_INSTRUCTION} {LANGUAGE_ALL_TEXT}" if tools else LANGUAGE_INSTRUCTION
     if not name:
-        return LANGUAGE_INSTRUCTION
+        return head
     fallback = (
         f"If that message does not make the language clear, answer in {name}, "
         "the language set in Home Assistant."
     )
     if name != "English":
         fallback += " Do not assume English."
-    return f"{LANGUAGE_INSTRUCTION} {fallback} {ATTACHMENT_LANGUAGE_NOTE.format(name=name)}"
+    return f"{head} {fallback} {ATTACHMENT_LANGUAGE_NOTE.format(name=name)}"
 
 
 def workspace_system_prompt(settings, *, admin: bool = True) -> str:
@@ -1207,7 +1218,7 @@ def with_language_rule(text: str, language: str = "") -> str:
     body = str(text or "").rstrip()
     if LANGUAGE_INSTRUCTION in body:
         body = body.replace(LANGUAGE_INSTRUCTION, "").rstrip()
-    rule = language_instruction(language)
+    rule = language_instruction(language, tools=not body.startswith(LOW_TOKEN_PROMPT))
     scoped = f"{body}\n\n{_CHAT_SCOPE}".strip() if body else _CHAT_SCOPE
     return f"{scoped}\n\n{rule}".strip()
 

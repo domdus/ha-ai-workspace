@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b2
+
+- **Worker job notices arrive again** (field case "Totalausfall durch überbuchten Speicherpool"): the poller skipped every MCP connection without `agent_approve` – agent-worker offers it only with `APPROVAL_TOOL=true` (off by default), so its jobs were never watched. Now `agent_jobs` alone is enough; notices go out after the turn ends, also with no page open, once per job and state/approval. Without `agent_approve` the approval notice asks the agent to call `agent_job` once, which brings the approval card.
+- **"Allow for this job"** on approval cards (tooltip: further commands of this job on that host without asking again) – also on elicitation cards of agent-worker 0.7.7 (its `grant` field, which before turned the card into a form). All languages.
+- **Replaced approvals:** when the worker withdraws a job's approval and asks again with a changed command, the new card takes the old one's place with a small "changed" marker.
+- Agents: no polling loop after starting background jobs (end the turn, updates come by themselves), no promised follow-ups or invented card options, short status answers; every text, also progress sentences, in the user's language.
+- Runtime **1.6.5b2** (prompt and approval form); minimum stays 1.6.3.
+
 ## 1.6.5b1
 
 - **Confirm dialogs get their close × back, top left in the heading row** (Home Assistant's dialog header, like the original rollback "Restore" confirm), and the separate **Cancel** button is gone. The ×, Escape and tapping the backdrop cancel. Applies to deleting a chat, deleting a task, the rollback confirms and "Continue in a new chat" / "Continue in <chat>". Reverts the 1.6.4b17 "no ×" look.

@@ -144,6 +144,13 @@ const {
   closeAction,
   badgeCount,
   dismissUrl,
+  grantHint,
+  grantContent,
+  approvalJob,
+  WITHDRAWN,
+  REPLACE_WINDOW_MS,
+  replacedEntry,
+  approvalSig,
 } = await import(
   `./pending_approvals.js${CACHE}`
 );
@@ -2479,6 +2486,8 @@ export async function mountAiWorkspace(root, options = {}) {
   // no path (live replay, session list, pending poll, elicitation event) builds them again.
   const settledApprovals = new Map();
   const dismissedApprovals = new Set();
+  // Where a withdrawn card of a job stood (job -> { at, parent, next }): its replacement goes there.
+  const withdrawnSlots = new Map();
 
   function approvalTarget(worker) {
     const host = worker.user ? `${worker.user}@${worker.host}` : worker.host || "";
@@ -2668,7 +2677,16 @@ export async function mountAiWorkspace(root, options = {}) {
     close.setAttribute("aria-label", t("approval_dismiss"));
     close.title = t("approval_dismiss");
     close.textContent = "×";
-    head.append(icon, title, close);
+    head.append(icon, title);
+    if (data._changed) {
+      // The worker replaced its earlier approval of this job (changed command): shown in its place.
+      const changed = document.createElement("span");
+      changed.className = "approval-changed";
+      changed.textContent = t("approval_changed");
+      changed.title = t("approval_changed_hint");
+      head.append(changed);
+    }
+    head.append(close);
     card.setAttribute("aria-label", title.textContent);
     const from = document.createElement("div");
     from.className = "approval-from";
@@ -2739,7 +2757,10 @@ export async function mountAiWorkspace(root, options = {}) {
       body.append(anchor);
     }
     const flag = data.approval_field || "";
-    const inputs = (data.fields || []).filter((field) => field.name !== flag).map(approvalField);
+    const grantName = data.grant_field || "";
+    const inputs = (data.fields || [])
+      .filter((field) => field.name !== flag && field.name !== grantName)
+      .map(approvalField);
     if (inputs.length) {
       const form = document.createElement("div");
       form.className = "approval-form";
@@ -2771,6 +2792,7 @@ export async function mountAiWorkspace(root, options = {}) {
       button.setAttribute("appearance", "plain");
       button.className = "approval-allow approval-allow-scope";
       button.textContent = t(`approval_allow_${option.scope}`);
+      if (option.scope === "job_host") button.title = grantHint(data, t);
       button.dataset.scope = option.scope;
       return button;
     });
@@ -2922,11 +2944,41 @@ export async function mountAiWorkspace(root, options = {}) {
     for (const other of approvalCards.values()) {
       if (!other.closed && other.data.id !== data.id && sameApproval(other.data, data)) return;
     }
+    const parent = where === "elsewhere" && pendingEl ? pendingEl : approvalsEl;
+    // A new approval of a job whose earlier one the worker withdrew: in the old card's place.
+    const candidates = [...approvalCards.values()].map((other) => ({
+      id: other.data.id,
+      job: approvalJob(other.data),
+      sig: approvalSig(other.data),
+      closed: !!other.closed,
+      status: other.closedStatus || "",
+      closedAt: other.closedAt || 0,
+      busy: !!other.busy,
+      entry: other,
+    }));
+    const old = replacedEntry(data, candidates)?.entry || null;
+    const job = approvalJob(data);
+    let slot = null;
+    if (old && old.card.parentNode === parent) {
+      slot = { replace: old.card };
+    } else if (job && withdrawnSlots.has(job)) {
+      const kept = withdrawnSlots.get(job);
+      if (kept.parent === parent && Date.now() - kept.at < REPLACE_WINDOW_MS) slot = { next: kept.next };
+    }
+    if (job) withdrawnSlots.delete(job);
+    if (old) {
+      approvalCards.delete(old.data.id);
+      if (!old.closed) rememberSettled(settledApprovals, { ...old.data, status: "resolved" });
+      if (!slot?.replace) old.card.remove();
+    }
+    const changed = !!(data.replaces || old || slot);
     const shown = where === "elsewhere" ? { ...data, _origin: originLabel(data, t) } : data;
-    const entry = approvalCard({ ...shown, _seen: performance.now() });
+    const entry = approvalCard({ ...shown, _seen: performance.now(), _changed: changed });
     entry.where = where;
     approvalCards.set(data.id, entry);
-    (where === "elsewhere" && pendingEl ? pendingEl : approvalsEl).append(entry.card);
+    if (slot?.replace) slot.replace.replaceWith(entry.card);
+    else if (slot && slot.next && slot.next.parentNode === parent) parent.insertBefore(entry.card, slot.next);
+    else parent.append(entry.card);
     syncApprovalTimer(entry);
     syncApprovalsShown();
     if (nearBottom()) followBottom();
@@ -2943,6 +2995,8 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     entry.closed = true;
+    entry.closedStatus = status;
+    entry.closedAt = Date.now();
     rememberSettled(settledApprovals, { ...entry.data, status });
     entry.buttons.forEach((button) => {
       button.disabled = true;
@@ -2957,6 +3011,10 @@ export async function mountAiWorkspace(root, options = {}) {
     const remove = () => {
       if (approvalCards.get(id) !== entry) return;
       approvalCards.delete(id);
+      const job = approvalJob(entry.data);
+      if (job && WITHDRAWN.has(status) && entry.card.parentNode) {
+        withdrawnSlots.set(job, { at: Date.now(), parent: entry.card.parentNode, next: entry.card.nextSibling });
+      }
       entry.card.remove();
       syncApprovalsShown();
     };
@@ -3051,7 +3109,7 @@ export async function mountAiWorkspace(root, options = {}) {
       response = await apiFetch(`${API}/approvals/${encodeURIComponent(entry.data.id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(answerBody(action, content, scope)),
+        body: JSON.stringify(answerBody(action, action === "accept" ? grantContent(entry.data, content, scope) : content, scope)),
       });
       body = response ? await response.json().catch(() => null) : null;
     } catch (_error) {
