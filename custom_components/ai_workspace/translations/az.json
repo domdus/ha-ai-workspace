@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent}: {model} modeli dayandırılacaq",
-      "description": "**{agent}** agenti **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra başqa model cavab verir və ya heç biri. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model.",
+      "description": "**{agent}** agenti **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra başqa model cavab verir və ya heç biri.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: {model} modeli dayandırılacaq",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "{replacement} modelinə keçilsin?",
-            "description": "Agentin modeli **{model}** əvəzinə **{replacement}** olur. Başqa heç nə dəyişmir; agent parametrlərində istənilən vaxt başqa model seçə bilərsiniz."
+            "description": "**{agent}** agenti **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra başqa model cavab verir və ya heç biri. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent}: {model} modeli dayandırılıb",
-      "description": "**{agent}** agenti **{model}** istifadə edir; təminatçı onu {date} tarixində dayandırıb. Sorğular uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model.",
+      "description": "**{agent}** agenti **{model}** istifadə edir; təminatçı onu {date} tarixində dayandırıb. Sorğular uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: {model} modeli dayandırılıb",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "{replacement} modelinə keçilsin?",
-            "description": "Agentin modeli **{model}** əvəzinə **{replacement}** olur. Başqa heç nə dəyişmir; agent parametrlərində istənilən vaxt başqa model seçə bilərsiniz."
+            "description": "**{agent}** agenti **{model}** istifadə edir; təminatçı onu {date} tarixində dayandırıb. Sorğular uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
           }
         },
         "abort": {

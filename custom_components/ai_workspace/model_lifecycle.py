@@ -206,14 +206,16 @@ def update_issues(hass: Any, entry: Any, today: date | str | None = None) -> lis
             continue
         wanted.append(found["issue_id"])
         repl = found["replacement"]
+        fixable = bool(repl and found["subentry_id"])
         ir.async_create_issue(
             hass,
             DOMAIN,
             found["issue_id"],
-            is_fixable=bool(repl and found["subentry_id"]),
+            is_fixable=fixable,
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR if found["state"] == RETIRED else ir.IssueSeverity.WARNING,
-            translation_key=f"model_{found['state']}",
+            # hassfest: an issue has either a description or a fix flow, so two keys per state.
+            translation_key=f"model_{found['state']}_fix" if fixable else f"model_{found['state']}",
             translation_placeholders={
                 "agent": found["agent"],
                 "model": found["model"],
@@ -225,6 +227,8 @@ def update_issues(hass: Any, entry: Any, today: date | str | None = None) -> lis
                 "subentry_id": found["subentry_id"],
                 "model": found["model"],
                 "replacement": repl,
+                "agent": found["agent"],
+                "date": found["date"],
             },
         )
     registry = ir.async_get(hass)

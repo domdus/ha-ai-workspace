@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent}: Modell {model} wird abgeschaltet",
-      "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell.",
+      "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: Modell {model} wird abgeschaltet",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Auf {replacement} umstellen?",
-            "description": "Das Modell des Agenten wechselt von **{model}** zu **{replacement}**. Sonst ändert sich nichts; ein anderes Modell kannst du jederzeit in den Agent-Einstellungen wählen."
+            "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent}: Modell {model} wurde abgeschaltet",
-      "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell.",
+      "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: Modell {model} wurde abgeschaltet",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Auf {replacement} umstellen?",
-            "description": "Das Modell des Agenten wechselt von **{model}** zu **{replacement}**. Sonst ändert sich nichts; ein anderes Modell kannst du jederzeit in den Agent-Einstellungen wählen."
+            "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
           }
         },
         "abort": {

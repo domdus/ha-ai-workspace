@@ -203,9 +203,12 @@ def test_repair_switches_only_the_same_model() -> None:
 def test_repair_strings_everywhere() -> None:
     for path in [BASE / "strings.json", *sorted((BASE / "translations").glob("*.json"))]:
         issues = json.loads(path.read_text(encoding="utf-8"))["issues"]
+        # hassfest: either a description (no replacement known) or a fix flow, never both.
         for key in ("model_deprecated", "model_retired"):
-            assert {"title", "description", "fix_flow"} <= set(issues[key]), (path.name, key)
-            assert "model_changed" in issues[key]["fix_flow"]["abort"]
+            assert set(issues[key]) == {"title", "description"}, (path.name, key)
+            assert set(issues[f"{key}_fix"]) == {"title", "fix_flow"}, (path.name, key)
+            assert "model_changed" in issues[f"{key}_fix"]["fix_flow"]["abort"]
+            assert "{replacement}" in issues[f"{key}_fix"]["fix_flow"]["step"]["confirm"]["description"]
 
 
 def test_sync_writes_lifecycle_and_drops_shut_down_models(tmp_path) -> None:

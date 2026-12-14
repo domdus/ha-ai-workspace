@@ -2,6 +2,11 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b12
+
+- Fix for 1.6.5b11 (hassfest): the model repairs use separate texts with a fix flow (replacement known) and without one, as Home Assistant requires. Same behaviour otherwise.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b11
 
 - **Current models by default**: OpenAI `gpt-6.2-sol` (was `gpt-5`, shut down 2026-12-11), OpenRouter `openai/gpt-6.2-sol`, OpenAI-compatible `gpt-6.2-sol`. Favourites: OpenAI gpt-6.2-sol / gpt-6.3-astra / gpt-6.1-terra / gpt-6-luna, Claude 5.5 + fable-5-2, Gemini 3.8-flash / 4-carbon / 4-neon / 4-hydrogen / 3.5-flash-lite, Grok 4.7 / 4.6 / 4.5, DeepSeek flash / v4-pro. Gemini speech-to-text no longer offers 2.5 models.

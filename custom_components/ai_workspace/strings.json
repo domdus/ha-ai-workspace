@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent}: model {model} is being retired",
-      "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model.",
+      "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} is being retired",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Switch to {replacement}?",
-            "description": "The agent's model changes from **{model}** to **{replacement}**. Nothing else changes; you can pick another model in the agent settings at any time."
+            "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent}: model {model} was shut down",
-      "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model.",
+      "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} was shut down",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Switch to {replacement}?",
-            "description": "The agent's model changes from **{model}** to **{replacement}**. Nothing else changes; you can pick another model in the agent settings at any time."
+            "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
           }
         },
         "abort": {

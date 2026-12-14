@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent} : le modèle {model} va être retiré",
-      "description": "L'agent **{agent}** utilise **{model}**. Le fournisseur retire ce modèle le {date} ; ensuite, un autre modèle répond, ou aucun. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle.",
+      "description": "L'agent **{agent}** utilise **{model}**. Le fournisseur retire ce modèle le {date} ; ensuite, un autre modèle répond, ou aucun.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle {model} va être retiré",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Passer à {replacement} ?",
-            "description": "Le modèle de l'agent passe de **{model}** à **{replacement}**. Rien d'autre ne change ; vous pouvez choisir un autre modèle à tout moment dans les réglages de l'agent."
+            "description": "L'agent **{agent}** utilise **{model}**. Le fournisseur retire ce modèle le {date} ; ensuite, un autre modèle répond, ou aucun. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent} : le modèle {model} a été arrêté",
-      "description": "L'agent **{agent}** utilise **{model}**, que le fournisseur a arrêté le {date}. Les requêtes échouent. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle.",
+      "description": "L'agent **{agent}** utilise **{model}**, que le fournisseur a arrêté le {date}. Les requêtes échouent.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent} : le modèle {model} a été arrêté",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Passer à {replacement} ?",
-            "description": "Le modèle de l'agent passe de **{model}** à **{replacement}**. Rien d'autre ne change ; vous pouvez choisir un autre modèle à tout moment dans les réglages de l'agent."
+            "description": "L'agent **{agent}** utilise **{model}**, que le fournisseur a arrêté le {date}. Les requêtes échouent. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
           }
         },
         "abort": {

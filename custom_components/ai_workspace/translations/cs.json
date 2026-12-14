@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent}: model {model} bude ukončen",
-      "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model.",
+      "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} bude ukončen",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Přepnout na {replacement}?",
-            "description": "Model agenta se změní z **{model}** na **{replacement}**. Nic jiného se nemění; jiný model můžete kdykoli zvolit v nastavení agenta."
+            "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent}: model {model} byl vypnut",
-      "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model.",
+      "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} byl vypnut",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Přepnout na {replacement}?",
-            "description": "Model agenta se změní z **{model}** na **{replacement}**. Nic jiného se nemění; jiný model můžete kdykoli zvolit v nastavení agenta."
+            "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
           }
         },
         "abort": {

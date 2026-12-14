@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agent {agent}: modellen {model} fasas ut",
-      "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell.",
+      "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: modellen {model} fasas ut",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Byta till {replacement}?",
-            "description": "Agentens modell ändras från **{model}** till **{replacement}**. Inget annat ändras; du kan när som helst välja en annan modell i agentens inställningar."
+            "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agent {agent}: modellen {model} har stängts av",
-      "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell.",
+      "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: modellen {model} har stängts av",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Byta till {replacement}?",
-            "description": "Agentens modell ändras från **{model}** till **{replacement}**. Inget annat ändras; du kan när som helst välja en annan modell i agentens inställningar."
+            "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
           }
         },
         "abort": {

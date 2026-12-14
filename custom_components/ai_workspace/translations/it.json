@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agente {agent}: il modello {model} sta per essere dismesso",
-      "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello.",
+      "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+    },
+    "model_deprecated_fix": {
+      "title": "Agente {agent}: il modello {model} sta per essere dismesso",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Passare a {replacement}?",
-            "description": "Il modello dell'agente passa da **{model}** a **{replacement}**. Nient'altro cambia; puoi scegliere un altro modello nelle impostazioni dell'agente in qualsiasi momento."
+            "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agente {agent}: il modello {model} è stato dismesso",
-      "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello.",
+      "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+    },
+    "model_retired_fix": {
+      "title": "Agente {agent}: il modello {model} è stato dismesso",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Passare a {replacement}?",
-            "description": "Il modello dell'agente passa da **{model}** a **{replacement}**. Nient'altro cambia; puoi scegliere un altro modello nelle impostazioni dell'agente in qualsiasi momento."
+            "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
           }
         },
         "abort": {

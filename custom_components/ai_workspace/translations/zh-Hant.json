@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "代理 {agent}：模型 {model} 即將停用",
-      "description": "代理 **{agent}** 使用 **{model}**。供應商將於 {date} 停用此模型；之後由其他模型回答，或不再回答。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。",
+      "description": "代理 **{agent}** 使用 **{model}**。供應商將於 {date} 停用此模型；之後由其他模型回答，或不再回答。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+    },
+    "model_deprecated_fix": {
+      "title": "代理 {agent}：模型 {model} 即將停用",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "切換到 {replacement}？",
-            "description": "代理的模型將從 **{model}** 改為 **{replacement}**。其他設定不變；你可以隨時在代理設定中選擇其他模型。"
+            "description": "代理 **{agent}** 使用 **{model}**。供應商將於 {date} 停用此模型；之後由其他模型回答，或不再回答。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "代理 {agent}：模型 {model} 已停用",
-      "description": "代理 **{agent}** 使用的 **{model}** 已於 {date} 被供應商停用，請求會失敗。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。",
+      "description": "代理 **{agent}** 使用的 **{model}** 已於 {date} 被供應商停用，請求會失敗。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+    },
+    "model_retired_fix": {
+      "title": "代理 {agent}：模型 {model} 已停用",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "切換到 {replacement}？",
-            "description": "代理的模型將從 **{model}** 改為 **{replacement}**。其他設定不變；你可以隨時在代理設定中選擇其他模型。"
+            "description": "代理 **{agent}** 使用的 **{model}** 已於 {date} 被供應商停用，請求會失敗。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
           }
         },
         "abort": {

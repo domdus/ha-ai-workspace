@@ -32,8 +32,7 @@ class ModelReplaceFlow(RepairsFlow):
         return self.async_show_form(
             step_id="confirm",
             description_placeholders={
-                "model": str(self._data.get("model") or ""),
-                "replacement": str(self._data.get("replacement") or ""),
+                key: str(self._data.get(key) or "") for key in ("agent", "model", "date", "replacement")
             },
         )
 

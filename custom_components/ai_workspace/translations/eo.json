@@ -906,12 +906,15 @@
     },
     "model_deprecated": {
       "title": "Agento {agent}: la modelo {model} estos malŝaltita",
-      "description": "La agento **{agent}** uzas **{model}**. La provizanto malŝaltos ĉi tiun modelon je {date}; poste respondas alia modelo aŭ neniu. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo.",
+      "description": "La agento **{agent}** uzas **{model}**. La provizanto malŝaltos ĉi tiun modelon je {date}; poste respondas alia modelo aŭ neniu.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+    },
+    "model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo {model} estos malŝaltita",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Ŝanĝi al {replacement}?",
-            "description": "La modelo de la agento ŝanĝiĝas de **{model}** al **{replacement}**. Nenio alia ŝanĝiĝas; vi povas iam ajn elekti alian modelon en la agordoj de la agento."
+            "description": "La agento **{agent}** uzas **{model}**. La provizanto malŝaltos ĉi tiun modelon je {date}; poste respondas alia modelo aŭ neniu. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
           }
         },
         "abort": {
@@ -921,12 +924,15 @@
     },
     "model_retired": {
       "title": "Agento {agent}: la modelo {model} estis malŝaltita",
-      "description": "La agento **{agent}** uzas **{model}**, kiun la provizanto malŝaltis je {date}. Petoj malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo.",
+      "description": "La agento **{agent}** uzas **{model}**, kiun la provizanto malŝaltis je {date}. Petoj malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+    },
+    "model_retired_fix": {
+      "title": "Agento {agent}: la modelo {model} estis malŝaltita",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Ŝanĝi al {replacement}?",
-            "description": "La modelo de la agento ŝanĝiĝas de **{model}** al **{replacement}**. Nenio alia ŝanĝiĝas; vi povas iam ajn elekti alian modelon en la agordoj de la agento."
+            "description": "La agento **{agent}** uzas **{model}**, kiun la provizanto malŝaltis je {date}. Petoj malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
           }
         },
         "abort": {
