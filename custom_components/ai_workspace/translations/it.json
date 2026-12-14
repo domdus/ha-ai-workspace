@@ -939,6 +939,78 @@
           "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agente {agent}: il modello voce in testo {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}** come modello voce in testo. Il fornitore dismette questo modello il {date}; dopo, il riconoscimento vocale con questo agente smette di funzionare.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agente {agent}: il modello voce in testo {model} sta per essere dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello voce in testo. Il fornitore dismette questo modello il {date}; dopo, il riconoscimento vocale con questo agente smette di funzionare. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agente {agent}: il modello voce in testo {model} non è più offerto",
+      "description": "L'agente **{agent}** usa **{model}** come modello voce in testo, che il fornitore non offre più (dismissione: {date}). Il riconoscimento vocale con questo agente non riesce.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agente {agent}: il modello voce in testo {model} non è più offerto",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello voce in testo, che il fornitore non offre più (dismissione: {date}). Il riconoscimento vocale con questo agente non riesce. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agente {agent}: il modello testo in voce {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}** come modello testo in voce. Il fornitore dismette questo modello il {date}; dopo, la lettura ad alta voce con questo agente smette di funzionare.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agente {agent}: il modello testo in voce {model} sta per essere dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello testo in voce. Il fornitore dismette questo modello il {date}; dopo, la lettura ad alta voce con questo agente smette di funzionare. Sostituto consigliato: **{replacement}**. Se il nuovo modello non ha la voce attuale, parla la sua voce predefinita.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agente {agent}: il modello testo in voce {model} non è più offerto",
+      "description": "L'agente **{agent}** usa **{model}** come modello testo in voce, che il fornitore non offre più (dismissione: {date}). La lettura ad alta voce con questo agente non riesce.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agente {agent}: il modello testo in voce {model} non è più offerto",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello testo in voce, che il fornitore non offre più (dismissione: {date}). La lettura ad alta voce con questo agente non riesce. Sostituto consigliato: **{replacement}**. Se il nuovo modello non ha la voce attuale, parla la sua voce predefinita.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
     }
   }
 }

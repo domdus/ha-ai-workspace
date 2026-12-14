@@ -2,6 +2,19 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b13
+
+- **Current speech models** (checked against the providers' deprecation pages and LiteLLM on 2026-12-15):
+  - OpenAI speech-to-text `gpt-transcribe` (was `gpt-4o-mini-transcribe`; `whisper-1` and the gpt-4o transcribe models shut down 2027-02-26). It takes `languages[]` instead of `language`; a 400 retries without the hint, another model error falls back once to `gpt-4o-mini-transcribe` until its shutdown.
+  - OpenAI text-to-speech `gpt-realtime-2.1-mini` (was `gpt-4o-mini-tts`; `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` shut down 2027-01-06). It does not answer on `/audio/speech`, so read-aloud now opens a short Realtime WebSocket session per clip (PCM 24 kHz → WAV, voices marin/cedar/…, no fable/nova/onyx). If the session fails, `/audio/speech` with `gpt-4o-mini-tts` takes over until 2027-01-06. Priced from the reported text/audio tokens.
+  - Gemini speech-to-text `gemini-transcribe-1` (dedicated model, `audioTranscriptionConfig`; falls back to the prompt route on `gemini-3.8-flash`). Gemini TTS `gemini-3.8-flash-tts` / `-lite-tts` (2.5/3.1 preview TTS end 2026-12-18); a 400 retries without `languageCode`. Voice `Rasalgethi` spelled as Google does.
+  - OpenRouter no longer lists any OpenAI voice: TTS default `google/gemini-3.8-flash-tts` (asks for wav, Gemini has no mp3 there), choices ElevenLabs v4 turbo and Grok voice; STT default `openai/gpt-transcribe` plus Scribe v2, Voxtral, Nova-3, Whisper large-v3-turbo.
+- **The voice list follows the model** (Realtime, Gemini, ElevenLabs, Grok voices); a stored voice the model lacks is replaced by its default when speaking.
+- **Repairs for speech models**: one per agent and option (speech-to-text, text-to-speech), confirm to switch, never silent; the pickers mark old models (⚠ / ⛔ → successor). A model OpenRouter no longer lists counts as shut down there. Texts in all languages.
+- Weekly sync covers speech: speech successors, OpenRouter's speech lists in `model_lifecycle.json`, speech defaults in the PR report, Realtime voice prices.
+- OpenAI-compatible servers keep their speech names (`whisper-1`, `tts-1`); Home Assistant's own STT/TTS engines are untouched.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b12
 
 - Fix for 1.6.5b11 (hassfest): the model repairs use separate texts with a fix flow (replacement known) and without one, as Home Assistant requires. Same behaviour otherwise.

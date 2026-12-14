@@ -24,6 +24,7 @@ jobs:
       - name: Refresh from LiteLLM
         # Prices, the fallback model catalog (shut-down models left out) and the lifecycle file;
         # the report flags defaults and favourites in const.py that have a shutdown date.
+        # Speech models too: LiteLLM dates plus OpenRouter's public speech model lists.
         run: python3 scripts/sync_model_prices.py --report "$RUNNER_TEMP/model-report.md"
 
       - uses: peter-evans/create-pull-request@v7

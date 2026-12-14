@@ -939,6 +939,78 @@
           "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} va être retiré",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte. Le fournisseur retire ce modèle le {date} ; ensuite, la reconnaissance vocale avec cet agent ne fonctionne plus.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} va être retiré",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte. Le fournisseur retire ce modèle le {date} ; ensuite, la reconnaissance vocale avec cet agent ne fonctionne plus. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} n'est plus proposé",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte, que le fournisseur ne propose plus (arrêt : {date}). La reconnaissance vocale avec cet agent échoue.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} n'est plus proposé",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte, que le fournisseur ne propose plus (arrêt : {date}). La reconnaissance vocale avec cet agent échoue. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} va être retiré",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole. Le fournisseur retire ce modèle le {date} ; ensuite, la lecture à voix haute avec cet agent ne fonctionne plus.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} va être retiré",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole. Le fournisseur retire ce modèle le {date} ; ensuite, la lecture à voix haute avec cet agent ne fonctionne plus. Remplaçant recommandé : **{replacement}**. Si le nouveau modèle n'a pas la voix actuelle, sa voix par défaut est utilisée.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} n'est plus proposé",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole, que le fournisseur ne propose plus (arrêt : {date}). La lecture à voix haute avec cet agent échoue.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} n'est plus proposé",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole, que le fournisseur ne propose plus (arrêt : {date}). La lecture à voix haute avec cet agent échoue. Remplaçant recommandé : **{replacement}**. Si le nouveau modèle n'a pas la voix actuelle, sa voix par défaut est utilisée.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
     }
   }
 }

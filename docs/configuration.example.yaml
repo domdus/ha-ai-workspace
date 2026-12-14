@@ -57,10 +57,10 @@ ai_workspace:
       allow_internet: false # web search and page fetch in admin chats (Cursor: also shell)
       assist: true
       assist_stt: true
-      stt_model: gpt-4o-mini-transcribe
+      stt_model: gpt-transcribe
       assist_tts: true
-      tts_model: gpt-4o-mini-tts
-      tts_voice: coral
+      tts_model: gpt-realtime-2.1-mini # Realtime API voice; tts-1 / gpt-4o-mini-tts end 2027-01-06
+      tts_voice: marin
       tts_speed: 1
     - id: gemini
       title: Gemini
@@ -69,7 +69,7 @@ ai_workspace:
       model: gemini-3.8-flash
       assist: false
       assist_stt: true
-      stt_model: gemini-3.8-flash
+      stt_model: gemini-transcribe-1
       assist_tts: true
       tts_model: gemini-3.8-flash-tts
       tts_voice: Kore

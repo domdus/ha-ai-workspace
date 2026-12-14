@@ -939,6 +939,78 @@
           "model_changed": "代理已不再使用此模型，未做任何更改。"
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "代理 {agent}：语音转文字模型 {model} 即将停用",
+      "description": "代理 **{agent}** 使用 **{model}** 作为语音转文字模型。提供商将于 {date} 停用此模型；之后此代理的语音识别将无法使用。\n\n请选择当前模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 语音转文字模型。"
+    },
+    "stt_model_deprecated_fix": {
+      "title": "代理 {agent}：语音转文字模型 {model} 即将停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作为语音转文字模型。提供商将于 {date} 停用此模型；之后此代理的语音识别将无法使用。推荐替代：**{replacement}**。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 语音转文字模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "代理 {agent}：语音转文字模型 {model} 已不再提供",
+      "description": "代理 **{agent}** 使用 **{model}** 作为语音转文字模型，提供商已不再提供该模型（停用：{date}）。此代理的语音识别会失败。\n\n请选择当前模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 语音转文字模型。"
+    },
+    "stt_model_retired_fix": {
+      "title": "代理 {agent}：语音转文字模型 {model} 已不再提供",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作为语音转文字模型，提供商已不再提供该模型（停用：{date}）。此代理的语音识别会失败。推荐替代：**{replacement}**。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 语音转文字模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "代理 {agent}：文字转语音模型 {model} 即将停用",
+      "description": "代理 **{agent}** 使用 **{model}** 作为文字转语音模型。提供商将于 {date} 停用此模型；之后此代理的朗读将无法使用。\n\n请选择当前模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 文字转语音模型。"
+    },
+    "tts_model_deprecated_fix": {
+      "title": "代理 {agent}：文字转语音模型 {model} 即将停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作为文字转语音模型。提供商将于 {date} 停用此模型；之后此代理的朗读将无法使用。推荐替代：**{replacement}**。如果新模型没有当前的声音，将使用其默认声音。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 文字转语音模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "代理 {agent}：文字转语音模型 {model} 已不再提供",
+      "description": "代理 **{agent}** 使用 **{model}** 作为文字转语音模型，提供商已不再提供该模型（停用：{date}）。此代理的朗读会失败。\n\n请选择当前模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 文字转语音模型。"
+    },
+    "tts_model_retired_fix": {
+      "title": "代理 {agent}：文字转语音模型 {model} 已不再提供",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作为文字转语音模型，提供商已不再提供该模型（停用：{date}）。此代理的朗读会失败。推荐替代：**{replacement}**。如果新模型没有当前的声音，将使用其默认声音。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 文字转语音模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
     }
   }
 }

@@ -939,6 +939,78 @@
           "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} estos malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto. La provizanto malŝaltos ĉi tiun modelon je {date}; poste parolrekono kun ĉi tiu agento ne plu funkcias.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} estos malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto. La provizanto malŝaltos ĉi tiun modelon je {date}; poste parolrekono kun ĉi tiu agento ne plu funkcias. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} ne plu estas ofertata",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto, kiun la provizanto ne plu ofertas (malŝalto: {date}). Parolrekono kun ĉi tiu agento malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} ne plu estas ofertata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto, kiun la provizanto ne plu ofertas (malŝalto: {date}). Parolrekono kun ĉi tiu agento malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} estos malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo. La provizanto malŝaltos ĉi tiun modelon je {date}; poste laŭtlegado kun ĉi tiu agento ne plu funkcias.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} estos malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo. La provizanto malŝaltos ĉi tiun modelon je {date}; poste laŭtlegado kun ĉi tiu agento ne plu funkcias. Rekomendita anstataŭaĵo: **{replacement}**. Se la nova modelo ne havas la nunan voĉon, parolas ĝia defaŭlta voĉo.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} ne plu estas ofertata",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo, kiun la provizanto ne plu ofertas (malŝalto: {date}). Laŭtlegado kun ĉi tiu agento malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} ne plu estas ofertata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo, kiun la provizanto ne plu ofertas (malŝalto: {date}). Laŭtlegado kun ĉi tiu agento malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**. Se la nova modelo ne havas la nunan voĉon, parolas ĝia defaŭlta voĉo.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
     }
   }
 }

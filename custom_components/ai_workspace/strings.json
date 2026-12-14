@@ -939,6 +939,78 @@
           "model_changed": "The agent no longer uses this model. Nothing was changed."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: speech-to-text model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}** as its speech-to-text model. The provider retires this model on {date}; after that, speech-to-text with this agent stops working.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: speech-to-text model {model} is being retired",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its speech-to-text model. The provider retires this model on {date}; after that, speech-to-text with this agent stops working. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: speech-to-text model {model} is no longer offered",
+      "description": "The agent **{agent}** uses **{model}** as its speech-to-text model, which the provider no longer offers (shutdown: {date}). Speech-to-text with this agent fails.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: speech-to-text model {model} is no longer offered",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its speech-to-text model, which the provider no longer offers (shutdown: {date}). Speech-to-text with this agent fails. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: text-to-speech model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}** as its text-to-speech model. The provider retires this model on {date}; after that, reading aloud with this agent stops working.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: text-to-speech model {model} is being retired",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its text-to-speech model. The provider retires this model on {date}; after that, reading aloud with this agent stops working. Recommended replacement: **{replacement}**. If the new model does not have the current voice, its default voice speaks.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: text-to-speech model {model} is no longer offered",
+      "description": "The agent **{agent}** uses **{model}** as its text-to-speech model, which the provider no longer offers (shutdown: {date}). Reading aloud with this agent fails.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: text-to-speech model {model} is no longer offered",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its text-to-speech model, which the provider no longer offers (shutdown: {date}). Reading aloud with this agent fails. Recommended replacement: **{replacement}**. If the new model does not have the current voice, its default voice speaks.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
     }
   }
 }

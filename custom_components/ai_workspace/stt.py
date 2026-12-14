@@ -22,16 +22,40 @@ from .const import (
     API_GEMINI,
     API_OPENROUTER,
     DOMAIN,
+    STT_FALLBACK_MODEL,
     default_api_base,
     default_stt_model,
     gemini_generate_content_headers,
     gemini_generate_content_url,
 )
-from .voice import gemini_response_text, gemini_transcribe_payload
+from .voice import (
+    gemini_response_text,
+    gemini_transcribe_payload,
+    gemini_transcript_text,
+    gemini_transcription_payload,
+    is_gemini_transcribe_model,
+    openai_transcription_fields,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 0
+# Key, quota and rate errors: another model would fail the same way.
+_NO_RETRY = {401, 402, 403, 429}
+
+
+def stt_fallback_model(provider: str, model: str) -> str:
+    """The model to try once when the configured one fails; "" when none (or already that one).
+
+    OpenAI: gpt-transcribe falls back to gpt-4o-mini-transcribe until that shuts down
+    (2027-02-26). Gemini: gemini-transcribe-1 falls back to the prompt route on gemini-3.8-flash.
+    """
+    from .model_lifecycle import RETIRED, status
+
+    fallback = STT_FALLBACK_MODEL.get(str(provider or ""), "")
+    if not fallback or fallback == str(model or "").strip() or status(fallback) == RETIRED:
+        return ""
+    return fallback
 
 _LANGUAGES = [
     "af-ZA",
@@ -223,30 +247,50 @@ class AiWorkspaceSTTEntity(stt.SpeechToTextEntity):
             wav.writeframes(payload)
         return buf.getvalue()
 
-    async def _transcribe_gemini(self, metadata: stt.SpeechMetadata, payload: bytes) -> str:
-        model = self._stt_model or default_stt_model(API_GEMINI)
-        mime = "audio/ogg" if metadata.format == stt.AudioFormats.OGG else "audio/wav"
-        url = gemini_generate_content_url(self._api_base, model)
-        body = gemini_transcribe_payload(payload, mime, str(metadata.language or ""))
+    async def _post_gemini(self, model: str, body: dict) -> tuple[int, dict]:
         session = async_get_clientsession(self.hass)
         async with session.post(
-            url,
+            gemini_generate_content_url(self._api_base, model),
             json=body,
             headers=gemini_generate_content_headers(self._api_key),
             timeout=ClientTimeout(total=45, sock_connect=10),
         ) as resp:
             raw = await resp.read()
-            if resp.status >= 400:
-                detail = raw.decode("utf-8", errors="replace")[:300]
-                _LOGGER.warning("Speech-to-text HTTP %s: %s", resp.status, detail)
-                return ""
+            status = resp.status
+        if status >= 400:
+            detail = raw.decode("utf-8", errors="replace")[:300]
+            _LOGGER.warning("Speech-to-text (%s) HTTP %s: %s", model, status, detail)
+            return status, {}
         try:
             data = json.loads(raw.decode("utf-8")) if raw else {}
         except ValueError:
-            return ""
-        return gemini_response_text(data if isinstance(data, dict) else {})
+            return status, {}
+        return status, data if isinstance(data, dict) else {}
 
-    async def _transcribe_openai(self, metadata: stt.SpeechMetadata, payload: bytes) -> str:
+    async def _transcribe_gemini(self, metadata: stt.SpeechMetadata, payload: bytes) -> str:
+        model = self._stt_model or default_stt_model(API_GEMINI)
+        mime = "audio/ogg" if metadata.format == stt.AudioFormats.OGG else "audio/wav"
+        language = str(metadata.language or "")
+        if is_gemini_transcribe_model(model):
+            status, data = await self._post_gemini(model, gemini_transcription_payload(payload, mime, language))
+            if status == 400 and language:
+                # Language hint refused: let the model detect the language.
+                status, data = await self._post_gemini(
+                    model, gemini_transcription_payload(payload, mime, language, hints=False)
+                )
+            if status < 400:
+                return gemini_transcript_text(data)
+            fallback = stt_fallback_model(API_GEMINI, model) if status not in _NO_RETRY else ""
+            if not fallback:
+                return ""
+            _LOGGER.warning("Speech-to-text: %s failed (HTTP %s), using %s", model, status, fallback)
+            model = fallback
+        status, data = await self._post_gemini(model, gemini_transcribe_payload(payload, mime, language))
+        return gemini_response_text(data) if status < 400 else ""
+
+    async def _post_openai(
+        self, metadata: stt.SpeechMetadata, payload: bytes, model: str, *, hints: bool = True
+    ) -> tuple[int, str]:
         form = FormData()
         form.add_field(
             "file",
@@ -254,11 +298,10 @@ class AiWorkspaceSTTEntity(stt.SpeechToTextEntity):
             filename=f"speech.{metadata.format.value}",
             content_type="application/octet-stream",
         )
-        form.add_field("model", self._stt_model or default_stt_model(self._provider))
-        form.add_field("response_format", "json")
-        lang = str(metadata.language or "").split("-", 1)[0].strip()
-        if lang:
-            form.add_field("language", lang)
+        for name, value in openai_transcription_fields(
+            model, self._provider, str(metadata.language or ""), hints=hints
+        ):
+            form.add_field(name, value)
         session = async_get_clientsession(self.hass)
         async with session.post(
             f"{self._base()}/audio/transcriptions",
@@ -267,10 +310,28 @@ class AiWorkspaceSTTEntity(stt.SpeechToTextEntity):
             timeout=ClientTimeout(total=45, sock_connect=10),
         ) as resp:
             body = await resp.json(content_type=None)
-            if resp.status >= 400:
-                _LOGGER.warning("Speech-to-text HTTP %s: %s", resp.status, body)
-                return ""
-        return str((body or {}).get("text") or "").strip()
+            status = resp.status
+        if status >= 400:
+            from .model_lifecycle import with_gone_hint
+
+            _LOGGER.warning("Speech-to-text (%s) HTTP %s: %s", model, status, with_gone_hint(model, status, str(body)))
+            return status, ""
+        return status, str((body or {}).get("text") or "").strip() if isinstance(body, dict) else ""
+
+    async def _transcribe_openai(self, metadata: stt.SpeechMetadata, payload: bytes) -> str:
+        model = self._stt_model or default_stt_model(self._provider)
+        status, text = await self._post_openai(metadata, payload, model)
+        if status == 400 and metadata.language:
+            # The language field is the usual reason for a 400 on a new model; retry without it.
+            status, text = await self._post_openai(metadata, payload, model, hints=False)
+        if status < 400 or status in _NO_RETRY:
+            return text
+        fallback = stt_fallback_model(self._provider, model)
+        if not fallback:
+            return text
+        _LOGGER.warning("Speech-to-text: %s failed (HTTP %s), using %s", model, status, fallback)
+        _status, text = await self._post_openai(metadata, payload, fallback)
+        return text
 
     async def async_process_audio_stream(
         self, metadata: stt.SpeechMetadata, stream: AsyncIterable[bytes]

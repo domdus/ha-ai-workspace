@@ -939,6 +939,78 @@
           "model_changed": "El agente ya no usa este modelo. No se cambió nada."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto. El proveedor retira este modelo el {date}; después, el reconocimiento de voz con este agente deja de funcionar.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} se va a retirar",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto. El proveedor retira este modelo el {date}; después, el reconocimiento de voz con este agente deja de funcionar. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} ya no se ofrece",
+      "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto, que el proveedor ya no ofrece (retirada: {date}). El reconocimiento de voz con este agente falla.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} ya no se ofrece",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto, que el proveedor ya no ofrece (retirada: {date}). El reconocimiento de voz con este agente falla. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz. El proveedor retira este modelo el {date}; después, la lectura en voz alta con este agente deja de funcionar.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} se va a retirar",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz. El proveedor retira este modelo el {date}; después, la lectura en voz alta con este agente deja de funcionar. Sustituto recomendado: **{replacement}**. Si el nuevo modelo no tiene la voz actual, habla su voz predeterminada.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} ya no se ofrece",
+      "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz, que el proveedor ya no ofrece (retirada: {date}). La lectura en voz alta con este agente falla.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} ya no se ofrece",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz, que el proveedor ya no ofrece (retirada: {date}). La lectura en voz alta con este agente falla. Sustituto recomendado: **{replacement}**. Si el nuevo modelo no tiene la voz actual, habla su voz predeterminada.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
     }
   }
 }

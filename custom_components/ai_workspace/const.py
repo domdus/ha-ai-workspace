@@ -407,36 +407,61 @@ CONF_TTS_VOICE = "tts_voice"
 CONF_TTS_SPEED = "tts_speed"
 STT_PROVIDERS = frozenset({API_OPENAI, API_OPENROUTER, API_COMPATIBLE, API_GEMINI})
 TTS_PROVIDERS = frozenset({API_OPENAI, API_OPENROUTER, API_COMPATIBLE, API_GEMINI, API_XAI})
+# Speech models: current ones first (provider docs, checked 2026-12-15).
+# OpenAI: whisper-1 and the gpt-4o transcribe models shut down 2027-02-26 (gpt-transcribe);
+# tts-1, tts-1-hd and gpt-4o-mini-tts 2027-01-06 (gpt-realtime-2.1-mini, Realtime API only).
+# Gemini: gemini-transcribe-1 is the transcription model; 2.5/3.1 preview TTS end 2026-12-18.
+# OpenRouter no longer offers OpenAI TTS; its Gemini TTS answers in wav or pcm only.
+# Models on their way out are not offered for new picks. An agent that still uses one keeps it
+# (marked in the picker) and gets a repair that switches it on confirm (model_lifecycle.py).
 _STT_MODEL = {
-    API_OPENAI: "gpt-4o-mini-transcribe",
-    API_OPENROUTER: "openai/whisper-1",
+    API_OPENAI: "gpt-transcribe",
+    API_OPENROUTER: "openai/gpt-transcribe",
+    # Custom servers (faster-whisper, Speaches, LocalAI) mostly answer to whisper-1.
     API_COMPATIBLE: "whisper-1",
-    API_GEMINI: "gemini-3.8-flash",
+    API_GEMINI: "gemini-transcribe-1",
 }
 _STT_MODEL_CHOICES = {
-    API_OPENAI: ["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
-    API_OPENROUTER: ["openai/whisper-1", "openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"],
-    API_COMPATIBLE: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
-    API_GEMINI: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon"],
+    API_OPENAI: ["gpt-transcribe"],
+    API_OPENROUTER: [
+        "openai/gpt-transcribe",
+        "elevenlabs/scribe-v2",
+        "mistralai/voxtral-mini-transcribe-3-0",
+        "deepgram/nova-3",
+        "openai/whisper-large-v3-turbo",
+    ],
+    API_COMPATIBLE: ["whisper-1", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+    API_GEMINI: ["gemini-transcribe-1", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon"],
 }
+# Tried once when the configured speech-to-text model fails (not on key/quota errors), while it still runs.
+STT_FALLBACK_MODEL = {API_OPENAI: "gpt-4o-mini-transcribe", API_GEMINI: "gemini-3.8-flash"}
 _TTS_MODEL = {
-    API_OPENAI: "gpt-4o-mini-tts",
-    API_OPENROUTER: "openai/gpt-4o-mini-tts",
+    API_OPENAI: "gpt-realtime-2.1-mini",
+    API_OPENROUTER: "google/gemini-3.8-flash-tts",
+    # Custom servers (openedai-speech, Kokoro-FastAPI, LocalAI) keep the /audio/speech names.
     API_COMPATIBLE: "gpt-4o-mini-tts",
     API_GEMINI: "gemini-3.8-flash-tts",
     # xAI /v1/tts takes no model field. The name only labels usage rows.
     API_XAI: "grok-tts",
 }
 _TTS_MODEL_CHOICES = {
-    API_OPENAI: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
-    API_OPENROUTER: ["openai/gpt-4o-mini-tts", "openai/tts-1-hd", "openai/tts-1"],
+    API_OPENAI: ["gpt-realtime-2.1-mini", "gpt-realtime-2.1"],
+    API_OPENROUTER: [
+        "google/gemini-3.8-flash-tts",
+        "google/gemini-3.8-flash-lite-tts",
+        "elevenlabs/eleven-v4-turbo",
+        "x-ai/grok-voice-tts-1.0",
+    ],
     API_COMPATIBLE: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
     API_GEMINI: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"],
 }
+# /v1/audio/speech fallback for a Realtime voice that fails, used until its shutdown date.
+TTS_FALLBACK_MODEL = {API_OPENAI: "gpt-4o-mini-tts"}
+# OpenAI /v1/audio/speech voices (marin and cedar sound best).
 TTS_VOICES = [
-    "coral",
     "marin",
     "cedar",
+    "coral",
     "alloy",
     "ash",
     "ballad",
@@ -448,6 +473,34 @@ TTS_VOICES = [
     "shimmer",
     "verse",
 ]
+# The Realtime API has no fable, nova or onyx.
+REALTIME_TTS_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"]
+DEFAULT_REALTIME_TTS_VOICE = "marin"
+# OpenRouter voices per model family (GET https://openrouter.ai/api/v1/audio/speech/models).
+ELEVENLABS_TTS_VOICES = [
+    "sarah",
+    "george",
+    "adam",
+    "alice",
+    "bella",
+    "bill",
+    "brian",
+    "callum",
+    "charlie",
+    "chris",
+    "daniel",
+    "eric",
+    "harry",
+    "jessica",
+    "laura",
+    "liam",
+    "lily",
+    "matilda",
+    "river",
+    "roger",
+    "will",
+]
+OPENROUTER_XAI_TTS_VOICES = ["eve", "ara", "rex", "sal", "leo"]
 DEFAULT_TTS_VOICE = "coral"
 DEFAULT_GEMINI_TTS_VOICE = "Kore"
 DEFAULT_XAI_TTS_VOICE = "eve"
@@ -519,7 +572,7 @@ GEMINI_TTS_VOICES = [
     "Despina",
     "Erinome",
     "Algenib",
-    "RasAlgethi",
+    "Rasalgethi",
     "Laomedeia",
     "Achernar",
     "Alnilam",
@@ -705,20 +758,77 @@ def provider_supports_tts_speed(kind: str) -> bool:
     return provider_supports_tts(kind)
 
 
-def tts_voices(kind: str) -> list[str]:
-    if str(kind or "") == API_GEMINI:
-        return list(GEMINI_TTS_VOICES)
-    if str(kind or "") == API_XAI:
-        return list(XAI_TTS_VOICES)
-    return list(TTS_VOICES)
+def is_realtime_tts(model: str) -> bool:
+    """True for OpenAI's Realtime voices (gpt-realtime-*): no /audio/speech, a WebSocket session instead."""
+    name = str(model or "").strip().lower().rsplit("/", 1)[-1]
+    return name.startswith("gpt-realtime")
 
 
-def default_tts_voice(kind: str) -> str:
-    if str(kind or "") == API_GEMINI:
-        return DEFAULT_GEMINI_TTS_VOICE
-    if str(kind or "") == API_XAI:
-        return DEFAULT_XAI_TTS_VOICE
-    return DEFAULT_TTS_VOICE
+def _voice_family(kind: str, model: str = "") -> str:
+    """Which voice set a provider/model speaks: openai, realtime, gemini, xai, elevenlabs, xai-or or ""."""
+    kind = str(kind or "")
+    name = str(model or "").strip().lower()
+    if kind == API_GEMINI:
+        return "gemini"
+    if kind == API_XAI:
+        return "xai"
+    if kind == API_OPENROUTER:
+        name = name or default_tts_model(kind).lower()
+        if name.startswith("google/"):
+            return "gemini"
+        if name.startswith("elevenlabs/"):
+            return "elevenlabs"
+        if name.startswith("x-ai/"):
+            return "xai-or"
+        if name.startswith("openai/"):
+            return "realtime" if is_realtime_tts(name) else "openai"
+        # Other OpenRouter speech models name their own voices; the field stays free text.
+        return ""
+    if is_realtime_tts(name or (default_tts_model(kind) if kind == API_OPENAI else "")):
+        return "realtime"
+    return "openai"
+
+
+_VOICES = {
+    "openai": (TTS_VOICES, DEFAULT_TTS_VOICE),
+    "realtime": (REALTIME_TTS_VOICES, DEFAULT_REALTIME_TTS_VOICE),
+    "gemini": (GEMINI_TTS_VOICES, DEFAULT_GEMINI_TTS_VOICE),
+    "xai": (XAI_TTS_VOICES, DEFAULT_XAI_TTS_VOICE),
+    "elevenlabs": (ELEVENLABS_TTS_VOICES, "sarah"),
+    "xai-or": (OPENROUTER_XAI_TTS_VOICES, DEFAULT_XAI_TTS_VOICE),
+}
+
+
+def tts_voices(kind: str, model: str = "") -> list[str]:
+    """Voices the provider's speech model offers (model "" = the provider's default model)."""
+    voices, _default = _VOICES.get(_voice_family(kind, model), ([], ""))
+    return list(voices)
+
+
+def default_tts_voice(kind: str, model: str = "") -> str:
+    _voices, default = _VOICES.get(_voice_family(kind, model), ([], ""))
+    return default
+
+
+def speech_voice(kind: str, model: str, voice: str) -> str:
+    """The voice to send: the stored one in the model's spelling, else the model's default.
+
+    A voice the model does not have (nova on a Realtime voice, coral on Gemini) would fail the
+    request, so it falls back to the default. Models without a known voice list keep any voice.
+    """
+    wanted = str(voice or "").strip()
+    known = tts_voices(kind, model)
+    if not known:
+        return wanted
+    names = {name.casefold(): name for name in known}
+    return names.get(wanted.casefold(), default_tts_voice(kind, model))
+
+
+def tts_audio_format(kind: str, model: str = "") -> str:
+    """File type an OpenAI-style /audio/speech call asks for: OpenRouter's Gemini TTS has no mp3."""
+    if str(kind or "") == API_OPENROUTER and str(model or "").strip().lower().startswith("google/"):
+        return "wav"
+    return "mp3"
 
 
 def gemini_speech_language(language: str) -> str:
@@ -768,14 +878,20 @@ def resolved_tts_model(raw: dict, provider: str = "") -> str:
 
 
 def resolved_tts_voice(raw: dict, provider: str = "") -> str:
+    """The stored voice in the model's spelling; the model's default when empty.
+
+    A stored voice the model does not list is kept here (the form shows it); the TTS entity sends
+    speech_voice() so a request never fails on it.
+    """
     kind = str(provider or raw.get(CONF_API_PROVIDER) or "")
+    model = resolved_tts_model(raw, kind) if provider_has_tts_model(kind) else ""
     stored = str(raw.get(CONF_TTS_VOICE) or "").strip()
-    if kind == API_GEMINI:
-        voices = {name.casefold(): name for name in GEMINI_TTS_VOICES}
-        if stored:
-            return voices.get(stored.casefold(), stored)
-        return DEFAULT_GEMINI_TTS_VOICE
-    return stored.casefold() or default_tts_voice(kind)
+    if not stored:
+        return default_tts_voice(kind, model)
+    names = {name.casefold(): name for name in tts_voices(kind, model)}
+    if names:
+        return names.get(stored.casefold(), stored if _voice_family(kind, model) == "gemini" else stored.casefold())
+    return stored
 
 
 def tts_speed_choice(value: float) -> str:

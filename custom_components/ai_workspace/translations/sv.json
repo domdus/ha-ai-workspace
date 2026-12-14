@@ -939,6 +939,78 @@
           "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: tal-till-text-modell {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell. Leverantören stänger av modellen den {date}; därefter fungerar taligenkänningen med den här agenten inte längre.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: tal-till-text-modell {model} fasas ut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell. Leverantören stänger av modellen den {date}; därefter fungerar taligenkänningen med den här agenten inte längre. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: tal-till-text-modell {model} erbjuds inte längre",
+      "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell, som leverantören inte längre erbjuder (avstängning: {date}). Taligenkänningen med den här agenten misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: tal-till-text-modell {model} erbjuds inte längre",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell, som leverantören inte längre erbjuder (avstängning: {date}). Taligenkänningen med den här agenten misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: text-till-tal-modell {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell. Leverantören stänger av modellen den {date}; därefter fungerar uppläsningen med den här agenten inte längre.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: text-till-tal-modell {model} fasas ut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell. Leverantören stänger av modellen den {date}; därefter fungerar uppläsningen med den här agenten inte längre. Rekommenderad ersättare: **{replacement}**. Om den nya modellen saknar den nuvarande rösten talar dess standardröst.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: text-till-tal-modell {model} erbjuds inte längre",
+      "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell, som leverantören inte längre erbjuder (avstängning: {date}). Uppläsningen med den här agenten misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: text-till-tal-modell {model} erbjuds inte längre",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell, som leverantören inte längre erbjuder (avstängning: {date}). Uppläsningen med den här agenten misslyckas. Rekommenderad ersättare: **{replacement}**. Om den nya modellen saknar den nuvarande rösten talar dess standardröst.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
     }
   }
 }

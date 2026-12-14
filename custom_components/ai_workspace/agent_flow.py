@@ -261,6 +261,25 @@ def model_with_list(model: str, models: list[str], stored_model: str, default_mo
     return model, [model, *models]
 
 
+def _speech_options(provider: str, kind: str, choices: list[str], stored: str) -> list[dict[str, str]]:
+    """Current models first; a stored model on its way out stays on top with its mark (⚠ / ⛔ → successor)."""
+    from .model_lifecycle import speech_replacement, speech_status
+
+    names = list(choices)
+    if stored and stored not in names:
+        names.insert(0, stored)
+    options = []
+    for name in names:
+        state = speech_status(provider, kind, name)
+        if not state:
+            options.append({"value": name, "label": name})
+            continue
+        repl = speech_replacement(provider, kind, name)
+        mark = "⛔" if state == "retired" else "⚠"
+        options.append({"value": name, "label": f"{name}  {mark} → {repl}" if repl else f"{name}  {mark}"})
+    return options
+
+
 def _stt_model_field(provider: str, current: dict) -> dict:
     stored = str(current.get(CONF_STT_MODEL) or "").strip()
     fallback = default_stt_model(provider)
@@ -268,12 +287,11 @@ def _stt_model_field(provider: str, current: dict) -> dict:
     shown = stored or fallback
     if not choices:
         return {vol.Optional(CONF_STT_MODEL, default="", description={"suggested_value": shown}): str}
-    options = list(choices)
-    if stored and stored not in options:
-        options.insert(0, stored)
     return {
         vol.Optional(CONF_STT_MODEL, default=shown): SelectSelector(
-            SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
+            SelectSelectorConfig(
+                options=_speech_options(provider, "stt", choices, stored), custom_value=True, mode="dropdown"
+            )
         )
     }
 
@@ -285,19 +303,22 @@ def _tts_model_field(provider: str, current: dict) -> dict:
     shown = stored or fallback
     if not choices:
         return {vol.Optional(CONF_TTS_MODEL, default="", description={"suggested_value": shown}): str}
-    options = list(choices)
-    if stored and stored not in options:
-        options.insert(0, stored)
     return {
         vol.Optional(CONF_TTS_MODEL, default=shown): SelectSelector(
-            SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
+            SelectSelectorConfig(
+                options=_speech_options(provider, "tts", choices, stored), custom_value=True, mode="dropdown"
+            )
         )
     }
 
 
 def _tts_voice_field(provider: str, current: dict) -> dict:
+    """Voices of the model the form shows; a voice the model lacks is replaced by its default when speaking."""
     shown = resolved_tts_voice(current, provider)
-    options = list(tts_voices(provider))
+    model = ""
+    if provider_has_tts_model(provider):
+        model = str(current.get(CONF_TTS_MODEL) or "").strip() or default_tts_model(provider)
+    options = list(tts_voices(provider, model))
     if shown and shown not in options:
         options.insert(0, shown)
     return {

@@ -9,6 +9,10 @@ It also writes model_catalog.json: the chat model ids each provider offers, used
 as suggestions in the agent forms when the provider's own list cannot be fetched,
 and model_lifecycle.json: shutdown dates (LiteLLM `deprecation_date`) plus the
 replacement to offer. Models already shut down are left out of the catalog.
+Speech models are covered too: LiteLLM's audio_transcription / audio_speech rows give the
+dates, LIFECYCLE_HAND the successors, and OpenRouter's public speech model lists
+(/audio/speech/models, /audio/transcriptions/models) are stored as `openrouter_speech`:
+an OpenRouter speech model that is no longer listed counts as shut down there.
 
 Usage: python3 scripts/sync_model_prices.py [--catalog-only] [--report FILE] [path-or-url]
 --report writes the pull request text, flagging defaults and favourites with a shutdown date.
@@ -29,6 +33,10 @@ OUT = Path(__file__).resolve().parents[1] / "custom_components" / "ai_workspace"
 CATALOG = OUT.with_name("model_catalog.json")
 LIFECYCLE = OUT.with_name("model_lifecycle.json")
 CONST = OUT.with_name("const.py")
+OPENROUTER_SPEECH = {
+    "stt": "https://openrouter.ai/api/v1/audio/transcriptions/models",
+    "tts": "https://openrouter.ai/api/v1/audio/speech/models",
+}
 
 # First provider wins when two list the same model name.
 PROVIDERS = ("openai", "anthropic", "gemini", "xai", "deepseek", "dashscope", "mistral")
@@ -127,6 +135,21 @@ LIFECYCLE_HAND: dict[str, dict] = {
     "deepseek-chat": {"replacement": "deepseek-flash"},
     "deepseek-reasoner": {"replacement": "deepseek-flash"},
     "deepseek-v4-flash": {"replacement": "deepseek-flash", "redirect": True},
+    # Speech. OpenAI: speech-to-text moves to gpt-transcribe (2027-02-26); text-to-speech to
+    # gpt-realtime-2.1-mini on the Realtime API (2027-01-06).
+    "whisper-1": {"replacement": "gpt-transcribe"},
+    "gpt-4o-transcribe": {"replacement": "gpt-transcribe"},
+    "gpt-4o-mini-transcribe": {"replacement": "gpt-transcribe"},
+    "gpt-4o-mini-transcribe-2025-12-15": {"replacement": "gpt-transcribe"},
+    "gpt-4o-mini-transcribe-2025-03-20": {"replacement": "gpt-transcribe"},
+    "gpt-4o-transcribe-diarize": {"replacement": "gpt-transcribe"},
+    "tts-1": {"replacement": "gpt-realtime-2.1-mini"},
+    "tts-1-hd": {"replacement": "gpt-realtime-2.1-mini"},
+    "gpt-4o-mini-tts": {"replacement": "gpt-realtime-2.1-mini"},
+    # Gemini TTS previews end 2026-12-18.
+    "gemini-2.5-flash-preview-tts": {"shutdown": "2026-12-18", "replacement": "gemini-3.8-flash-tts"},
+    "gemini-2.5-pro-preview-tts": {"shutdown": "2026-12-18", "replacement": "gemini-3.8-flash-tts"},
+    "gemini-3.1-flash-tts-preview": {"shutdown": "2026-12-18", "replacement": "gemini-3.8-flash-tts"},
 }
 
 
@@ -181,6 +204,15 @@ def build(raw: dict) -> dict:
             rate = _speech_rate(row)
             if rate is not None:
                 speech[name] = {"character": round(rate, 12)}
+        elif mode == "realtime" and name.startswith("gpt-realtime") and name not in speech:
+            # Realtime voices read text aloud: text in, audio out, priced per token.
+            audio = _num(row.get("output_cost_per_audio_token"))
+            text_in = _num(row.get("input_cost_per_token"))
+            if audio is not None and text_in is not None:
+                rates = {"input": text_in, "audio_output": audio}
+                if _num(row.get("output_cost_per_token")) is not None:
+                    rates["output"] = _num(row.get("output_cost_per_token"))
+                speech[name] = rates
     return {"source": SOURCE, "models": dict(sorted(models.items())), "speech": dict(sorted(speech.items()))}
 
 
@@ -215,6 +247,25 @@ def build_lifecycle(raw: dict) -> dict:
     return {"source": SOURCE, "models": {name: models[name] for name in sorted(models)}}
 
 
+def fetch_openrouter_speech(previous: dict | None = None) -> dict:
+    """{"stt": [ids], "tts": [ids]} from OpenRouter (no key needed); the previous lists on failure."""
+    out: dict[str, list[str]] = {}
+    for kind, url in OPENROUTER_SPEECH.items():
+        try:
+            rows = _load(url)
+            rows = rows.get("data") if isinstance(rows, dict) else rows
+            ids = sorted({str(row.get("id")).strip() for row in rows or [] if isinstance(row, dict) and row.get("id")})
+        except Exception as err:  # noqa: BLE001 - keep the last good list
+            print(f"OpenRouter {kind} list not reachable ({err}); keeping the previous one.", file=sys.stderr)
+            ids = []
+        # An empty or tiny answer is an outage, not a catalogue: never mark everything shut down.
+        if len(ids) < 5:
+            ids = list(((previous or {}).get(kind)) or [])
+        if ids:
+            out[kind] = ids
+    return out
+
+
 def retired(lifecycle: dict, name: str, today: str) -> bool:
     """Shut down and not redirected: requests fail."""
     row = (lifecycle.get("models") or {}).get(name) or {}
@@ -228,6 +279,13 @@ def dump_lifecycle(data: dict) -> str:
     for i, (name, row) in enumerate(items):
         comma = "," if i < len(items) - 1 else ""
         lines.append(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}{comma}")
+    speech = data.get("openrouter_speech") or {}
+    if speech:
+        lines += ["  },", '  "openrouter_speech": {']
+        kinds = sorted(speech)
+        for i, kind in enumerate(kinds):
+            comma = "," if i < len(kinds) - 1 else ""
+            lines.append(f"    {json.dumps(kind)}: {json.dumps(speech[kind])}{comma}")
     lines += ["  }", "}"]
     return "\n".join(lines) + "\n"
 
@@ -240,9 +298,13 @@ def _const_lists(path: Path = CONST) -> dict[str, list[str]]:
     wanted = {
         "_API_DEFAULT_MODEL": "default",
         "_API_MODEL_CHOICES": "favourite",
+        "_STT_MODEL": "speech-to-text default",
         "_STT_MODEL_CHOICES": "speech-to-text",
+        "_TTS_MODEL": "text-to-speech default",
         "_TTS_MODEL_CHOICES": "text-to-speech",
     }
+    # Custom servers name their own models (whisper-1, tts-1 on a local server keep working).
+    skip = {"compatible", "ollama", "azure"}
     for node in tree.body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
             continue
@@ -253,6 +315,8 @@ def _const_lists(path: Path = CONST) -> dict[str, list[str]]:
             continue
         for key, value in zip(node.value.keys, node.value.values):
             kind = key.value if isinstance(key, ast.Constant) else names.get(getattr(key, "id", ""), "?")
+            if kind in skip:
+                continue
             items = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
             for item in items:
                 if isinstance(item, ast.Constant) and isinstance(item.value, str) and item.value:
@@ -263,8 +327,12 @@ def _const_lists(path: Path = CONST) -> dict[str, list[str]]:
 def report(lifecycle: dict, today: str, const: Path = CONST) -> str:
     """Pull request text: the usual note plus every default/favourite that has a shutdown date."""
     rows = lifecycle.get("models") or {}
+    listed = {kind: set(ids) for kind, ids in (lifecycle.get("openrouter_speech") or {}).items()}
     flagged = []
     for model, where in sorted(_const_lists(const).items()):
+        for kind, label in (("stt", "openrouter speech-to-text"), ("tts", "openrouter text-to-speech")):
+            if listed.get(kind) and any(w.startswith(label) for w in where) and model not in listed[kind]:
+                flagged.append(f"- `{model}` ({', '.join(where)}): no longer listed by OpenRouter")
         row = rows.get(model.rsplit("/", 1)[-1])
         if not row:
             continue
@@ -282,7 +350,8 @@ def report(lifecycle: dict, today: str, const: Path = CONST) -> str:
     if flagged:
         text += [
             "**Defaults / favourites with a shutdown date** – update `_API_DEFAULT_MODEL` / `_API_MODEL_CHOICES`"
-            " in `const.py` (and `LIFECYCLE_HAND` in `scripts/sync_model_prices.py` for the replacement):",
+            " (speech: `_STT_MODEL` / `_TTS_MODEL` and their `_CHOICES`) in `const.py`, and `LIFECYCLE_HAND`"
+            " in `scripts/sync_model_prices.py` for the replacement:",
             "",
             *flagged,
         ]
@@ -351,6 +420,10 @@ def main() -> int:
     raw = _load(args[0] if args else SOURCE)
     today = dt.date.today().isoformat()
     lifecycle = build_lifecycle(raw)
+    previous_lifecycle = json.loads(LIFECYCLE.read_text(encoding="utf-8")) if LIFECYCLE.is_file() else {}
+    speech = fetch_openrouter_speech(previous_lifecycle.get("openrouter_speech"))
+    if speech:
+        lifecycle["openrouter_speech"] = speech
     LIFECYCLE.write_text(dump_lifecycle(lifecycle), encoding="utf-8")
     print(f"Wrote {len(lifecycle['models'])} lifecycle rows to {LIFECYCLE}")
     if report_path:

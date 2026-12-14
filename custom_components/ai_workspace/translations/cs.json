@@ -939,6 +939,78 @@
           "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: model řeči na text {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}** jako model řeči na text. Poskytovatel tento model ukončí {date}; potom rozpoznávání řeči s tímto agentem přestane fungovat.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: model řeči na text {model} bude ukončen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model řeči na text. Poskytovatel tento model ukončí {date}; potom rozpoznávání řeči s tímto agentem přestane fungovat. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: model řeči na text {model} už není nabízen",
+      "description": "Agent **{agent}** používá **{model}** jako model řeči na text, který poskytovatel už nenabízí (vypnutí: {date}). Rozpoznávání řeči s tímto agentem selže.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: model řeči na text {model} už není nabízen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model řeči na text, který poskytovatel už nenabízí (vypnutí: {date}). Rozpoznávání řeči s tímto agentem selže. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: model textu na řeč {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}** jako model textu na řeč. Poskytovatel tento model ukončí {date}; potom předčítání s tímto agentem přestane fungovat.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: model textu na řeč {model} bude ukončen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model textu na řeč. Poskytovatel tento model ukončí {date}; potom předčítání s tímto agentem přestane fungovat. Doporučená náhrada: **{replacement}**. Pokud nový model nemá současný hlas, mluví jeho výchozí hlas.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: model textu na řeč {model} už není nabízen",
+      "description": "Agent **{agent}** používá **{model}** jako model textu na řeč, který poskytovatel už nenabízí (vypnutí: {date}). Předčítání s tímto agentem selže.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: model textu na řeč {model} už není nabízen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model textu na řeč, který poskytovatel už nenabízí (vypnutí: {date}). Předčítání s tímto agentem selže. Doporučená náhrada: **{replacement}**. Pokud nový model nemá současný hlas, mluví jeho výchozí hlas.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
     }
   }
 }

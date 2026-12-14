@@ -939,6 +939,78 @@
           "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert die Spracherkennung mit diesem Agenten nicht mehr.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert die Spracherkennung mit diesem Agenten nicht mehr. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird nicht mehr angeboten",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Die Spracherkennung mit diesem Agenten schlägt fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird nicht mehr angeboten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Die Spracherkennung mit diesem Agenten schlägt fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert das Vorlesen mit diesem Agenten nicht mehr.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert das Vorlesen mit diesem Agenten nicht mehr. Empfohlener Ersatz: **{replacement}**. Hat das neue Modell die bisherige Stimme nicht, spricht seine Standardstimme.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird nicht mehr angeboten",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Das Vorlesen mit diesem Agenten schlägt fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird nicht mehr angeboten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Das Vorlesen mit diesem Agenten schlägt fehl. Empfohlener Ersatz: **{replacement}**. Hat das neue Modell die bisherige Stimme nicht, spricht seine Standardstimme.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
     }
   }
 }

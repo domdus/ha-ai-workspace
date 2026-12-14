@@ -33,12 +33,13 @@ def test_defaults_and_favourites_are_current() -> None:
     assert default_api_model(API_OPENAI) == "gpt-6.2-sol"
     for kind, model in _API_DEFAULT_MODEL.items():
         assert life.status(model, TODAY) == "", (kind, model)
-    for kind, names in {**_API_MODEL_CHOICES, **_STT_MODEL_CHOICES}.items():
-        for name in names:
-            # Speech models of OpenAI have announced 2027 dates; chat favourites must be clean.
-            if name in _STT_MODEL_CHOICES.get(kind, ()) and kind != "gemini":
+    for table in (_API_MODEL_CHOICES, _STT_MODEL_CHOICES, _TTS_MODEL_CHOICES):
+        for kind, names in table.items():
+            # Custom servers name their own speech models (whisper-1, tts-1 on a local server).
+            if kind == "compatible" and table is not _API_MODEL_CHOICES:
                 continue
-            assert life.status(name, TODAY) == "", (kind, name)
+            for name in names:
+                assert life.status(name, TODAY) == "", (kind, name)
     assert not any(name.startswith("gemini-2.5") for names in _STT_MODEL_CHOICES.values() for name in names)
     assert not any("2.5" in name for name in _TTS_MODEL_CHOICES["gemini"])
     assert _API_MODEL_CHOICES["cursor"][0] == "composer-2.5"

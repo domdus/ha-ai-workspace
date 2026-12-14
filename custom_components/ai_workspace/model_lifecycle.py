@@ -8,6 +8,10 @@ model_lifecycle.json (scripts/sync_model_prices.py) holds the shutdown date per 
 - "retired" from the shutdown date on: requests fail, so lists hide it.
 
 The configured model is never switched silently: a repair offers the replacement, the user confirms.
+
+Speech models (speech-to-text, text-to-speech) get the same treatment, one repair per agent and
+option. OpenRouter's speech lists (synced weekly into `openrouter_speech`) also count: a model
+OpenRouter no longer lists is shut down there, whatever the original provider's date says.
 """
 
 from __future__ import annotations
@@ -23,9 +27,19 @@ from .const import (
     API_AZURE,
     API_COMPATIBLE,
     API_OLLAMA,
+    API_OPENROUTER,
     CONF_MODEL,
+    CONF_STT_MODEL,
+    CONF_TTS_MODEL,
+    CONF_TTS_VOICE,
     DOMAIN,
     MODE_CURSOR,
+    default_stt_model,
+    default_tts_model,
+    provider_has_tts_model,
+    stt_model_choices,
+    tts_model_choices,
+    tts_voices,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,17 +59,39 @@ _GONE = re.compile(
 )
 
 
-def _load() -> dict[str, dict]:
+STT = "stt"
+TTS = "tts"
+SPEECH_OPTION = {STT: CONF_STT_MODEL, TTS: CONF_TTS_MODEL}
+
+
+def _read() -> dict:
     """Read at import, off the event loop."""
     try:
         raw = json.loads(Path(__file__).with_name("model_lifecycle.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    rows = raw.get("models") if isinstance(raw, dict) else None
+    return raw if isinstance(raw, dict) else {}
+
+
+def _load(raw: dict | None = None) -> dict[str, dict]:
+    rows = (raw if raw is not None else _read()).get("models")
     return {str(k).lower(): v for k, v in (rows or {}).items() if isinstance(v, dict)}
 
 
-_DATA = _load()
+def _load_openrouter_speech(raw: dict | None = None) -> dict[str, set[str]]:
+    """{"stt": ids, "tts": ids} OpenRouter listed at the last sync; empty when unknown."""
+    block = (raw if raw is not None else _read()).get("openrouter_speech")
+    out: dict[str, set[str]] = {}
+    for kind in (STT, TTS):
+        ids = block.get(kind) if isinstance(block, dict) else None
+        if isinstance(ids, list) and ids:
+            out[kind] = {str(item).strip().lower() for item in ids if str(item).strip()}
+    return out
+
+
+_RAW = _read()
+_DATA = _load(_RAW)
+_OPENROUTER_SPEECH = _load_openrouter_speech(_RAW)
 # Shutdown dates the provider's own /models list reported (OpenAI `shutdown_date`).
 _LIVE: dict[str, str] = {}
 
@@ -174,6 +210,72 @@ def with_gone_hint(model: str, status_code: int, message: str) -> str:
     return f"{message} {hint}".strip() if hint else message
 
 
+def _speech_default(provider: str, kind: str) -> str:
+    return default_stt_model(provider) if kind == STT else default_tts_model(provider)
+
+
+def _speech_choices(provider: str, kind: str) -> list[str]:
+    return stt_model_choices(provider) if kind == STT else tts_model_choices(provider)
+
+
+def speech_status(provider: str, kind: str, model: str, today: date | str | None = None) -> str:
+    """Like status(), plus: a speech model OpenRouter no longer lists is shut down there."""
+    name = str(model or "").strip()
+    if not name:
+        return ""
+    listed = _OPENROUTER_SPEECH.get(kind) if provider == API_OPENROUTER else None
+    if listed and name.lower() not in listed:
+        return RETIRED
+    return status(name, today)
+
+
+def speech_replacement(provider: str, kind: str, model: str, today: date | str | None = None) -> str:
+    """What to switch a deprecated speech model to on this provider; "" when nothing fits.
+
+    The provider's own successor when this provider offers it (whisper-1 → gpt-transcribe),
+    else the provider's current default (OpenRouter has no OpenAI voice any more → Gemini TTS).
+    """
+    choices = _speech_choices(provider, kind)
+    found = replacement(model)
+    if found and found != model and (not choices or found in choices) and not speech_status(provider, kind, found, today):
+        return found
+    default = _speech_default(provider, kind)
+    if default and default != model and not speech_status(provider, kind, default, today):
+        return default
+    return ""
+
+
+def speech_issue(agent: Any, kind: str, today: date | str | None = None) -> dict[str, Any] | None:
+    """The repair for an agent whose speech-to-text or text-to-speech model is on its way out."""
+    provider = str(getattr(agent, "provider", "") or "")
+    if provider in _NOT_TRACKED or getattr(agent, "mode", "") == MODE_CURSOR or not getattr(agent, "api_key", ""):
+        return None
+    if kind == STT:
+        if not getattr(agent, "assist_stt", False):
+            return None
+        model = str(getattr(agent, "stt_model", "") or "").strip()
+    else:
+        if not getattr(agent, "assist_tts", False) or not provider_has_tts_model(provider):
+            return None
+        model = str(getattr(agent, "tts_model", "") or "").strip()
+    state = speech_status(provider, kind, model, today)
+    if not state:
+        return None
+    # Dropped from OpenRouter's list: the original provider's (later) date would mislead.
+    unlisted = state == RETIRED and status(model, today) != RETIRED
+    return {
+        "issue_id": f"{ISSUE_PREFIX}{getattr(agent, 'subentry_id', '') or getattr(agent, 'id', '')}_{kind}",
+        "state": state,
+        "kind": kind,
+        "provider": provider,
+        "model": model,
+        "date": "—" if unlisted else str(info(model).get("shutdown") or "—"),
+        "replacement": speech_replacement(provider, kind, model, today),
+        "agent": str(getattr(agent, "title", "") or getattr(agent, "id", "")),
+        "subentry_id": str(getattr(agent, "subentry_id", "") or ""),
+    }
+
+
 def agent_issue(agent: Any, today: date | str | None = None) -> dict[str, Any] | None:
     """The repair for one agent whose configured model is deprecated or retired; None when fine."""
     model = str(getattr(agent, "model", "") or "").strip()
@@ -201,36 +303,10 @@ def update_issues(hass: Any, entry: Any, today: date | str | None = None) -> lis
 
     wanted: list[str] = []
     for agent in entry_agents(entry):
-        found = agent_issue(agent, today)
-        if not found:
-            continue
-        wanted.append(found["issue_id"])
-        repl = found["replacement"]
-        fixable = bool(repl and found["subentry_id"])
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            found["issue_id"],
-            is_fixable=fixable,
-            is_persistent=False,
-            severity=ir.IssueSeverity.ERROR if found["state"] == RETIRED else ir.IssueSeverity.WARNING,
-            # hassfest: an issue has either a description or a fix flow, so two keys per state.
-            translation_key=f"model_{found['state']}_fix" if fixable else f"model_{found['state']}",
-            translation_placeholders={
-                "agent": found["agent"],
-                "model": found["model"],
-                "date": found["date"],
-                "replacement": repl or "—",
-            },
-            data={
-                "entry_id": entry.entry_id,
-                "subentry_id": found["subentry_id"],
-                "model": found["model"],
-                "replacement": repl,
-                "agent": found["agent"],
-                "date": found["date"],
-            },
-        )
+        for found in (agent_issue(agent, today), speech_issue(agent, STT, today), speech_issue(agent, TTS, today)):
+            if found:
+                wanted.append(found["issue_id"])
+                _create_issue(hass, ir, entry, found)
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
         if domain == DOMAIN and issue_id.startswith(ISSUE_PREFIX) and issue_id not in wanted:
@@ -238,14 +314,66 @@ def update_issues(hass: Any, entry: Any, today: date | str | None = None) -> lis
     return wanted
 
 
+def _create_issue(hass: Any, ir: Any, entry: Any, found: dict[str, Any]) -> None:
+    repl = found["replacement"]
+    fixable = bool(repl and found["subentry_id"])
+    kind = found.get("kind") or ""
+    # hassfest: an issue has either a description or a fix flow, so two keys per state.
+    key = f"{kind}_model_{found['state']}" if kind else f"model_{found['state']}"
+    data = {
+        "entry_id": entry.entry_id,
+        "subentry_id": found["subentry_id"],
+        "model": found["model"],
+        "replacement": repl,
+        "agent": found["agent"],
+        "date": found["date"],
+    }
+    if kind:
+        data.update(option=SPEECH_OPTION[kind], provider=found["provider"])
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        found["issue_id"],
+        is_fixable=fixable,
+        is_persistent=False,
+        severity=ir.IssueSeverity.ERROR if found["state"] == RETIRED else ir.IssueSeverity.WARNING,
+        translation_key=f"{key}_fix" if fixable else key,
+        translation_placeholders={
+            "agent": found["agent"],
+            "model": found["model"],
+            "date": found["date"],
+            "replacement": repl or "—",
+        },
+        data=data,
+    )
+
+
 def switch_model(hass: Any, data: dict[str, Any]) -> bool:
-    """Put the replacement on the agent, only while it still uses the model the repair is about."""
+    """Put the replacement on the agent, only while it still uses the model the repair is about.
+
+    `option` names the field (chat model by default, or stt_model / tts_model). An empty speech
+    field means the provider default, so it counts as that model. A text-to-speech switch drops
+    a voice the new model does not have; the new model's default voice speaks then.
+    """
     entry = hass.config_entries.async_get_entry(str(data.get("entry_id") or ""))
     sub = (getattr(entry, "subentries", None) or {}).get(str(data.get("subentry_id") or "")) if entry else None
+    option = str(data.get("option") or CONF_MODEL)
     model = str(data.get("model") or "").strip()
     repl = str(data.get("replacement") or "").strip()
-    if sub is None or not repl or str(sub.data.get(CONF_MODEL) or "").strip() != model:
+    if sub is None or not repl:
         return False
-    hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, CONF_MODEL: repl})
-    _LOGGER.info("AI Workspace agent %s: model %s replaced by %s (repair)", sub.title, model, repl)
+    current = str(sub.data.get(option) or "").strip()
+    provider = str(data.get("provider") or "")
+    if not current and option in (CONF_STT_MODEL, CONF_TTS_MODEL):
+        current = _speech_default(provider, STT if option == CONF_STT_MODEL else TTS)
+    if current != model:
+        return False
+    new = {**sub.data, option: repl}
+    if option == CONF_TTS_MODEL:
+        voice = str(sub.data.get(CONF_TTS_VOICE) or "").strip()
+        known = {name.casefold() for name in tts_voices(provider, repl)}
+        if voice and known and voice.casefold() not in known:
+            new[CONF_TTS_VOICE] = ""
+    hass.config_entries.async_update_subentry(entry, sub, data=new)
+    _LOGGER.info("AI Workspace agent %s: %s %s replaced by %s (repair)", sub.title, option, model, repl)
     return True

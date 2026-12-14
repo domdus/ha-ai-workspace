@@ -939,6 +939,78 @@
           "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli dayandırılacaq",
+      "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə nitqin tanınması işləmir.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli dayandırılacaq",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə nitqin tanınması işləmir. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli artıq təklif olunmur",
+      "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə nitqin tanınması uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli artıq təklif olunmur",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə nitqin tanınması uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli dayandırılacaq",
+      "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə səsli oxuma işləmir.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli dayandırılacaq",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə səsli oxuma işləmir. Tövsiyə olunan əvəz: **{replacement}**. Yeni modeldə cari səs yoxdursa, onun standart səsi danışır.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli artıq təklif olunmur",
+      "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə səsli oxuma uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli artıq təklif olunmur",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə səsli oxuma uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**. Yeni modeldə cari səs yoxdursa, onun standart səsi danışır.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
     }
   }
 }

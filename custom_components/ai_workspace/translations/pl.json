@@ -939,6 +939,78 @@
           "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: model mowy na tekst {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst. Dostawca wycofuje ten model {date}; potem rozpoznawanie mowy z tym agentem przestaje działać.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: model mowy na tekst {model} zostanie wycofany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst. Dostawca wycofuje ten model {date}; potem rozpoznawanie mowy z tym agentem przestaje działać. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: model mowy na tekst {model} nie jest już oferowany",
+      "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst, którego dostawca już nie oferuje (wyłączenie: {date}). Rozpoznawanie mowy z tym agentem kończy się błędem.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: model mowy na tekst {model} nie jest już oferowany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst, którego dostawca już nie oferuje (wyłączenie: {date}). Rozpoznawanie mowy z tym agentem kończy się błędem. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: model tekstu na mowę {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę. Dostawca wycofuje ten model {date}; potem czytanie na głos z tym agentem przestaje działać.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: model tekstu na mowę {model} zostanie wycofany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę. Dostawca wycofuje ten model {date}; potem czytanie na głos z tym agentem przestaje działać. Zalecany zamiennik: **{replacement}**. Jeśli nowy model nie ma obecnego głosu, mówi jego głos domyślny.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: model tekstu na mowę {model} nie jest już oferowany",
+      "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę, którego dostawca już nie oferuje (wyłączenie: {date}). Czytanie na głos z tym agentem kończy się błędem.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: model tekstu na mowę {model} nie jest już oferowany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę, którego dostawca już nie oferuje (wyłączenie: {date}). Czytanie na głos z tym agentem kończy się błędem. Zalecany zamiennik: **{replacement}**. Jeśli nowy model nie ma obecnego głosu, mówi jego głos domyślny.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
     }
   }
 }

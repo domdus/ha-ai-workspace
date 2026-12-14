@@ -939,6 +939,78 @@
           "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
         }
       }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt uitgefaseerd",
+      "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model. De aanbieder schakelt dit model uit op {date}; daarna werkt spraakherkenning met deze agent niet meer.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt uitgefaseerd",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model. De aanbieder schakelt dit model uit op {date}; daarna werkt spraakherkenning met deze agent niet meer. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt niet meer aangeboden",
+      "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Spraakherkenning met deze agent mislukt.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt niet meer aangeboden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Spraakherkenning met deze agent mislukt. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt uitgefaseerd",
+      "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model. De aanbieder schakelt dit model uit op {date}; daarna werkt voorlezen met deze agent niet meer.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt uitgefaseerd",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model. De aanbieder schakelt dit model uit op {date}; daarna werkt voorlezen met deze agent niet meer. Aanbevolen vervanger: **{replacement}**. Heeft het nieuwe model de huidige stem niet, dan spreekt de standaardstem.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt niet meer aangeboden",
+      "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Voorlezen met deze agent mislukt.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt niet meer aangeboden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Voorlezen met deze agent mislukt. Aanbevolen vervanger: **{replacement}**. Heeft het nieuwe model de huidige stem niet, dan spreekt de standaardstem.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
     }
   }
 }
