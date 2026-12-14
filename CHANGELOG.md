@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b9
+
+- **Approval cards say why a call needs approval** (agent-worker 0.7.9 `readonly_reason`): a small muted line "Why approval:" under the command/script, e.g. "iptables -t nat -A … is not a listing option … [in: …]" (the command part in monospace, long reasons cut with "more").
+- On every card kind: polled worker jobs (`agent_jobs`), the Runtime's worker fallback and MCP elicitations (`_meta["io.github.domdus/approval"]`). Older workers send no reason: nothing is shown.
+- Label in all languages.
+- Runtime **1.6.5b9** (passes the reason on; App update). An older Runtime still works, its cards just show no reason.
+
 ## 1.6.5b8
 
 - **Push only when AI Workspace is not in the foreground** (feedback on 1.6.5b3): a push also came while you were in AI Workspace, just in another chat. Inside the app the blue unread dots are enough.

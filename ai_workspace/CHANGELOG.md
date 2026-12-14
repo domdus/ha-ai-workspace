@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.5b9
+
+- Approval cards: the worker's `readonly_reason` (agent-worker 0.7.9, why a call needs approval) is passed on to Home Assistant for worker-job and elicitation cards.
+
 ## 1.6.5b7
 
 - Prompt: a new-chat suggestion is additive – always a real short answer first, never only a pointer to the hint; mention the hint only when the tool result says it is shown.

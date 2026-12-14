@@ -3175,6 +3175,22 @@ ha-date-range-picker.usage-filter-dates {
   gap: 6px;
   overflow-wrap: anywhere;
 }
+.approval-reason {
+  margin-top: 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.approval-reason-label {
+  font-weight: 500;
+}
+.approval-reason code {
+  font-family: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11.5px;
+}
+.approval-reason .approval-expand {
+  padding: 0;
+  font-size: 12px;
+}
 .approval-code.expanded {
   max-height: min(45vh, 28rem);
 }

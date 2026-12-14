@@ -31,7 +31,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .callback_keys import caller as callback_caller
 from .const import DOMAIN
-from .elicitation_form import ACTIONS, card_of, check_answer, clean_review
+from .elicitation_form import ACTIONS, card_of, check_answer, clean_review, readonly_reason_of
 from .live_turn import live_turn
 
 logger = logging.getLogger(__name__)
@@ -89,6 +89,11 @@ def card_from_runtime(body: dict[str, Any]) -> dict[str, Any] | None:
         card.pop("review", None)
         if review is not None:
             card["review"] = review
+    # agent-worker 0.7.9+: why the call needs an approval (Runtime 1.6.5b9+ passes it on).
+    reason = readonly_reason_of(body.get("readonly_reason"))
+    card.pop("readonly_reason", None)
+    if reason:
+        card["readonly_reason"] = reason
     card["server"] = _short(body.get("server") or "MCP", 120)
     if worker:
         card["worker"] = worker

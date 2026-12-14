@@ -129,7 +129,7 @@ const {
 } = await import(
   `./steer_state.js${CACHE}`
 );
-const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const { reviewBlocks, blockMeta, reasonView } = await import(`./approval_review.js${CACHE}`);
 const {
   PENDING_POLL_MS,
   sameApproval,
@@ -2709,6 +2709,52 @@ export async function mountAiWorkspace(root, options = {}) {
     return box;
   }
 
+  // "Why approval:" under the command/script (agent-worker 0.7.9+ readonly_reason); null without it.
+  function approvalReason(data) {
+    const view = reasonView(data);
+    if (!view) return null;
+    const line = document.createElement("div");
+    line.className = "approval-hint approval-reason";
+    const label = document.createElement("span");
+    label.className = "approval-reason-label";
+    label.textContent = `${t("approval_why")} `;
+    const text = document.createElement("span");
+    text.className = "approval-reason-text";
+    const draw = (open) => {
+      text.replaceChildren();
+      if (!open) {
+        text.textContent = view.preview;
+        return;
+      }
+      text.append(document.createTextNode(view.text));
+      if (view.command) {
+        const code = document.createElement("code");
+        code.textContent = view.command;
+        text.append(document.createTextNode(view.text ? " " : ""), code);
+      }
+    };
+    draw(!view.cut);
+    line.append(label, text);
+    if (view.cut) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "approval-expand approval-reason-more";
+      more.setAttribute("aria-expanded", "false");
+      more.textContent = t("approval_reason_more");
+      more.addEventListener("click", (event) => {
+        // The card sits in the composer form: this click must not send the message.
+        event.preventDefault();
+        event.stopPropagation();
+        const open = more.getAttribute("aria-expanded") !== "true";
+        draw(open);
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? t("approval_show_less") : t("approval_reason_more");
+      });
+      line.append(" ", more);
+    }
+    return line;
+  }
+
   function approvalCard(data) {
     const card = document.createElement("div");
     card.className = "approval-card";
@@ -2767,6 +2813,8 @@ export async function mountAiWorkspace(root, options = {}) {
         body.append(cmdLabel, cmd);
       }
       blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
+      const why = approvalReason(data);
+      if (why) body.append(why);
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
@@ -2782,6 +2830,8 @@ export async function mountAiWorkspace(root, options = {}) {
         body.append(message);
       }
       blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
+      const why = approvalReason(data);
+      if (why) body.append(why);
       if (data.review?.outro) {
         const outro = document.createElement("div");
         outro.className = "approval-message";
@@ -2793,6 +2843,8 @@ export async function mountAiWorkspace(root, options = {}) {
       message.className = "approval-message";
       message.textContent = data.message;
       body.append(message);
+      const why = approvalReason(data);
+      if (why) body.append(why);
     }
     // MCP URL mode: the full link, opened only by the user's own click.
     const link = !worker && /^https?:\/\/\S+$/i.test(String(data.url || "")) ? String(data.url) : "";

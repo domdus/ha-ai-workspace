@@ -30,7 +30,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import DOMAIN
-from .elicitation_form import card_of, review_of_approval
+from .elicitation_form import card_of, readonly_reason_of, review_of_approval
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +188,10 @@ def job_card(job: dict[str, Any], server: str, scopes: list[str], now: float | N
     card.pop("review", None)
     if review is not None:
         card["review"] = review
+    # agent-worker 0.7.9+: why this call is not read-only (older workers: no field, nothing shown).
+    reason = readonly_reason_of(approval.get("readonly_reason") or job.get("readonly_reason"))
+    if reason:
+        card["readonly_reason"] = reason
     card["server"] = _short(server or "MCP", 120)
     card["worker"] = worker
     card["source"] = "jobs"

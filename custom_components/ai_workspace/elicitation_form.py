@@ -422,6 +422,33 @@ def _meta_approval(params: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+# agent-worker 0.7.9+: why a call needs an approval at all (approval.readonly_reason), e.g.
+# "iptables -t nat -A … is not a listing option … [in: iptables -t nat -A PREROUTING -j DNAT]".
+REASON_CHARS = 1000
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def readonly_reason_of(value: Any) -> str:
+    """The worker's readonly_reason as one clean line of text, or "" (older workers send none)."""
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(_CONTROL.sub(" ", value).split())
+    return _text(text, REASON_CHARS) if text else ""
+
+
+def _meta_reason(params: dict[str, Any]) -> str:
+    """readonly_reason from the request's _meta (io.github.domdus/approval), or ""."""
+    meta = params.get("_meta")
+    if not isinstance(meta, dict):
+        return ""
+    for value in [meta.get("approval"), *meta.values()]:
+        if isinstance(value, dict) and isinstance(value.get("approval"), dict):
+            value = value["approval"]
+        if isinstance(value, dict) and readonly_reason_of(value.get("readonly_reason")):
+            return readonly_reason_of(value["readonly_reason"])
+    return ""
+
+
 def clean_review(value: Any) -> dict[str, Any] | None:
     """A review from another process (Runtime -> Home Assistant), rebuilt from known keys only."""
     if not isinstance(value, dict) or not isinstance(value.get("blocks"), list):
@@ -472,6 +499,9 @@ def card_of(params: Any) -> dict[str, Any]:
             card["job_id"] = job.group(1)
         if host:
             card["grant_host"] = _text(host.group(1), 120)
+    reason = _meta_reason(params)
+    if reason:
+        card["readonly_reason"] = reason
     review = review_of_approval(_meta_approval(params)) or review_of_message(message)
     if review is not None:
         if review["source"] == "approval":

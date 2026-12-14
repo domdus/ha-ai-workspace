@@ -80,3 +80,29 @@ export function blockMeta(view, t) {
   if (view.sha) parts.push(`sha256 ${view.sha}…`);
   return parts.join(" · ");
 }
+
+// --- why a call needs an approval (agent-worker 0.7.9+, readonly_reason) -------------------------
+// e.g. "iptables -t nat -A … is not a listing option … [in: iptables -t nat -A PREROUTING -j DNAT]"
+// or "… (inside pct exec 105 --)". Older workers send none: then the card shows nothing.
+
+// Long reasons show this many characters first; a button opens the rest.
+export const REASON_PREVIEW = 160;
+
+// The reason split for the card: text, and the command it names ("[in: …]") for monospace.
+export function reasonView(data, limit = REASON_PREVIEW) {
+  const raw = data?.readonly_reason;
+  if (typeof raw !== "string") return null;
+  const full = raw.replace(/\s+/g, " ").trim();
+  if (!full) return null;
+  const found = /^(.*?)\s*\[in:\s*(.+?)\s*\]$/.exec(full);
+  const text = found ? found[1] : full;
+  const command = found ? found[2] : "";
+  const cut = full.length > limit;
+  return {
+    full,
+    text,
+    command,
+    cut,
+    preview: cut ? `${full.slice(0, Math.max(1, limit - 1)).trimEnd()}…` : full,
+  };
+}
