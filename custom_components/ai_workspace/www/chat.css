@@ -870,6 +870,8 @@ header .banner {
   align-items: center;
   gap: var(--ha-space-1);
   min-width: 0;
+  /* Room for the pending-approvals pill even with an empty title: it adds no height (see .pending-open). */
+  min-height: 24px;
 }
 
 .header-row .title {
@@ -3294,13 +3296,22 @@ ha-date-range-picker.usage-filter-dates {
   border-radius: var(--mdc-shape-small, 4px);
 }
 
-/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js). */
+/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js).
+   The badge never changes the header height: a fixed 24px pill whose negative block margins make
+   its margin box 0px tall, so the row is as tall as title/buttons with or without it (no jump). */
 .pending-open {
+  --ai-pending-badge-h: 24px;
   display: inline-flex;
   align-items: center;
+  align-self: center;
+  box-sizing: border-box;
+  height: var(--ai-pending-badge-h);
+  max-height: var(--ai-pending-badge-h);
+  margin-block: calc(var(--ai-pending-badge-h) / -2);
+  margin-inline: auto 0;
   gap: 4px;
-  margin-left: auto;
-  padding: 4px 10px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--warning-color, #ff9800);
   border-radius: 999px;
   background: transparent;
@@ -3308,6 +3319,7 @@ ha-date-range-picker.usage-filter-dates {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   flex: none;
 }
@@ -3319,6 +3331,9 @@ ha-date-range-picker.usage-filter-dates {
 }
 .pending-open ha-icon {
   --mdc-icon-size: 18px;
+  display: flex;
+  width: 18px;
+  height: 18px;
 }
 .pending-elsewhere-head {
   flex: none;

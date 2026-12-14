@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b6
+
+- **Header no longer jumps when the pending-approvals badge appears or goes away** ("⚠ 1" pill at the right of the chat title, field case Android app, dark theme): the header grew taller with the badge and shrank after approving, the chat content jumped both times.
+- The badge is now a fixed 24px pill whose box adds no height to the title row; header height is identical with and without it (standard and HA-components composer, light/dark, desktop and phone, swipe preview header). Horizontally only the title's ellipsis moves.
+- New layout test `tests/test_header_badge_layout.mjs`.
+- Frontend only; Runtime stays **1.6.5b2** (no App update).
+
 ## 1.6.5b5
 
 - **No extra notice turn for a job result the agent already has** (field case "Tailscale-Netze verbinden"): the agent waited for its worker job with `agent_job` in the same turn and answered with the result; the automatic "Worker job finished" notice then started a turn that only said "already in my last answer" (tokens, noise, push).
