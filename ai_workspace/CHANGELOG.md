@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.5b7
+
+- Prompt: a new-chat suggestion is additive – always a real short answer first, never only a pointer to the hint; mention the hint only when the tool result says it is shown.
+
 ## 1.6.5b2
 
 - Prompt: after starting background worker jobs, no polling loop in the turn (AI Workspace posts the updates); no promised follow-ups or invented card options; short status answers; progress sentences in the user's language too.

@@ -11,8 +11,13 @@ question and the reply (quoted) as the first message, and the reply shows "Conti
 
 Anti-spam is decided here, never by the model: no suggestion in a chat's first turns, at most one
 per ``GAP_TURNS`` turns, never a second one with a similar title, none with an empty or too short
-title or brief, and none at all in a chat where the user dismissed one. A dropped call answers the
-agent exactly like an accepted one, so it has nothing to retry. One global option turns it off.
+title or brief, and none at all in a chat where the user dismissed one. One global option turns it off.
+
+The tool answer tells the truth (1.6.5b7, field case "Tailscale-Netze verbinden": a dropped call answered like
+an accepted one, and the agent replied only "see the hint below" – there was none). Accepted: "Hint shown below
+your answer." Dropped: no hint, do not mention one, do not call again, answer normally – nothing to retry.
+When the user's latest message asks for a new chat itself, the timing and similarity limits do not apply
+(only the length check and one suggestion per turn).
 
 Existing chat (1.6.4b11): the agent may add ``existing_chat_id`` – a chat of the same user where it found
 (list_chats, then read_chat) that the topic is already handled. The confirm then asks "Continue in
@@ -54,12 +59,21 @@ STATUS_OPEN = "open"
 STATUS_DISMISSED = "dismissed"
 STATUS_USED = "used"
 
-# Same answer for an accepted and a dropped call: the agent goes on with its reply either way.
+# Accepted call: the hint is shown under the reply. The answer itself must still stand on its own.
 TOOL_ANSWER = (
-    "Noted. If it fits, the user sees a hint under your reply to start this topic in its own chat; nothing is "
-    "created until they click it. Do not call this tool again for this topic. Go on with your answer here; at most "
-    "one short sentence in the user's language may point to the hint below. Never say the new chat already exists "
-    "or was started, and do not name this tool."
+    "Hint shown below your answer. Nothing is created until the user clicks it. Still give your real short answer "
+    "here; at most one short sentence in the user's language may point to the hint below. Never say the new chat "
+    "already exists or was started, and do not name this tool."
+)
+# Dropped call (limits, option off, no chat): no hint. Says so plainly, without anything to retry.
+TOOL_DROPPED = (
+    "No hint will be shown. Do not mention a hint and do not call this tool again in this turn; answer normally."
+)
+
+# The user's own request for a new chat ("mach dafür einen neuen Chat auf", "start a new chat for this").
+_ASKED = re.compile(
+    r"\b(?:neu(?:e[nmrs]?)?|eigene[nmrs]?|separate[nmrs]?|extra|frische[nmrs]?)\s+(?:chat|unterhaltung|konversation)\b"
+    r"|\b(?:new|separate|own|fresh)\s+(?:chat|conversation|thread)\b"
 )
 
 
@@ -76,9 +90,11 @@ def tool_definition() -> dict[str, Any]:
             "it when the user asks for a new chat. Never for a pure one-off fact with no follow-up (for example the "
             "time in Tokyo) or a follow-up on the current topic, never in the first turns, and at most once per "
             "topic. It only shows a hint below your answer and the user decides: never say the new chat already "
-            "exists or was started; at most one short sentence pointing to the hint below. "
-            "If another chat already handles this topic (checked with read_chat), pass its id as existing_chat_id. "
-            "AI Workspace may silently ignore the call."
+            "exists or was started. The hint is additive: always give a real short answer to the user's message "
+            "too and never reply with only a pointer to the hint; at most one short sentence pointing to the hint "
+            "below, and only when the result says the hint is shown. If the result says no hint will be shown, do "
+            "not mention one and do not call it again in this turn. "
+            "If another chat already handles this topic (checked with read_chat), pass its id as existing_chat_id."
         ),
         "inputSchema": {
             "type": "object",
@@ -147,10 +163,24 @@ def similar(left: str, right: str) -> bool:
     return len(wa & wb) / min(len(wa), len(wb)) >= SIMILAR
 
 
-def refusal(rows: list[dict], turn: int, title: str, brief: str, chat_title: str = "") -> str:
-    """Why a suggestion is dropped, or "" when it is shown. ``rows``: this chat's earlier suggestions."""
+def user_asked(text: Any) -> bool:
+    """The user's message asks for a new (separate) chat itself."""
+    from .chat_scope import fold
+
+    return bool(_ASKED.search(fold(str(text or ""))))
+
+
+def refusal(
+    rows: list[dict], turn: int, title: str, brief: str, chat_title: str = "", asked: bool = False
+) -> str:
+    """Why a suggestion is dropped, or "" when it is shown. ``rows``: this chat's earlier suggestions.
+
+    ``asked``: the user asked for a new chat in this turn – only the length check and one per turn remain.
+    """
     if len(title) < TITLE_MIN or len(brief) < BRIEF_MIN:
         return "too_short"
+    if asked:
+        return "same_turn" if any(int(row.get("turn") or 0) == turn for row in rows) else ""
     if turn <= FIRST_TURNS:
         return "early"
     if any(str(row.get("status") or "") == STATUS_DISMISSED for row in rows):
@@ -186,12 +216,13 @@ def propose(
     """The agent's call (runs in the executor). Stored as pending; the turn's end shows it."""
     title, brief = clean_title(title), clean_brief(brief)
     if not session_id or not user_id:
-        return {"ok": True, "note": TOOL_ANSWER}
+        return dropped()
     turn = store.count_user_messages(session_id)
-    why = refusal(store.list_new_chat_suggestions(session_id), turn, title, brief, chat_title)
+    asked = user_asked(store.last_user_message(session_id))
+    why = refusal(store.list_new_chat_suggestions(session_id), turn, title, brief, chat_title, asked)
     if why:
         logger.debug("new chat suggestion dropped in %s: %s", session_id, why)
-        return {"ok": True, "note": TOOL_ANSWER}
+        return dropped()
     existing = existing_chat(store, user_id, session_id, existing_id)
     if existing_id and existing is None:
         logger.debug("new chat suggestion in %s: existing chat %r not usable, ignored", session_id, existing_id)
@@ -201,7 +232,12 @@ def propose(
     logger.info(
         "new chat suggested in %s at turn %s: %s%s", session_id, turn, title, f" (existing {existing.id})" if existing else ""
     )
-    return {"ok": True, "note": TOOL_ANSWER}
+    return {"ok": True, "shown": True, "note": TOOL_ANSWER}
+
+
+def dropped() -> dict:
+    """The tool answer for a call that shows nothing."""
+    return {"ok": True, "shown": False, "note": TOOL_DROPPED}
 
 
 def event_of(row: dict, existing=None) -> dict:

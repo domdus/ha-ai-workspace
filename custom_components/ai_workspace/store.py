@@ -1417,6 +1417,15 @@ class Store:
             ).fetchone()
         return int(row[0] or 0) if row else 0
 
+    def last_user_message(self, session_id: str) -> str:
+        """Text of the chat's latest user message ("" when none)."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT content FROM messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+                (_text(session_id),),
+            ).fetchone()
+        return str(row[0] or "") if row else ""
+
     def list_new_chat_suggestions(self, session_id: str) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(

@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b7
+
+- **No more announced hint that never appears** (field case "Tailscale-Netze verbinden"): the agent called `suggest_new_chat`, the anti-spam limits dropped the call, but the tool answered like a shown hint – so the agent replied only "see the hint below your answer", and there was none.
+- The tool result now tells the truth: shown → "Hint shown below your answer."; dropped → "No hint will be shown. Do not mention a hint and do not call this tool again in this turn; answer normally."
+- The suggestion is additive: prompt and tool description require a real short answer first, never only a pointer to the hint, and the hint is mentioned only when it is shown.
+- When you ask for a new chat yourself ("mach dafür einen neuen Chat auf", "start a new chat for this"), the timing and similar-title limits no longer apply (length check and one per turn remain).
+- Runtime **1.6.5b7** (prompt text; App update).
+
 ## 1.6.5b6
 
 - **Header no longer jumps when the pending-approvals badge appears or goes away** ("⚠ 1" pill at the right of the chat title, field case Android app, dark theme): the header grew taller with the badge and shrank after approving, the chat content jumped both times.
