@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Notificaciones push",
-            "description": "Push a la app de Home Assistant cuando pasa algo en un chat que no estás mirando.",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat y AI Workspace no está abierto en primer plano.",
             "data": {
               "push_notify": "Notificaciones push",
               "push_replies": "Respuestas terminadas",
@@ -79,7 +79,7 @@
               "push_targets": "Destinos"
             },
             "data_description": {
-              "push_notify": "Activado por defecto. Solo se envía si ninguna de tus páginas abiertas muestra ese chat; unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_notify": "Activado por defecto. Solo se envía si ninguna pestaña del navegador ni app de HA tuya tiene AI Workspace abierto y en primer plano (cualquier chat o panel de HA; allí bastan los puntos de no leído); unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
               "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
               "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
               "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Notificaciones push",
-            "description": "Push a la app de Home Assistant cuando pasa algo en un chat que no estás mirando.",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat y AI Workspace no está abierto en primer plano.",
             "data": {
               "push_notify": "Notificaciones push",
               "push_replies": "Respuestas terminadas",
@@ -238,7 +238,7 @@
               "push_targets": "Destinos"
             },
             "data_description": {
-              "push_notify": "Activado por defecto. Solo se envía si ninguna de tus páginas abiertas muestra ese chat; unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_notify": "Activado por defecto. Solo se envía si ninguna pestaña del navegador ni app de HA tuya tiene AI Workspace abierto y en primer plano (cualquier chat o panel de HA; allí bastan los puntos de no leído); unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
               "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
               "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
               "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",

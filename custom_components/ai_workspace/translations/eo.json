@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Puŝaj sciigoj",
-            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo, kiun vi ne rigardas.",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo dum AI Workspace ne estas malfermita en la malfono.",
             "data": {
               "push_notify": "Puŝaj sciigoj",
               "push_replies": "Finitaj respondoj",
@@ -79,7 +79,7 @@
               "push_targets": "Celoj"
             },
             "data_description": {
-              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj malfermitaj paĝoj montras tiun babilon; kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj retumilaj langetoj aŭ HA-aplikaĵoj havas AI Workspace malfermita kaj en la malfono (ajna babilo aŭ HA-panelo; tie sufiĉas la nelegitaj punktoj); kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
               "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
               "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
               "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Puŝaj sciigoj",
-            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo, kiun vi ne rigardas.",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo dum AI Workspace ne estas malfermita en la malfono.",
             "data": {
               "push_notify": "Puŝaj sciigoj",
               "push_replies": "Finitaj respondoj",
@@ -238,7 +238,7 @@
               "push_targets": "Celoj"
             },
             "data_description": {
-              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj malfermitaj paĝoj montras tiun babilon; kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj retumilaj langetoj aŭ HA-aplikaĵoj havas AI Workspace malfermita kaj en la malfono (ajna babilo aŭ HA-panelo; tie sufiĉas la nelegitaj punktoj); kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
               "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
               "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
               "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",

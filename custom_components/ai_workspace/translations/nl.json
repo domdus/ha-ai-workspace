@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Pushmeldingen",
-            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat die je niet bekijkt.",
+            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat terwijl AI Workspace niet op de voorgrond open is.",
             "data": {
               "push_notify": "Pushmeldingen",
               "push_replies": "Voltooide antwoorden",
@@ -79,7 +79,7 @@
               "push_targets": "Doelen"
             },
             "data_description": {
-              "push_notify": "Standaard aan. Een push gaat alleen uit als geen van je open pagina's die chat toont; een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
+              "push_notify": "Standaard aan. Een push gaat alleen uit als geen browsertabblad of HA-app van jou AI Workspace open en op de voorgrond heeft (welke chat of welk HA-paneel ook; daar volstaan de ongelezen-stippen); een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
               "push_replies": "Standaard aan. Een antwoord is klaar (ook een op de achtergrond gestarte chat en het antwoord op een automatische jobmelding). De push toont de eerste woorden van het antwoord.",
               "push_jobs": "Standaard aan. Een worker-job van de chat op de achtergrond is beëindigd.",
               "push_approvals": "Standaard aan. Er wacht een goedkeuringskaart in de chat: tool, user@host en de opdracht.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Pushmeldingen",
-            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat die je niet bekijkt.",
+            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat terwijl AI Workspace niet op de voorgrond open is.",
             "data": {
               "push_notify": "Pushmeldingen",
               "push_replies": "Voltooide antwoorden",
@@ -238,7 +238,7 @@
               "push_targets": "Doelen"
             },
             "data_description": {
-              "push_notify": "Standaard aan. Een push gaat alleen uit als geen van je open pagina's die chat toont; een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
+              "push_notify": "Standaard aan. Een push gaat alleen uit als geen browsertabblad of HA-app van jou AI Workspace open en op de voorgrond heeft (welke chat of welk HA-paneel ook; daar volstaan de ongelezen-stippen); een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
               "push_replies": "Standaard aan. Een antwoord is klaar (ook een op de achtergrond gestarte chat en het antwoord op een automatische jobmelding). De push toont de eerste woorden van het antwoord.",
               "push_jobs": "Standaard aan. Een worker-job van de chat op de achtergrond is beëindigd.",
               "push_approvals": "Standaard aan. Er wacht een goedkeuringskaart in de chat: tool, user@host en de opdracht.",

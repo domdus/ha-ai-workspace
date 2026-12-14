@@ -6,13 +6,15 @@ Something happens in a chat while its user is elsewhere:
 - a background worker job ended (with job notices off; with them on, the notice turn's reply tells),
 - an approval card waits in the chat.
 
-Every page reports which chat it shows and whether that is visible (POST /presence, a heartbeat
-every 15 s; an entry is stale after PRESENCE_TTL). An event for a chat that one of its user's
-pages shows right now sends nothing. Otherwise it waits SETTLE_SECONDS (the user may just be
-switching to it), looks again and then sends one notification to the user's companion apps
-(mobile_app notify services of devices registered by that user) or to the targets picked in the
-options. tag = ai_workspace_<chat id>: one notification per chat, a newer one replaces it. Opening
-the chat clears it (message "clear_notification" with the same tag to the same targets).
+Every page that has the AI Workspace frontend loaded reports whether its document is visible
+(POST /presence, a heartbeat every 15 s while visible; an entry is stale after PRESENCE_TTL),
+whatever chat or Home Assistant panel it shows, plus the chat on screen, if any. While any page
+of the user is visible nothing is sent: inside the app the unread dots are enough. Otherwise it
+waits SETTLE_SECONDS (the user may just be coming back), looks again and then sends one
+notification to the user's companion apps (mobile_app notify services of devices registered by
+that user) or to the targets picked in the options. tag = ai_workspace_<chat id>: one
+notification per chat, a newer one replaces it. Opening the chat clears it (message
+"clear_notification" with the same tag to the same targets).
 
 Tasks (run_task) never come here: they have their own notify target.
 """
@@ -221,7 +223,7 @@ def explicit_targets(value: Any) -> list[str]:
 
 
 class Presence:
-    """Which chat every open page of a user shows, and whether it is visible."""
+    """Which pages of a user have AI Workspace loaded in a visible document (and which chat they show)."""
 
     def __init__(self) -> None:
         self._rows: dict[str, dict[str, dict[str, Any]]] = {}
@@ -239,13 +241,13 @@ class Presence:
     def leave(self, user_id: str, client: str) -> None:
         (self._rows.get(user_id) or {}).pop(client, None)
 
-    def viewing(self, user_id: str, session_id: str, now: float | None = None) -> bool:
-        """Some page of the user shows this chat, visible, and reported so lately."""
-        if not user_id or not session_id:
+    def present(self, user_id: str, now: float | None = None) -> bool:
+        """Some page of the user is visible with AI Workspace loaded, reported so lately (any chat, any panel)."""
+        if not user_id:
             return False
         stamp = time.monotonic() if now is None else now
         for row in (self._rows.get(user_id) or {}).values():
-            if row["session"] == session_id and row["visible"] and stamp - row["at"] < PRESENCE_TTL:
+            if row["visible"] and stamp - row["at"] < PRESENCE_TTL:
                 return True
         return False
 
@@ -306,7 +308,7 @@ class PushNotifier:
 
     # events
     async def event(self, session_id: str, kind: str, text: str, user_id: str = "") -> bool:
-        """Something happened in a chat: notify its user after the settle time unless they look at it.
+        """Something happened in a chat: notify its user after the settle time unless AI Workspace is on their screen.
 
         Returns True when a notification is scheduled.
         """
@@ -315,7 +317,7 @@ class PushNotifier:
         user = user_id or await self._owner(session_id)
         if not user:
             return False
-        if self.presence.viewing(user, session_id):
+        if self.presence.present(user):
             return False
         key = (user, session_id)
         old = self._waiting.get(key)
@@ -338,12 +340,12 @@ class PushNotifier:
                 self._tasks.pop(key, None)
 
     async def flush(self, key: tuple[str, str]) -> bool:
-        """Send the waiting event of (user, chat) now, unless the chat is on screen meanwhile."""
+        """Send the waiting event of (user, chat) now, unless a page of the user became visible meanwhile."""
         waiting = self._waiting.pop(key, None)
         if waiting is None:
             return False
         user, session_id = key
-        if self.presence.viewing(user, session_id):
+        if self.presence.present(user):
             return False
         if not kind_enabled(self._settings(), waiting["kind"]):
             return False
@@ -384,7 +386,7 @@ class PushNotifier:
         return True
 
     async def report(self, user_id: str, client: str, session_id: str, visible: bool) -> None:
-        """A page's heartbeat; a visible chat clears its notification."""
+        """A page's heartbeat (visible = document visible); the chat on screen clears its notification."""
         self.presence.report(user_id, client, session_id, visible)
         self.presence.prune()
         if visible and session_id:

@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Push notifications",
-            "description": "Push to the Home Assistant companion app when something happens in a chat you are not looking at.",
+            "description": "Push to the Home Assistant companion app when something happens in a chat while AI Workspace is not open in the foreground.",
             "data": {
               "push_notify": "Push notifications",
               "push_replies": "Finished replies",
@@ -79,7 +79,7 @@
               "push_targets": "Targets"
             },
             "data_description": {
-              "push_notify": "On by default. A push goes out only when none of your open pages shows that chat; a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
+              "push_notify": "On by default. A push goes out only when no browser tab or HA app of yours has AI Workspace open and in the foreground (any chat or HA panel; the unread dots are enough there); a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
               "push_replies": "On by default. A reply finished (also a chat started in the background and the automatic job notice reply). The push shows the first words of the reply.",
               "push_jobs": "On by default. A background worker job of the chat ended.",
               "push_approvals": "On by default. An approval card waits in the chat: tool, user@host and the command.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Push notifications",
-            "description": "Push to the Home Assistant companion app when something happens in a chat you are not looking at.",
+            "description": "Push to the Home Assistant companion app when something happens in a chat while AI Workspace is not open in the foreground.",
             "data": {
               "push_notify": "Push notifications",
               "push_replies": "Finished replies",
@@ -238,7 +238,7 @@
               "push_targets": "Targets"
             },
             "data_description": {
-              "push_notify": "On by default. A push goes out only when none of your open pages shows that chat; a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
+              "push_notify": "On by default. A push goes out only when no browser tab or HA app of yours has AI Workspace open and in the foreground (any chat or HA panel; the unread dots are enough there); a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
               "push_replies": "On by default. A reply finished (also a chat started in the background and the automatic job notice reply). The push shows the first words of the reply.",
               "push_jobs": "On by default. A background worker job of the chat ended.",
               "push_approvals": "On by default. An approval card waits in the chat: tool, user@host and the command.",

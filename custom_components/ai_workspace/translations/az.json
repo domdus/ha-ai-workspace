@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Push bildirişləri",
-            "description": "Baxmadığınız söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "description": "AI Workspace ön planda açıq olmadığı vaxt söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
             "data": {
               "push_notify": "Push bildirişləri",
               "push_replies": "Bitmiş cavablar",
@@ -79,7 +79,7 @@
               "push_targets": "Hədəflər"
             },
             "data_description": {
-              "push_notify": "Defolt olaraq aktivdir. Push yalnız açıq səhifələrinizdən heç biri həmin söhbəti göstərmədikdə gedir; hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız heç bir brauzer tabınızda və ya HA tətbiqinizdə AI Workspace açıq və ön planda olmadıqda gedir (istənilən söhbət və ya HA paneli; orada oxunmamış nöqtələr kifayətdir); hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
               "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
               "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
               "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Push bildirişləri",
-            "description": "Baxmadığınız söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "description": "AI Workspace ön planda açıq olmadığı vaxt söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
             "data": {
               "push_notify": "Push bildirişləri",
               "push_replies": "Bitmiş cavablar",
@@ -238,7 +238,7 @@
               "push_targets": "Hədəflər"
             },
             "data_description": {
-              "push_notify": "Defolt olaraq aktivdir. Push yalnız açıq səhifələrinizdən heç biri həmin söhbəti göstərmədikdə gedir; hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız heç bir brauzer tabınızda və ya HA tətbiqinizdə AI Workspace açıq və ön planda olmadıqda gedir (istənilən söhbət və ya HA paneli; orada oxunmamış nöqtələr kifayətdir); hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
               "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
               "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
               "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",

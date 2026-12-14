@@ -595,9 +595,9 @@ class PendingApprovalsView(HomeAssistantView):
 
 
 class PresenceView(HomeAssistantView):
-    """Which chat a page shows and whether it is visible (push_notify.py); a heartbeat every 15 s.
+    """Whether a page with AI Workspace loaded is visible (push_notify.py); a heartbeat every 15 s.
 
-    Body: {"client": page id, "session_id": chat on screen ("" = none), "visible": bool}.
+    Body: {"client": page id, "session_id": chat on screen ("" = none), "visible": document visible}.
     """
 
     url = "/api/ai_workspace/presence"
@@ -620,7 +620,7 @@ class PresenceView(HomeAssistantView):
                 owner = await hass.async_add_executor_job(store.session_owner, session_id) if store else ""
                 if owner != user_id:
                     session_id = ""
-            await found.report(user_id, client, session_id, visible and bool(session_id))
+            await found.report(user_id, client, session_id if visible else "", visible)
         return self.json({"ok": True})
 
 

@@ -243,6 +243,54 @@ async function authFetch(url, init = {}, getToken = null, timeoutMs = 0) {
   }
 }
 
+// Push notifications (push_notify.py): while this document is visible, Home Assistant sends this
+// user no push. One reporter per page, started by the first mount and kept while the module
+// stays loaded (also on other HA panels, after the panel UI is torn down). Mounted chat UIs
+// register which chat they show, so opening a chat clears its notification on the phone.
+const pagePresence = createPresence(newClientId());
+const presenceViews = new Set();
+let pagePresenceOn = false;
+
+function sendPagePresence(body) {
+  if (!body) return;
+  authFetch(`${API}/presence`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: true,
+  })
+    .then((response) => {
+      if (!response?.ok) pagePresence.failed();
+    })
+    .catch(() => pagePresence.failed());
+}
+
+function currentPagePresence() {
+  let shown = { sessionId: "", chatVisible: false, otherPage: false };
+  for (const view of presenceViews) {
+    const state = view();
+    if (state?.sessionId && state.chatVisible && !state.otherPage) {
+      shown = state;
+      break;
+    }
+  }
+  return presenceState({ ...shown, pageVisible: document.visibilityState === "visible" });
+}
+
+function reportPagePresence() {
+  sendPagePresence(pagePresence.next(currentPagePresence()));
+}
+
+function startPagePresence() {
+  if (pagePresenceOn) return;
+  pagePresenceOn = true;
+  window.setInterval(reportPagePresence, PRESENCE_CHECK_MS);
+  document.addEventListener("visibilitychange", reportPagePresence);
+  window.addEventListener("focus", reportPagePresence);
+  window.addEventListener("pageshow", reportPagePresence);
+  window.addEventListener("pagehide", () => sendPagePresence(pagePresence.leave()));
+}
+
 // The open chat's messages, asked for the moment the panel opens, in parallel with everything else.
 let sessionPrefetch = null;
 const PREFETCH_FRESH_MS = 10000;
@@ -10917,40 +10965,20 @@ export async function mountAiWorkspace(root, options = {}) {
   });
   startPendingPoll();
 
-  // Push notifications (push_notify.py): tell Home Assistant which chat this page shows, so a
-  // chat on screen gets no push and opening it clears its notification on the phone.
-  const presence = createPresence(newClientId());
-  function currentPresence() {
-    return presenceState({
-      sessionId,
-      chatVisible: chatVisible(),
-      otherPage: wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks"),
-    });
-  }
-  function sendPresence(body) {
-    if (!body) return;
-    apiFetch(`${API}/presence`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      keepalive: true,
-    })
-      .then((response) => {
-        if (!response?.ok) presence.failed();
-      })
-      .catch(() => presence.failed());
-  }
-  const reportPresence = () => sendPresence(presence.next(currentPresence()));
-  const presenceTimer = window.setInterval(reportPresence, PRESENCE_CHECK_MS);
-  teardown.push(() => {
-    window.clearInterval(presenceTimer);
-    sendPresence(presence.leave());
+  // Push notifications: the page-wide reporter (startPagePresence) keeps running after this UI
+  // is gone; this UI only tells it which chat is on screen (to clear its notification).
+  const presenceView = () => ({
+    sessionId,
+    chatVisible: chatVisible(),
+    otherPage: wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks"),
   });
-  listen(document, "visibilitychange", reportPresence);
-  listen(window, "focus", reportPresence);
-  listen(window, "pageshow", reportPresence);
-  listen(window, "pagehide", () => sendPresence(presence.leave()));
-  reportPresence();
+  presenceViews.add(presenceView);
+  teardown.push(() => {
+    presenceViews.delete(presenceView);
+    reportPagePresence();
+  });
+  startPagePresence();
+  reportPagePresence();
   listen(window, "resize", () => {
     // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
     settleLayout();

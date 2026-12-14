@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Push-Benachrichtigungen",
-            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, den du gerade nicht ansiehst.",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, während AI Workspace nicht im Vordergrund geöffnet ist.",
             "data": {
               "push_notify": "Push-Benachrichtigungen",
               "push_replies": "Fertige Antworten",
@@ -79,7 +79,7 @@
               "push_targets": "Ziele"
             },
             "data_description": {
-              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn keine deiner offenen Seiten diesen Chat zeigt; ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn kein Browser-Tab und keine HA-App von dir AI Workspace geöffnet und im Vordergrund hat (egal welcher Chat oder welches HA-Panel; dort reichen die Ungelesen-Punkte); ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
               "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
               "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
               "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Push-Benachrichtigungen",
-            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, den du gerade nicht ansiehst.",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, während AI Workspace nicht im Vordergrund geöffnet ist.",
             "data": {
               "push_notify": "Push-Benachrichtigungen",
               "push_replies": "Fertige Antworten",
@@ -238,7 +238,7 @@
               "push_targets": "Ziele"
             },
             "data_description": {
-              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn keine deiner offenen Seiten diesen Chat zeigt; ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn kein Browser-Tab und keine HA-App von dir AI Workspace geöffnet und im Vordergrund hat (egal welcher Chat oder welches HA-Panel; dort reichen die Ungelesen-Punkte); ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
               "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
               "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
               "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",

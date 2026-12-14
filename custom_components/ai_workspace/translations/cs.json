@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Push oznámení",
-            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, který právě nesledujete.",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, zatímco AI Workspace není otevřený v popředí.",
             "data": {
               "push_notify": "Push oznámení",
               "push_replies": "Dokončené odpovědi",
@@ -79,7 +79,7 @@
               "push_targets": "Cíle"
             },
             "data_description": {
-              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když chat neukazuje žádná z vašich otevřených stránek; pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když žádná vaše karta prohlížeče ani aplikace HA nemá AI Workspace otevřený a v popředí (jakýkoli chat či panel HA; tam stačí tečky nepřečtených); pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
               "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
               "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
               "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Push oznámení",
-            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, který právě nesledujete.",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, zatímco AI Workspace není otevřený v popředí.",
             "data": {
               "push_notify": "Push oznámení",
               "push_replies": "Dokončené odpovědi",
@@ -238,7 +238,7 @@
               "push_targets": "Cíle"
             },
             "data_description": {
-              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když chat neukazuje žádná z vašich otevřených stránek; pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když žádná vaše karta prohlížeče ani aplikace HA nemá AI Workspace otevřený a v popředí (jakýkoli chat či panel HA; tam stačí tečky nepřečtených); pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
               "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
               "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
               "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",

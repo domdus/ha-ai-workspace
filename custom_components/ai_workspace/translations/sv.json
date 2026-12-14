@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Pushnotiser",
-            "description": "Push till Home Assistant-appen när något händer i en chatt du inte tittar på.",
+            "description": "Push till Home Assistant-appen när något händer i en chatt medan AI Workspace inte är öppet i förgrunden.",
             "data": {
               "push_notify": "Pushnotiser",
               "push_replies": "Färdiga svar",
@@ -79,7 +79,7 @@
               "push_targets": "Mål"
             },
             "data_description": {
-              "push_notify": "På som standard. En push skickas bara när ingen av dina öppna sidor visar chatten; några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
+              "push_notify": "På som standard. En push skickas bara när ingen av dina webbläsarflikar eller HA-appar har AI Workspace öppet och i förgrunden (vilken chatt eller HA-panel som helst; där räcker olästa-prickarna); några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
               "push_replies": "På som standard. Ett svar är klart (även en chatt som startats i bakgrunden och svaret på ett automatiskt jobbmeddelande). Pushen visar svarets första ord.",
               "push_jobs": "På som standard. Ett worker-jobb i bakgrunden för chatten har avslutats.",
               "push_approvals": "På som standard. Ett godkännandekort väntar i chatten: verktyg, user@host och kommandot.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Pushnotiser",
-            "description": "Push till Home Assistant-appen när något händer i en chatt du inte tittar på.",
+            "description": "Push till Home Assistant-appen när något händer i en chatt medan AI Workspace inte är öppet i förgrunden.",
             "data": {
               "push_notify": "Pushnotiser",
               "push_replies": "Färdiga svar",
@@ -238,7 +238,7 @@
               "push_targets": "Mål"
             },
             "data_description": {
-              "push_notify": "På som standard. En push skickas bara när ingen av dina öppna sidor visar chatten; några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
+              "push_notify": "På som standard. En push skickas bara när ingen av dina webbläsarflikar eller HA-appar har AI Workspace öppet och i förgrunden (vilken chatt eller HA-panel som helst; där räcker olästa-prickarna); några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
               "push_replies": "På som standard. Ett svar är klart (även en chatt som startats i bakgrunden och svaret på ett automatiskt jobbmeddelande). Pushen visar svarets första ord.",
               "push_jobs": "På som standard. Ett worker-jobb i bakgrunden för chatten har avslutats.",
               "push_approvals": "På som standard. Ett godkännandekort väntar i chatten: verktyg, user@host och kommandot.",

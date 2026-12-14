@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "Notifications push",
-            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat que vous ne regardez pas.",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat alors qu'AI Workspace n'est pas ouvert au premier plan.",
             "data": {
               "push_notify": "Notifications push",
               "push_replies": "Réponses terminées",
@@ -79,7 +79,7 @@
               "push_targets": "Cibles"
             },
             "data_description": {
-              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucune de vos pages ouvertes n'affiche ce chat ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucun onglet de navigateur ni aucune app HA à vous n'a AI Workspace ouvert et au premier plan (n'importe quel chat ou panneau HA ; les points non lus suffisent alors) ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
               "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
               "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
               "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "Notifications push",
-            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat que vous ne regardez pas.",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat alors qu'AI Workspace n'est pas ouvert au premier plan.",
             "data": {
               "push_notify": "Notifications push",
               "push_replies": "Réponses terminées",
@@ -238,7 +238,7 @@
               "push_targets": "Cibles"
             },
             "data_description": {
-              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucune de vos pages ouvertes n'affiche ce chat ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucun onglet de navigateur ni aucune app HA à vous n'a AI Workspace ouvert et au premier plan (n'importe quel chat ou panneau HA ; les points non lus suffisent alors) ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
               "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
               "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
               "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",

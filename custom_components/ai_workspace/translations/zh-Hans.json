@@ -70,7 +70,7 @@
           },
           "push": {
             "name": "推送通知",
-            "description": "当你未在查看的聊天中发生事情时，推送到 Home Assistant 应用。",
+            "description": "当 AI Workspace 未在前台打开而聊天中发生事情时，推送到 Home Assistant 应用。",
             "data": {
               "push_notify": "推送通知",
               "push_replies": "已完成的回复",
@@ -79,7 +79,7 @@
               "push_targets": "目标"
             },
             "data_description": {
-              "push_notify": "默认开启。只有当你打开的页面都没有显示该聊天时才会推送；事件发生几秒后会再次检查。每个聊天一条通知，下一条会替换它；打开聊天会将其清除。任务使用自己的通知目标。",
+              "push_notify": "默认开启。只有当你的浏览器标签页或 HA 应用都没有在前台打开 AI Workspace 时才会推送（无论哪个聊天或 HA 面板；此时未读圆点就足够了）；事件发生几秒后会再次检查。每个聊天一条通知，下一条会替换它；打开聊天会将其清除。任务使用自己的通知目标。",
               "push_replies": "默认开启。回复已完成（也包括在后台启动的聊天和对自动任务通知的回复）。推送显示回复的前几个词。",
               "push_jobs": "默认开启。该聊天的后台 worker 任务已结束。",
               "push_approvals": "默认开启。聊天中有一张审批卡片在等待：工具、user@host 和命令。",
@@ -229,7 +229,7 @@
           },
           "push": {
             "name": "推送通知",
-            "description": "当你未在查看的聊天中发生事情时，推送到 Home Assistant 应用。",
+            "description": "当 AI Workspace 未在前台打开而聊天中发生事情时，推送到 Home Assistant 应用。",
             "data": {
               "push_notify": "推送通知",
               "push_replies": "已完成的回复",
@@ -238,7 +238,7 @@
               "push_targets": "目标"
             },
             "data_description": {
-              "push_notify": "默认开启。只有当你打开的页面都没有显示该聊天时才会推送；事件发生几秒后会再次检查。每个聊天一条通知，下一条会替换它；打开聊天会将其清除。任务使用自己的通知目标。",
+              "push_notify": "默认开启。只有当你的浏览器标签页或 HA 应用都没有在前台打开 AI Workspace 时才会推送（无论哪个聊天或 HA 面板；此时未读圆点就足够了）；事件发生几秒后会再次检查。每个聊天一条通知，下一条会替换它；打开聊天会将其清除。任务使用自己的通知目标。",
               "push_replies": "默认开启。回复已完成（也包括在后台启动的聊天和对自动任务通知的回复）。推送显示回复的前几个词。",
               "push_jobs": "默认开启。该聊天的后台 worker 任务已结束。",
               "push_approvals": "默认开启。聊天中有一张审批卡片在等待：工具、user@host 和命令。",

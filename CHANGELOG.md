@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b8
+
+- **Push only when AI Workspace is not in the foreground** (feedback on 1.6.5b3): a push also came while you were in AI Workspace, just in another chat. Inside the app the blue unread dots are enough.
+- New rule: no push while any browser tab or HA app of yours has the AI Workspace frontend loaded in a visible page – whatever chat or HA panel it shows. App in the background, tab hidden or page closed: push as before (re-checked a few seconds after the event).
+- The page reports its visibility (heartbeat every 15 s while visible, at once when hidden or left); the reporter keeps running on other HA panels after the chat view is closed. One notification per chat (tag) and clearing it when the chat is opened stay.
+- Option texts updated in all languages.
+- Integration and frontend only; Runtime stays **1.6.5b7** (no App update).
+
 ## 1.6.5b7
 
 - **No more announced hint that never appears** (field case "Tailscale-Netze verbinden"): the agent called `suggest_new_chat`, the anti-spam limits dropped the call, but the tool answered like a shown hint – so the agent replied only "see the hint below your answer", and there was none.

@@ -142,22 +142,26 @@ def test_reply_kind_of_notice_turns() -> None:
 # --- presence ---------------------------------------------------------------------------------
 
 
-def test_presence_per_user_and_chat_expires() -> None:
+def test_presence_is_any_visible_page_of_the_user_and_expires() -> None:
     seen = pn.Presence()
-    seen.report("anna", "phone", CHAT, True, now=100.0)
-    assert seen.viewing("anna", CHAT, now=110.0)
-    # Another user, another chat, or the same chat hidden: not viewing.
-    assert not seen.viewing("bob", CHAT, now=110.0)
-    assert not seen.viewing("anna", "other", now=110.0)
-    # No heartbeat for longer than the TTL: gone.
-    assert not seen.viewing("anna", CHAT, now=100.0 + pn.PRESENCE_TTL + 1)
+    # A visible page counts whatever it shows: this chat, another chat, or no chat (other HA panel).
+    seen.report("anna", "phone", "other", True, now=100.0)
+    assert seen.present("anna", now=110.0)
+    seen.report("anna", "phone", "", True, now=100.0)
+    assert seen.present("anna", now=110.0)
+    # Presence is per user.
+    assert not seen.present("bob", now=110.0)
+    assert not seen.present("", now=110.0)
+    # No heartbeat for longer than the TTL: gone (page closed, app killed, module not loaded).
+    assert not seen.present("anna", now=100.0 + pn.PRESENCE_TTL + 1)
+    # Hidden document (app in the background, other tab): not present.
     seen.report("anna", "phone", CHAT, False, now=120.0)
-    assert not seen.viewing("anna", CHAT, now=121.0)
-    # A second device that still shows it counts.
-    seen.report("anna", "desktop", CHAT, True, now=120.0)
-    assert seen.viewing("anna", CHAT, now=121.0)
+    assert not seen.present("anna", now=121.0)
+    # A second device that is visible counts.
+    seen.report("anna", "desktop", "", True, now=120.0)
+    assert seen.present("anna", now=121.0)
     seen.leave("anna", "desktop")
-    assert not seen.viewing("anna", CHAT, now=121.0)
+    assert not seen.present("anna", now=121.0)
 
 
 # --- targets ----------------------------------------------------------------------------------
@@ -216,15 +220,40 @@ def test_no_push_while_the_chat_is_on_screen() -> None:
     assert len(hass.services.calls) == 2
 
 
+def test_no_push_while_any_page_is_visible_in_another_chat_or_panel() -> None:
+    hass = _Hass()
+
+    async def go():
+        found = pn.PushNotifier(hass, settle=0.01)
+        # Anna is in AI Workspace, but in a different chat: the unread dot is enough.
+        found.presence.report("anna", "desktop", "other", True)
+        assert not await found.event(CHAT, pn.KIND_REPLY, "x")
+        # On another Home Assistant panel, AI Workspace still loaded and the page visible.
+        found.presence.report("anna", "desktop", "", True)
+        assert not await found.event(CHAT, pn.KIND_APPROVAL, "x")
+        # The app goes to the background: the push goes out.
+        found.presence.report("anna", "desktop", "", False)
+        assert await found.event(CHAT, pn.KIND_REPLY, "x")
+        await asyncio.gather(*hass.tasks)
+
+    _run(go())
+    assert len(hass.services.calls) == 2
+
+
+def test_presence_view_reports_page_visibility_not_chat() -> None:
+    approvals = (BASE / "approvals.py").read_text(encoding="utf-8")
+    assert 'await found.report(user_id, client, session_id if visible else "", visible)' in approvals
+
+
 def test_second_look_after_settle_drops_the_push() -> None:
     hass = _Hass()
 
     async def go():
         found = pn.PushNotifier(hass, settle=0.05)
         assert await found.event(CHAT, pn.KIND_REPLY, "x")
-        # The user switches to the chat within the settle time.
+        # The user opens the app (any chat) within the settle time.
         await asyncio.sleep(0.01)
-        found.presence.report("anna", "phone", CHAT, True)
+        found.presence.report("anna", "phone", "other", True)
         await asyncio.gather(*hass.tasks, return_exceptions=True)
 
     _run(go())
