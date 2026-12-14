@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b10
+
+- **Composer swipe works again** (regression since 1.6.5b4, Android app): once the carousel had walked to the last chat, "next" found nothing ever again – not even a chat with a new reply – and the page-wide carousel kept that state across remounts, so the swipe looked dead.
+- Now never a dead end: a chat with an unread reply is always ahead (also one visited before), and after a pause with every chat visited the next swipe starts a new round (unread, pinned, by recency). Back still walks back.
+- Gesture listeners moved into `chat_swipe.js` (`bindComposerSwipe`); errors in a swipe step are logged to the console and the drag is cancelled instead of getting stuck. A broken preview card no longer blocks the switch.
+- New end-to-end-ish test `tests/test_swipe_composer_dom.mjs` (real composer markup of both variants, touch drags).
+- Frontend only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b9
 
 - **Approval cards say why a call needs approval** (agent-worker 0.7.9 `readonly_reason`): a small muted line "Why approval:" under the command/script, e.g. "iptables -t nat -A … is not a listing option … [in: …]" (the command part in monospace, long reasons cut with "more").

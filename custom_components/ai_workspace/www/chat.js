@@ -48,13 +48,8 @@ const {
 } = await import(`./chat_history.js${CACHE}`);
 const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
 const {
-  swipeStart,
-  swipeMove,
   swipeDirOf,
   swipeStepOf,
-  swipeTrack,
-  swipeVelocity,
-  swipeRelease,
   swipeFrame,
   swipeSnapTarget,
   swipeSnapMs,
@@ -69,10 +64,10 @@ const {
   SWIPE_SNAP_EASING,
   swipeOrder,
   sharedSwipeCarousel,
+  bindComposerSwipe,
   swipeNudgeFrames,
   wantsSwipeHint,
   SWIPE_HINT_KEY,
-  SWIPE_CLICK_BLOCK_MS,
   SWIPE_NUDGE_MS,
 } = await import(`./chat_swipe.js${CACHE}`);
 const { paintRowUnread: paintUnreadMark, unreadRowIds } = await import(`./unread_marks.js${CACHE}`);
@@ -1476,8 +1471,6 @@ export async function mountAiWorkspace(root, options = {}) {
   // Swipe between chats, a carousel over all chats (set up next to the composer handlers below).
   let swipeChats = true;
   let swipeReady = false;
-  let swipe = null;
-  let swipeClickBlock = 0;
   let swipeToastTimer = 0;
   let swipeHintShown = false;
   let swipeOpening = "";
@@ -8846,6 +8839,13 @@ export async function mountAiWorkspace(root, options = {}) {
     return Boolean(swipeRow(id)) || cachedSessions.some((session) => session?.id === id);
   }
 
+  // The unread dot as shown in the sidebar (or the cached list while a search filters the rows).
+  function swipeUnread(id) {
+    const row = swipeRow(id);
+    if (row) return row.dataset.unread === "1";
+    return Boolean(cachedSessions.find((session) => session?.id === id)?.unread);
+  }
+
   function swipeRow(id) {
     return sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`) || null;
   }
@@ -8855,20 +8855,8 @@ export async function mountAiWorkspace(root, options = {}) {
       currentId: freshChat ? "" : sessionId,
       build: (current) => swipeOrder(swipeChatsList(), current),
       exists: swipeExists,
+      unread: swipeUnread,
     };
-  }
-
-  function inSwipeArea(event) {
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-    let area = false;
-    for (const node of path) {
-      const cls = node?.classList;
-      if (!cls) continue;
-      if (cls.contains("attach-menu") || cls.contains("attach-row") || cls.contains("next-row")) return false;
-      if (cls.contains("composer-row") || cls.contains("composer-field")) area = true;
-      if (cls.contains("composer")) break;
-    }
-    return area;
   }
 
   // Newest page of a neighbour (and its usage line), fetched when a chat opens, at drag start and
@@ -9241,7 +9229,13 @@ export async function mountAiWorkspace(root, options = {}) {
     const peeks = {};
     for (const dir of ["right", "left"]) {
       const id = targets[swipeStepOf(dir)];
-      if (id) peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
+      if (!id) continue;
+      // A preview that fails to build costs the preview only, never the swipe itself.
+      try {
+        peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
+      } catch (error) {
+        console.error("[ai_workspace] swipe preview failed:", error);
+      }
     }
     swipeDrag = { width: rect.width || 1, targets, peeks, dx: 0, raf: 0 };
     swipePrefetch(targets.next);
@@ -9465,75 +9459,21 @@ export async function mountAiWorkspace(root, options = {}) {
     openSession(id);
   }
 
-  form.addEventListener("pointerdown", (event) => {
-    swipe = null;
-    if (swipeSettling || swipeDrag) return;
-    if (!swipeAllowed() || !inSwipeArea(event)) return;
-    swipe = swipeStart({
-      enabled: true,
-      pointerType: event.pointerType,
-      isPrimary: event.isPrimary,
-      x: event.clientX,
-      y: event.clientY,
-      width: window.innerWidth || document.documentElement?.clientWidth || 0,
-      inputEmpty: composerEmpty(),
-    });
-    if (!swipe) return;
-    swipe.pointerId = event.pointerId;
-    swipe.samples = swipeTrack([], event.timeStamp || performance.now(), event.clientX);
-  }, { capture: true, passive: true });
-  form.addEventListener("pointermove", (event) => {
-    if (!swipe || event.pointerId !== swipe.pointerId) return;
-    const before = swipe.phase;
-    const samples = swipeTrack(swipe.samples, event.timeStamp || performance.now(), event.clientX);
-    swipe = { ...swipeMove(swipe, event.clientX, event.clientY), samples };
-    if (swipe.phase === "cancelled") {
-      if (before === "horizontal") cancelSwipeDrag();
-      swipe = null;
-      return;
-    }
-    if (swipe.phase !== "horizontal") return;
-    if (before !== "horizontal") beginSwipeDrag();
-    moveSwipeDrag(swipe.dx);
-  }, { capture: true, passive: true });
-  const endSwipe = (event) => {
-    if (!swipe || event.pointerId !== swipe.pointerId) return;
-    const state = swipe;
-    swipe = null;
-    if (state.phase !== "horizontal") return;
-    // A horizontal drag is never a tap on mic, attach or send.
-    swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS;
-    if (event.type === "pointercancel") {
-      cancelSwipeDrag();
-      return;
-    }
-    const moved = swipeMove(state, event.clientX, event.clientY);
-    const samples = swipeTrack(state.samples, event.timeStamp || performance.now(), event.clientX);
-    const release = swipeRelease({
-      dx: moved.dx,
-      dy: moved.dy,
-      width: swipeDrag?.width || chatEl.clientWidth,
-      velocity: swipeVelocity(samples),
-      hasTarget: Boolean(swipeTargetOf(swipeDirOf(moved.dx))),
-    });
-    if (release.commit) commitSwipeDrag(release.dir);
-    else cancelSwipeDrag(release.dir);
-  };
-  form.addEventListener("pointerup", endSwipe, { capture: true, passive: true });
-  form.addEventListener("pointercancel", endSwipe, { capture: true, passive: true });
-  // While the view follows the finger: no text selection, no scroll, no synthetic click/focus.
-  form.addEventListener("touchmove", (event) => {
-    if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
-  }, { capture: true, passive: false });
-  form.addEventListener("touchend", (event) => {
-    if (performance.now() < swipeClickBlock && event.cancelable) event.preventDefault();
-  }, { capture: true, passive: false });
-  form.addEventListener("click", (event) => {
-    if (performance.now() >= swipeClickBlock) return;
-    swipeClickBlock = 0;
-    event.preventDefault();
-    event.stopPropagation();
-  }, { capture: true });
+  // The listeners themselves live in chat_swipe.js (bindComposerSwipe, tested on the real composer
+  // markup of both variants); a throwing step is logged and the drag cancelled, never stuck.
+  const composerSwipe = bindComposerSwipe(form, {
+    allowed: swipeAllowed,
+    busy: () => swipeSettling || Boolean(swipeDrag),
+    inputEmpty: composerEmpty,
+    viewport: () => window.innerWidth || document.documentElement?.clientWidth || 0,
+    begin: beginSwipeDrag,
+    move: moveSwipeDrag,
+    hasTarget: (dir) => Boolean(swipeTargetOf(dir)),
+    width: () => swipeDrag?.width || chatEl.clientWidth,
+    commit: (dir) => commitSwipeDrag(dir),
+    cancel: (dir) => cancelSwipeDrag(dir || undefined),
+  });
+  teardown.push(() => composerSwipe.unbind());
   form.addEventListener("input", () => {
     if (!composerEmpty()) return;
     maybeSwipeHint();
