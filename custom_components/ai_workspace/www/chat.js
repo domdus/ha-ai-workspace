@@ -5660,6 +5660,13 @@ export async function mountAiWorkspace(root, options = {}) {
     return list;
   }
 
+  // "gpt-5 · shut down → gpt-6.2-sol": deprecated or shut-down models keep their id, marked.
+  function modelOptionText(name, life) {
+    if (!life?.state) return name;
+    const mark = t(life.state === "retired" ? "model_retired" : "model_deprecated");
+    return life.replacement ? `${name} · ${mark} → ${life.replacement}` : `${name} · ${mark}`;
+  }
+
   async function renderModelPicker() {
     if (!modelMenu || !modelLabel) return;
     const id = selectedAgent();
@@ -5675,12 +5682,13 @@ export async function mountAiWorkspace(root, options = {}) {
     if (current && !names.includes(current)) names.unshift(current);
     modelLabel.textContent = current;
     modelMenu.querySelectorAll("ha-dropdown-item").forEach((node) => node.remove());
+    const lifecycle = body?.lifecycle || {};
     for (const name of names) {
       const option = document.createElement("ha-dropdown-item");
       option.value = name;
       option.selected = name === current;
       if (name === current) option.setAttribute("selected", "");
-      option.textContent = name;
+      option.textContent = modelOptionText(name, lifecycle[name]);
       modelMenu.appendChild(option);
     }
   }

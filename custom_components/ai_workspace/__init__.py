@@ -10,7 +10,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -650,6 +650,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_setup_house_map(hass, store, settings.house_map)
     await _prune_all_chats(hass, store, settings.keep_chats)
     entry.async_on_unload(entry.add_update_listener(_reload))
+    _watch_model_lifecycle(hass, entry)
     from .pending_approvals import start as start_pending_approvals, stop as stop_pending_approvals
 
     start_pending_approvals(hass)
@@ -666,6 +667,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         settings.speak_replies = False
     _LOGGER.info("AI Workspace agents: %s", ", ".join(bucket["providers"]) or "none yet")
     return True
+
+
+def _watch_model_lifecycle(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A repair per agent on a deprecated or retired model; checked at setup and once a day."""
+    from datetime import timedelta
+
+    from homeassistant.helpers.event import async_track_time_interval
+
+    from .model_lifecycle import update_issues
+
+    @callback
+    def _check(_now=None) -> None:
+        try:
+            update_issues(hass, entry)
+        except Exception:  # noqa: BLE001 - a repair notice must never break setup
+            _LOGGER.debug("model lifecycle check failed", exc_info=True)
+
+    _check()
+    entry.async_on_unload(async_track_time_interval(hass, _check, timedelta(hours=24)))
 
 
 def _heal_ha_mcp_after_start(hass: HomeAssistant, entry: ConfigEntry) -> None:

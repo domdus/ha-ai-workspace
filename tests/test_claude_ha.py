@@ -39,8 +39,10 @@ def test_stored_agent_becomes_a_claude_sdk_agent() -> None:
 
 def test_claude_sdk_lists_anthropic_models_only() -> None:
     models = api_model_choices(MODE_CLAUDE)
-    assert models[0] == "claude-sonnet-5-5"
-    assert all(name.startswith("claude-") and "/" not in name for name in models)
+    # Claude Code aliases on top, then pinned Anthropic ids.
+    assert models[:4] == ["opus", "sonnet", "haiku", "fable"]
+    assert models[4] == "claude-sonnet-5-5"
+    assert all(name.startswith("claude-") and "/" not in name for name in models[4:])
     assert set(api_model_choices(API_ANTHROPIC)) <= set(models)
 
 

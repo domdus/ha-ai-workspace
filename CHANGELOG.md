@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b11
+
+- **Current models by default**: OpenAI `gpt-6.2-sol` (was `gpt-5`, shut down 2026-12-11), OpenRouter `openai/gpt-6.2-sol`, OpenAI-compatible `gpt-6.2-sol`. Favourites: OpenAI gpt-6.2-sol / gpt-6.3-astra / gpt-6.1-terra / gpt-6-luna, Claude 5.5 + fable-5-2, Gemini 3.8-flash / 4-carbon / 4-neon / 4-hydrogen / 3.5-flash-lite, Grok 4.7 / 4.6 / 4.5, DeepSeek flash / v4-pro. Gemini speech-to-text no longer offers 2.5 models.
+- **Model lists sorted sensibly**: configured model first, favourites, then by family and newest version (gpt-6 > gpt-5 > o-series, Claude by generation, Gemini/Grok by version); deprecated models at the end, shut-down models left out. Program-gated ids (rosalind, daybreak, cyber, healthcare, law, mythos), `-latest` aliases, Codex variants, previews/experiments, fine-tunes, deep-research and multi-agent ids stay hidden unless configured. OpenAI's own `shutdown_date` counts.
+- **Claude SDK** agents offer the Claude Code aliases `opus` / `sonnet` / `haiku` / `fable` on top; **Codex** agents get the model list of the Runtime (`/api/models/codex`).
+- **Repair per agent** whose model is deprecated or shut down, with a fix that switches to the replacement on confirm (never silently). The model pickers mark such models (⚠ / "shut down → replacement"); a provider's "model not found" error names the replacement.
+- Weekly LiteLLM sync also refreshes `model_catalog.json` and the new `model_lifecycle.json`; its PR flags defaults/favourites with a shutdown date.
+- Integration and frontend only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b10
 
 - **Composer swipe works again** (regression since 1.6.5b4, Android app): once the carousel had walked to the last chat, "next" found nothing ever again – not even a chat with a new reply – and the page-wide carousel kept that state across remounts, so the swipe looked dead.

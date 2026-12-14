@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "运行环境上的 Claude 登录即将过期",
       "description": "AI Workspace Runtime 上的 Claude 订阅登录将于 {date} 过期（还剩 {days} 天）。之后 Claude（runtime）智能体将不再回复。\n\n请重新登录：设置 → 设备与服务 → AI Workspace → 你的 Claude 智能体 → 编辑智能体 → **使用 Claude 订阅登录**。之后此提示会自动消失。"
+    },
+    "model_deprecated": {
+      "title": "代理 {agent}：模型 {model} 即将停用",
+      "description": "代理 **{agent}** 使用 **{model}**。提供商将于 {date} 停用此模型；之后由其他模型回答，或不再回答。推荐替代：**{replacement}**。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 模型。",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理的模型将从 **{model}** 改为 **{replacement}**。其他设置不变；你可以随时在代理设置中选择其他模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
+    },
+    "model_retired": {
+      "title": "代理 {agent}：模型 {model} 已停用",
+      "description": "代理 **{agent}** 使用的 **{model}** 已于 {date} 被提供商停用，请求会失败。推荐替代：**{replacement}**。\n\n点击 **提交** 切换，或选择其他模型：设置 → 设备与服务 → AI Workspace → 你的代理 → 编辑代理 → 模型。",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切换到 {replacement}？",
+            "description": "代理的模型将从 **{model}** 改为 **{replacement}**。其他设置不变；你可以随时在代理设置中选择其他模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
     }
   }
 }

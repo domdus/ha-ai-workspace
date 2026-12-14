@@ -6,13 +6,18 @@ https://github.com/BerriAI/litellm (model_prices_and_context_window.json, MIT).
 We keep only the providers AI Workspace talks to and only the cost fields.
 
 It also writes model_catalog.json: the chat model ids each provider offers, used
-as suggestions in the agent forms when the provider's own list cannot be fetched.
+as suggestions in the agent forms when the provider's own list cannot be fetched,
+and model_lifecycle.json: shutdown dates (LiteLLM `deprecation_date`) plus the
+replacement to offer. Models already shut down are left out of the catalog.
 
-Usage: python3 scripts/sync_model_prices.py [--catalog-only] [path-or-url]
+Usage: python3 scripts/sync_model_prices.py [--catalog-only] [--report FILE] [path-or-url]
+--report writes the pull request text, flagging defaults and favourites with a shutdown date.
 """
 
 from __future__ import annotations
 
+import ast
+import datetime as dt
 import json
 import re
 import sys
@@ -22,6 +27,8 @@ from pathlib import Path
 SOURCE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 OUT = Path(__file__).resolve().parents[1] / "custom_components" / "ai_workspace" / "model_prices.json"
 CATALOG = OUT.with_name("model_catalog.json")
+LIFECYCLE = OUT.with_name("model_lifecycle.json")
+CONST = OUT.with_name("const.py")
 
 # First provider wins when two list the same model name.
 PROVIDERS = ("openai", "anthropic", "gemini", "xai", "deepseek", "dashscope", "mistral")
@@ -55,17 +62,72 @@ CATALOG_PROVIDERS = {
     "xai": "xai",
     "deepseek": "deepseek",
     "dashscope": "qwen",
-    "openrouter": "openrouter",
     "ollama": "ollama",
 }
+# OpenRouter lists its models without a key; its form stays free text when that list is not reachable.
 # Dated snapshots and non-chat variants make the dropdowns noisy; they can still be typed in.
 _SKIP = re.compile(
     r"(-\d{4}-\d{2}-\d{2}|-\d{8}|-\d{2}-\d{4}|-\d{4}|-\d{3})$"
     r"|audio|realtime|tts|transcribe|search|image|embed|moderation|computer-use|robotics"
-    r"|deep-research|experimental|-exp|preview-\d|gv2|customtools|vision-exp|lyria|-\d{4}-"
+    r"|deep-research|experimental|-exp|preview-\d|gv2|customtools|vision-exp|lyria|-\d{4}-|^container$"
 )
 # Kept as-is on regenerate: the Cursor SDK lists its own models (scripts cannot reach it without a key).
 _KEEP = ("cursor",)
+# Providers whose shutdown dates count (OpenRouter and Ollama ids are the same models or local).
+LIFECYCLE_PROVIDERS = ("openai", "anthropic", "gemini", "xai", "deepseek", "dashscope")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Hand-kept, from the providers' deprecation pages: what to switch to, and dates LiteLLM lacks.
+# "redirect": the provider keeps answering the old id with the replacement after the date
+# (still offered with a deprecated mark, never hidden).
+LIFECYCLE_HAND: dict[str, dict] = {
+    # OpenAI (developers.openai.com/api/docs/deprecations)
+    "gpt-5": {"replacement": "gpt-6.2-sol"},
+    "o3": {"replacement": "gpt-6.2-sol"},
+    "gpt-5-pro": {"replacement": "gpt-6.2-sol"},
+    "o3-pro": {"replacement": "gpt-6.2-sol"},
+    "gpt-5-mini": {"replacement": "gpt-6.1-terra"},
+    "gpt-5-nano": {"replacement": "gpt-6-luna"},
+    "gpt-5.1": {"replacement": "gpt-6.2-sol"},
+    "gpt-5.3-codex": {"replacement": "gpt-6.2-sol"},
+    "gpt-5.4-nano": {"replacement": "gpt-6-luna"},
+    "o1": {"replacement": "gpt-6.2-sol"},
+    "o1-pro": {"replacement": "gpt-6.2-sol"},
+    "o3-mini": {"replacement": "gpt-6.2-sol"},
+    "o4-mini": {"replacement": "gpt-6.1-terra"},
+    "gpt-4.1": {"replacement": "gpt-6-luna"},
+    "gpt-4.1-mini": {"replacement": "gpt-6-luna"},
+    "gpt-4.1-nano": {"replacement": "gpt-6-luna"},
+    "gpt-4o": {"shutdown": "2027-01-14", "replacement": "gpt-6-luna"},
+    "gpt-4o-mini": {"shutdown": "2027-01-14", "replacement": "gpt-6-luna"},
+    "gpt-4-turbo": {"shutdown": "2026-10-23", "replacement": "gpt-6.2-sol"},
+    "gpt-4": {"shutdown": "2026-10-23", "replacement": "gpt-6.2-sol"},
+    "gpt-3.5-turbo": {"shutdown": "2026-10-23", "replacement": "gpt-6-luna"},
+    "gpt-5-chat-latest": {"replacement": "gpt-6.2-sol"},
+    "gpt-5.1-chat-latest": {"replacement": "gpt-6.2-sol"},
+    "gpt-5.2-chat-latest": {"replacement": "gpt-6.2-sol"},
+    "gpt-5.3-chat-latest": {"replacement": "gpt-6.2-sol"},
+    # Anthropic (platform.claude.com/docs/en/about-claude/model-deprecations)
+    "claude-sonnet-4-5": {"shutdown": "2026-11-30", "replacement": "claude-sonnet-5-5"},
+    "claude-opus-4-5": {"shutdown": "2027-01-22", "replacement": "claude-opus-5-5"},
+    "claude-opus-4-1": {"shutdown": "2026-08-05", "replacement": "claude-opus-5-5"},
+    "claude-sonnet-4-0": {"shutdown": "2026-06-15", "replacement": "claude-sonnet-5-5"},
+    "claude-sonnet-4": {"shutdown": "2026-06-15", "replacement": "claude-sonnet-5-5"},
+    "claude-opus-4-0": {"shutdown": "2026-06-15", "replacement": "claude-opus-5-5"},
+    "claude-opus-4": {"shutdown": "2026-06-15", "replacement": "claude-opus-5-5"},
+    "claude-3-7-sonnet": {"shutdown": "2026-02-19", "replacement": "claude-sonnet-5-5"},
+    "claude-3-5-haiku": {"shutdown": "2026-02-19", "replacement": "claude-haiku-5-5"},
+    "claude-3-haiku": {"shutdown": "2026-04-20", "replacement": "claude-haiku-5-5"},
+    # Gemini (aistudio.google.com/docs/deprecations): requests move on to the replacement.
+    "gemini-2.5-pro": {"replacement": "gemini-3.8-flash", "redirect": True},
+    "gemini-2.5-flash": {"replacement": "gemini-3.5-flash-lite", "redirect": True},
+    "gemini-4-argon": {"replacement": "gemini-4-carbon", "redirect": True},
+    "gemini-3.1-flash-lite-preview": {"replacement": "gemini-3.1-flash-lite"},
+    "gemini-3.1-flash-lite": {"replacement": "gemini-3.5-flash-lite"},
+    # DeepSeek (api-docs.deepseek.com/updates)
+    "deepseek-chat": {"replacement": "deepseek-flash"},
+    "deepseek-reasoner": {"replacement": "deepseek-flash"},
+    "deepseek-v4-flash": {"replacement": "deepseek-flash", "redirect": True},
+}
 
 
 def _load(where: str) -> dict:
@@ -126,7 +188,110 @@ def _natural(name: str) -> list:
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
 
 
-def build_catalog(raw: dict, previous: dict | None = None) -> dict[str, list[str]]:
+def build_lifecycle(raw: dict) -> dict:
+    """Shutdown date, replacement and redirect flag per model id (dated snapshots included)."""
+    models: dict[str, dict] = {}
+    for key, row in raw.items():
+        if not isinstance(row, dict) or row.get("litellm_provider") not in LIFECYCLE_PROVIDERS:
+            continue
+        date = str(row.get("deprecation_date") or "").strip()
+        if not _DATE.match(date):
+            continue
+        name = _name(key)
+        known = models.get(name)
+        if not known or date < known["shutdown"]:
+            models[name] = {"shutdown": date}
+    for name, extra in LIFECYCLE_HAND.items():
+        row = {**models.get(name, {}), **extra}
+        if row.get("shutdown") or row.get("redirect"):
+            models[name] = row
+    for name, row in list(models.items()):
+        # A dated snapshot inherits the replacement of its alias.
+        base = re.sub(r"-(\d{4}-\d{2}-\d{2}|\d{8})$", "", name)
+        if base != name and "replacement" not in row and models.get(base, {}).get("replacement"):
+            row["replacement"] = models[base]["replacement"]
+            if models[base].get("redirect"):
+                row["redirect"] = True
+    return {"source": SOURCE, "models": {name: models[name] for name in sorted(models)}}
+
+
+def retired(lifecycle: dict, name: str, today: str) -> bool:
+    """Shut down and not redirected: requests fail."""
+    row = (lifecycle.get("models") or {}).get(name) or {}
+    date = str(row.get("shutdown") or "")
+    return bool(date and date <= today and not row.get("redirect"))
+
+
+def dump_lifecycle(data: dict) -> str:
+    lines = ["{", f'  "source": {json.dumps(data["source"])},', '  "models": {']
+    items = list(data["models"].items())
+    for i, (name, row) in enumerate(items):
+        comma = "," if i < len(items) - 1 else ""
+        lines.append(f"    {json.dumps(name)}: {json.dumps(row, sort_keys=True)}{comma}")
+    lines += ["  }", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def _const_lists(path: Path = CONST) -> dict[str, list[str]]:
+    """Defaults and favourites in const.py, labelled e.g. "openai default", without importing HA."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names: dict[str, str] = {}
+    out: dict[str, list[str]] = {}
+    wanted = {
+        "_API_DEFAULT_MODEL": "default",
+        "_API_MODEL_CHOICES": "favourite",
+        "_STT_MODEL_CHOICES": "speech-to-text",
+        "_TTS_MODEL_CHOICES": "text-to-speech",
+    }
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            continue
+        target = node.targets[0].id
+        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            names[target] = node.value.value
+        if target not in wanted or not isinstance(node.value, ast.Dict):
+            continue
+        for key, value in zip(node.value.keys, node.value.values):
+            kind = key.value if isinstance(key, ast.Constant) else names.get(getattr(key, "id", ""), "?")
+            items = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+            for item in items:
+                if isinstance(item, ast.Constant) and isinstance(item.value, str) and item.value:
+                    out.setdefault(item.value, []).append(f"{kind} {wanted[target]}")
+    return out
+
+
+def report(lifecycle: dict, today: str, const: Path = CONST) -> str:
+    """Pull request text: the usual note plus every default/favourite that has a shutdown date."""
+    rows = lifecycle.get("models") or {}
+    flagged = []
+    for model, where in sorted(_const_lists(const).items()):
+        row = rows.get(model.rsplit("/", 1)[-1])
+        if not row:
+            continue
+        date = row.get("shutdown") or "?"
+        state = "shut down" if date != "?" and date <= today else "shuts down"
+        repl = f" → `{row['replacement']}`" if row.get("replacement") else ""
+        redirect = " (redirected)" if row.get("redirect") else ""
+        flagged.append(f"- `{model}` ({', '.join(where)}): {state} {date}{redirect}{repl}")
+    text = [
+        "Weekly refresh of `model_prices.json`, `model_catalog.json` and `model_lifecycle.json` from",
+        "[LiteLLM's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json).",
+        "Check the diff for surprising price jumps before merging.",
+        "",
+    ]
+    if flagged:
+        text += [
+            "**Defaults / favourites with a shutdown date** – update `_API_DEFAULT_MODEL` / `_API_MODEL_CHOICES`"
+            " in `const.py` (and `LIFECYCLE_HAND` in `scripts/sync_model_prices.py` for the replacement):",
+            "",
+            *flagged,
+        ]
+    else:
+        text.append("No default or favourite model has a shutdown date.")
+    return "\n".join(text) + "\n"
+
+
+def build_catalog(raw: dict, previous: dict | None = None, lifecycle: dict | None = None, today: str = "") -> dict[str, list[str]]:
     found: dict[str, set[str]] = {}
     for key, row in raw.items():
         if not isinstance(row, dict) or row.get("mode") not in CHAT_MODES:
@@ -141,6 +306,8 @@ def build_catalog(raw: dict, previous: dict | None = None) -> dict[str, list[str
         if target != "openrouter":
             name = _name(name)
         if not name or _SKIP.search(name.lower()):
+            continue
+        if lifecycle and today and retired(lifecycle, _name(name), today):
             continue
         found.setdefault(target, set()).add(name)
     out = {kind: sorted(names, key=_natural, reverse=True) for kind, names in sorted(found.items())}
@@ -174,13 +341,25 @@ def dump(data: dict) -> str:
 
 
 def main() -> int:
-    args = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    argv = sys.argv[1:]
+    report_path = ""
+    if "--report" in argv:
+        at = argv.index("--report")
+        report_path = argv[at + 1] if at + 1 < len(argv) else ""
+        del argv[at : at + 2]
+    args = [arg for arg in argv if not arg.startswith("--")]
     raw = _load(args[0] if args else SOURCE)
+    today = dt.date.today().isoformat()
+    lifecycle = build_lifecycle(raw)
+    LIFECYCLE.write_text(dump_lifecycle(lifecycle), encoding="utf-8")
+    print(f"Wrote {len(lifecycle['models'])} lifecycle rows to {LIFECYCLE}")
+    if report_path:
+        Path(report_path).write_text(report(lifecycle, today), encoding="utf-8")
     previous = json.loads(CATALOG.read_text(encoding="utf-8")) if CATALOG.is_file() else None
-    catalog = build_catalog(raw, previous)
+    catalog = build_catalog(raw, previous, lifecycle, today)
     CATALOG.write_text(dump_catalog(catalog), encoding="utf-8")
     print(f"Wrote {sum(len(v) for v in catalog.values())} model ids for {len(catalog)} providers to {CATALOG}")
-    if "--catalog-only" in sys.argv:
+    if "--catalog-only" in argv:
         return 0
     data = build(raw)
     if len(data["models"]) < 100:

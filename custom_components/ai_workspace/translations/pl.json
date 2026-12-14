@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "Logowanie do Claude w Runtime wkrótce wygaśnie",
       "description": "Logowanie planem Claude w AI Workspace Runtime wygasa {date} (za {days} dni). Potem agenci Claude (runtime) przestaną odpowiadać.\n\nZaloguj się ponownie: Ustawienia → Urządzenia i usługi → AI Workspace → Twój agent Claude → Edytuj agenta → **Zaloguj się planem Claude**. To powiadomienie zniknie potem samo."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}**. Dostawca wycofuje ten model {date}; potem odpowiada inny model albo żaden. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Model agenta zmieni się z **{model}** na **{replacement}**. Nic innego się nie zmienia; inny model możesz wybrać w ustawieniach agenta w każdej chwili."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} został wyłączony",
+      "description": "Agent **{agent}** używa **{model}**, który dostawca wyłączył {date}. Zapytania kończą się błędem. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Model agenta zmieni się z **{model}** na **{replacement}**. Nic innego się nie zmienia; inny model możesz wybrać w ustawieniach agenta w każdej chwili."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
     }
   }
 }

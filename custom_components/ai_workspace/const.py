@@ -126,27 +126,39 @@ API_SHORT_LABELS = {
     API_COMPATIBLE: "OpenAI-compatible",
 }
 _API_DEFAULT_MODEL = {
-    API_OPENAI: "gpt-5",
+    API_OPENAI: "gpt-6.2-sol",
     API_ANTHROPIC: "claude-sonnet-5-5",
     API_GEMINI: "gemini-3.8-flash",
     API_DEEPSEEK: "deepseek-flash",
     API_QWEN: "qwen3.7-plus",
     API_XAI: "grok-4.7",
-    API_OPENROUTER: "openai/gpt-5",
+    API_OPENROUTER: "openai/gpt-6.2-sol",
     API_OLLAMA: "llama3.2",
     API_AZURE: "",
-    API_COMPATIBLE: "gpt-5",
+    API_COMPATIBLE: "gpt-6.2-sol",
 }
+# Favourites, in this order at the top of every model list (model_list.rank_models).
 # OpenRouter, Azure, and custom OpenAI-compatible servers stay free-text.
+# Shutdown dates and replacements: model_lifecycle.json (scripts/sync_model_prices.py).
 _API_MODEL_CHOICES = {
-    "cursor": ["composer-2.5"],
-    "claude": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
-    API_OPENAI: ["gpt-5", "gpt-6-astra", "gpt-6.1-sol", "gpt-5-mini", "gpt-4.1"],
-    API_ANTHROPIC: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-sonnet-4-5"],
-    API_GEMINI: ["gemini-3.8-flash", "gemini-2.5-pro", "gemini-2.5-flash"],
-    API_DEEPSEEK: ["deepseek-flash", "deepseek-v4-pro", "deepseek-chat"],
-    API_QWEN: ["qwen3.7-plus", "qwen3.8-max", "qwen3.8-flash", "qwen-plus"],
-    API_XAI: ["grok-4.7", "grok-4.3", "grok-4"],
+    "cursor": ["composer-2.5", "claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.6-sol", "gemini-4-carbon", "grok-4.7"],
+    # Claude Code aliases follow the newest model of each tier; pinned ids below them.
+    "claude": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+    ],
+    API_OPENAI: ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"],
+    API_ANTHROPIC: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
+    API_GEMINI: ["gemini-3.8-flash", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+    API_DEEPSEEK: ["deepseek-flash", "deepseek-v4-pro"],
+    API_QWEN: ["qwen3.7-plus", "qwen3.8-max", "qwen3.8-flash"],
+    API_XAI: ["grok-4.7", "grok-4.6", "grok-4.5"],
     API_OLLAMA: ["llama3.2", "llama3.1", "qwen2.5", "mistral", "gemma3"],
 }
 _API_DEFAULT_BASE = {
@@ -171,6 +183,16 @@ CLOUD_ONLY_MODELS = frozenset(
             if kind not in {API_OLLAMA, "cursor"}
             for name in names
         ],
+        # Former defaults and picks, so a saved one still counts as a cloud model.
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-6-astra",
+        "gpt-6.1-sol",
+        "openai/gpt-5",
+        "claude-sonnet-4-5",
+        "deepseek-chat",
+        "grok-4.3",
+        "grok-4",
         "gpt-4.1",
         "gpt-4o",
         "gpt-4o-mini",
@@ -395,7 +417,7 @@ _STT_MODEL_CHOICES = {
     API_OPENAI: ["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
     API_OPENROUTER: ["openai/whisper-1", "openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"],
     API_COMPATIBLE: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
-    API_GEMINI: ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+    API_GEMINI: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon"],
 }
 _TTS_MODEL = {
     API_OPENAI: "gpt-4o-mini-tts",
@@ -409,7 +431,7 @@ _TTS_MODEL_CHOICES = {
     API_OPENAI: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
     API_OPENROUTER: ["openai/gpt-4o-mini-tts", "openai/tts-1-hd", "openai/tts-1"],
     API_COMPATIBLE: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
-    API_GEMINI: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"],
+    API_GEMINI: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"],
 }
 TTS_VOICES = [
     "coral",

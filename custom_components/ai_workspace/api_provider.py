@@ -1916,7 +1916,10 @@ class ApiProvider:
                 continue
             if stream and resp.status in {400, 404, 415, 422} and "stream" in low:
                 raise _StreamUnsupported
-            raise ApiError(resp.status, _friendly_api_error(resp.status, text))
+            from .model_lifecycle import with_gone_hint
+
+            # A shut-down model: name its replacement (the agent's repair can switch to it).
+            raise ApiError(resp.status, with_gone_hint(self._model(), resp.status, _friendly_api_error(resp.status, text)))
         raise ApiError(last_status or 429, _friendly_api_error(last_status or 429, last))
 
     async def _post(

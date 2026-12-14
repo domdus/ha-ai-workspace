@@ -13,13 +13,14 @@ def _const():
 
 def test_provider_model_defaults_and_dropdown_choices() -> None:
     const = _const()
-    assert const.default_api_model("openai") == "gpt-5"
+    assert const.default_api_model("openai") == "gpt-6.2-sol"
     assert const.default_api_model("anthropic") == "claude-sonnet-5-5"
     assert const.default_api_model("gemini") == "gemini-3.8-flash"
     assert const.default_api_model("deepseek") == "deepseek-flash"
     assert const.default_api_model("qwen") == "qwen3.7-plus"
     assert const.default_api_model("xai") == "grok-4.7"
-    assert const.default_api_model("openrouter") == "openai/gpt-5"
+    assert const.default_api_model("openrouter") == "openai/gpt-6.2-sol"
+    assert const.default_api_model("compatible") == "gpt-6.2-sol"
     assert const.default_api_model("ollama") == "llama3.2"
     assert const.default_api_model("cursor") == "composer-2.5"
     assert const.default_api_model("azure") == ""

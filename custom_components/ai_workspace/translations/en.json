@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "Claude sign-in on the Runtime runs out soon",
       "description": "The Claude plan sign-in on the AI Workspace Runtime runs out on {date} (in {days} days). After that, Claude (runtime) agents stop answering.\n\nSign in again: Settings → Devices & services → AI Workspace → your Claude agent → Edit agent → **Sign in with Claude plan**. This notice goes away by itself afterwards."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent's model changes from **{model}** to **{replacement}**. Nothing else changes; you can pick another model in the agent settings at any time."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} was shut down",
+      "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent's model changes from **{model}** to **{replacement}**. Nothing else changes; you can pick another model in the agent settings at any time."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
     }
   }
 }

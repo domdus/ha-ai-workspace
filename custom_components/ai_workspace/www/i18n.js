@@ -1,5 +1,7 @@
 export const I18N = {
   en: {
+    model_deprecated: "deprecated",
+    model_retired: "shut down",
     title: "AI Workspace",
     new_chat: "New Chat",
     chats: "Chats",
@@ -270,6 +272,8 @@ export const I18N = {
     swipe_hint: "← → Swipe to switch between chats",
   },
   de: {
+    model_deprecated: "veraltet",
+    model_retired: "abgeschaltet",
     title: "AI Workspace",
     new_chat: "Neuer Chat",
     chats: "Chats",
@@ -540,6 +544,8 @@ export const I18N = {
     swipe_hint: "← → Wischen zum Wechseln zwischen Chats",
   },
   fr: {
+    model_deprecated: "obsolète",
+    model_retired: "arrêté",
     title: "AI Workspace",
     new_chat: "Nouveau chat",
     chats: "Discussions",
@@ -811,6 +817,8 @@ export const I18N = {
     swipe_hint: "← → Balayez pour passer d’une discussion à l’autre",
   },
   es: {
+    model_deprecated: "obsoleto",
+    model_retired: "retirado",
     title: "AI Workspace",
     new_chat: "Nuevo chat",
     chats: "Chats",
@@ -1081,6 +1089,8 @@ export const I18N = {
     swipe_hint: "← → Desliza para cambiar entre chats",
   },
   it: {
+    model_deprecated: "deprecato",
+    model_retired: "dismesso",
     title: "AI Workspace",
     new_chat: "Nuova chat",
     chats: "Chat",
@@ -1351,6 +1361,8 @@ export const I18N = {
     swipe_hint: "← → Scorri per passare da una chat all’altra",
   },
   nl: {
+    model_deprecated: "verouderd",
+    model_retired: "uitgeschakeld",
     title: "AI Workspace",
     new_chat: "Nieuwe chat",
     chats: "Chats",
@@ -1621,6 +1633,8 @@ export const I18N = {
     swipe_hint: "← → Veeg om tussen chats te wisselen",
   },
   pl: {
+    model_deprecated: "przestarzały",
+    model_retired: "wyłączony",
     title: "AI Workspace",
     new_chat: "Nowy czat",
     chats: "Czaty",
@@ -1891,6 +1905,8 @@ export const I18N = {
     swipe_hint: "← → Przesuń, aby przełączać między czatami",
   },
   cs: {
+    model_deprecated: "zastaralý",
+    model_retired: "vypnutý",
     title: "AI Workspace",
     new_chat: "Nový chat",
     chats: "Chaty",
@@ -2161,6 +2177,8 @@ export const I18N = {
     swipe_hint: "← → Přejeďte pro přepínání mezi chaty",
   },
   sv: {
+    model_deprecated: "föråldrad",
+    model_retired: "avstängd",
     title: "AI Workspace",
     new_chat: "Ny chatt",
     chats: "Chattar",
@@ -2431,6 +2449,8 @@ export const I18N = {
     swipe_hint: "← → Svep för att växla mellan chattar",
   },
   ru: {
+    model_deprecated: "устарела",
+    model_retired: "отключена",
     title: "AI Workspace",
     new_chat: "Новый чат",
     chats: "Чаты",
@@ -2701,6 +2721,8 @@ export const I18N = {
     swipe_hint: "← → Смахните, чтобы переключаться между чатами",
   },
   ko: {
+    model_deprecated: "지원 중단 예정",
+    model_retired: "종료됨",
     title: "AI Workspace",
     new_chat: "새 채팅",
     chats: "채팅",
@@ -2971,6 +2993,8 @@ export const I18N = {
     swipe_hint: "← → 스와이프하여 채팅 간 전환",
   },
   "zh-Hans": {
+    model_deprecated: "已弃用",
+    model_retired: "已停用",
     title: "AI Workspace",
     new_chat: "新对话",
     chats: "对话",
@@ -3241,6 +3265,8 @@ export const I18N = {
     swipe_hint: "← → 滑动以在聊天之间切换",
   },
   "zh-Hant": {
+    model_deprecated: "已棄用",
+    model_retired: "已停用",
     title: "AI Workspace",
     new_chat: "新對話",
     chats: "對話",
@@ -3511,6 +3537,8 @@ export const I18N = {
     swipe_hint: "← → 滑動以在聊天之間切換",
   },
   az: {
+    model_deprecated: "köhnəlib",
+    model_retired: "dayandırılıb",
     title: "AI Workspace",
     new_chat: "Yeni çat",
     chats: "Çatlar",
@@ -3781,6 +3809,8 @@ export const I18N = {
     swipe_hint: "← → Çatlar arasında keçmək üçün sürüşdürün",
   },
   eo: {
+    model_deprecated: "malrekomendita",
+    model_retired: "malŝaltita",
     title: "AI Workspace",
     new_chat: "Nova babilejo",
     chats: "Babilejoj",

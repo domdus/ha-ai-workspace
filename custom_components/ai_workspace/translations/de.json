@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "Claude-Anmeldung auf der Runtime läuft bald ab",
       "description": "Die Anmeldung mit dem Claude-Abo auf der AI Workspace Runtime läuft am {date} ab (in {days} Tagen). Danach antworten Claude-Agenten (Runtime) nicht mehr.\n\nErneut anmelden: Einstellungen → Geräte & Dienste → AI Workspace → dein Claude-Agent → Agent bearbeiten → **Mit Claude-Abo anmelden**. Dieser Hinweis verschwindet danach von selbst."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Das Modell des Agenten wechselt von **{model}** zu **{replacement}**. Sonst ändert sich nichts; ein anderes Modell kannst du jederzeit in den Agent-Einstellungen wählen."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: Modell {model} wurde abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Das Modell des Agenten wechselt von **{model}** zu **{replacement}**. Sonst ändert sich nichts; ein anderes Modell kannst du jederzeit in den Agent-Einstellungen wählen."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
     }
   }
 }

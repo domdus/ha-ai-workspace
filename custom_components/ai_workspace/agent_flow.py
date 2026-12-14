@@ -15,6 +15,7 @@ from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig,
 from homeassistant.util.ulid import ulid
 
 from .agents import borrow_by_id, borrowed_setups, entry_agents
+from .model_lifecycle import option_label
 from .const import (
     API_OPENROUTER,
     CONF_MODELS,
@@ -204,12 +205,16 @@ def _model_field(provider: str, current: dict, *, required: bool = False, choice
     stored = str(current.get(CONF_MODEL) or "").strip()
     fallback = default_api_model(provider)
     if choices is None:
-        choices = api_model_choices(provider)
+        from .model_list import rank_models
+
+        choices = rank_models(provider, stored, []) if api_model_choices(provider) else []
     if choices:
-        options = list(choices)
-        if stored and stored not in options:
-            options.insert(0, stored)
+        names = list(choices)
+        if stored and stored not in names:
+            names.insert(0, stored)
         shown = stored or fallback
+        # A deprecated or shut-down model keeps its id as value; the label marks it and names the replacement.
+        options = [{"value": name, "label": option_label(name)} for name in names]
         selector = SelectSelector(
             SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
         )
@@ -590,7 +595,14 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
 
     async def _model_choices(self, provider: str, current: dict) -> list[str] | None:
         """The provider's own model list with the key on this agent; None keeps the bundled list."""
-        from .model_list import async_cursor_models, async_provider_models, merge_models, own_models
+        from .model_list import (
+            async_codex_models,
+            async_cursor_models,
+            async_provider_models,
+            merge_models,
+            own_models,
+            rank_models,
+        )
 
         own = parse_model_list(current.get(CONF_MODELS))
         if own:
@@ -600,10 +612,13 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
         if provider == MODE_CURSOR:
             live = await async_cursor_models(self.hass, str(current.get(CONF_CURSOR_API_KEY) or ""))
         elif provider == API_ANTHROPIC and uses_claude_runtime(current, provider):
-            return api_model_choices(MODE_CLAUDE)
+            # Claude Code aliases (opus, sonnet, haiku, fable) on top, then pinned ids.
+            return rank_models(MODE_CLAUDE, str(current.get(CONF_MODEL) or ""), [])
         elif provider == API_OPENAI and uses_codex_runtime(current, provider):
-            # Codex offers what the signed-in account may use; empty is Codex's own default.
-            return []
+            # Codex offers what the signed-in account may use (Runtime /api/models/codex);
+            # without that list the field stays free text and empty is Codex's own default.
+            live = await async_codex_models(self.hass, str(current.get(CONF_CODEX_API_KEY) or ""))
+            return rank_models(MODE_CODEX, str(current.get(CONF_MODEL) or ""), live) if live else []
         else:
             live = await async_provider_models(
                 self.hass, provider, str(current.get(CONF_API_KEY) or ""), str(current.get(CONF_API_BASE) or "")
@@ -631,14 +646,14 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
     ) -> dict[str, str]:
         """Before saving: offer the server's list, then let the server say whether this key may use the model."""
         from .api_provider import async_check_model
-        from .model_list import async_provider_models
+        from .model_list import async_provider_models, merge_models
 
         untouched = not model or (model == default_api_model(provider) and model != stored_model)
         if untouched and not own_list:
             live = await async_provider_models(self.hass, provider, key, base)
             if live and (model or default_api_model(provider)) not in live:
                 # The form comes back with the server's list in the model dropdown.
-                self._suggested_model = live[0]
+                self._suggested_model = (merge_models(provider, "", live) or live)[0]
                 return {CONF_MODEL: "pick_model"}
         problem = await async_check_model(self.hass, provider, key, base, model or default_api_model(provider))
         if problem:

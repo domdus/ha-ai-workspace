@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "Přihlášení ke Claude v Runtime brzy vyprší",
       "description": "Přihlášení s plánem Claude v AI Workspace Runtime vyprší {date} (za {days} dní). Poté agenti Claude (runtime) přestanou odpovídat.\n\nPřihlaste se znovu: Nastavení → Zařízení a služby → AI Workspace → váš agent Claude → Upravit agenta → **Přihlásit se předplatným Claude**. Toto upozornění pak samo zmizí."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Model agenta se změní z **{model}** na **{replacement}**. Nic jiného se nemění; jiný model můžete kdykoli zvolit v nastavení agenta."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} byl vypnut",
+      "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Model agenta se změní z **{model}** na **{replacement}**. Nic jiného se nemění; jiný model můžete kdykoli zvolit v nastavení agenta."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
     }
   }
 }

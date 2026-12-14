@@ -69,12 +69,14 @@ def test_live_list_drops_non_chat_and_dated_ids() -> None:
 
 
 def test_merge_keeps_configured_model_first_and_picks_only_when_live() -> None:
-    live = ["gpt-6.1-sol", "gpt-5", "o3"]
+    live = ["gpt-6.1-sol", "gpt-6.2-sol", "gpt-5.6-sol"]
     merged = merge_models("openai", "my-finetune", live)
     assert merged[0] == "my-finetune"
-    assert merged[1] == "gpt-5"
-    assert "gpt-4.1" not in merged
-    assert merge_models("openai", "", []) == api_model_choices("openai")
+    assert merged[1] == "gpt-6.2-sol"
+    assert "gpt-6.3-astra" not in merged
+    bundled = merge_models("openai", "", [])
+    assert bundled[: len(api_model_picks("openai"))] == api_model_picks("openai")
+    assert set(bundled) <= set(api_model_choices("openai"))
 
 
 def test_provider_rows_carry_title_and_model() -> None:

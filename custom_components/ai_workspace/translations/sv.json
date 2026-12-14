@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "Claude-inloggningen på Runtime går snart ut",
       "description": "Inloggningen med Claude-abonnemanget på AI Workspace Runtime går ut {date} (om {days} dagar). Därefter slutar Claude-agenter (runtime) att svara.\n\nLogga in igen: Inställningar → Enheter och tjänster → AI Workspace → din Claude-agent → Redigera agent → **Logga in med Claude-plan**. Meddelandet försvinner sedan av sig självt."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: modellen {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agentens modell ändras från **{model}** till **{replacement}**. Inget annat ändras; du kan när som helst välja en annan modell i agentens inställningar."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: modellen {model} har stängts av",
+      "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agentens modell ändras från **{model}** till **{replacement}**. Inget annat ändras; du kan när som helst välja en annan modell i agentens inställningar."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
     }
   }
 }

@@ -22,17 +22,19 @@ jobs:
           python-version: "3.13"
 
       - name: Refresh from LiteLLM
-        run: python3 scripts/sync_model_prices.py
+        # Prices, the fallback model catalog (shut-down models left out) and the lifecycle file;
+        # the report flags defaults and favourites in const.py that have a shutdown date.
+        run: python3 scripts/sync_model_prices.py --report "$RUNNER_TEMP/model-report.md"
 
       - uses: peter-evans/create-pull-request@v7
         with:
           base: beta
           branch: chore/model-prices
-          add-paths: custom_components/ai_workspace/model_prices.json
-          commit-message: "Update model prices from LiteLLM"
-          title: "Update model prices from LiteLLM"
-          body: |
-            Weekly refresh of `custom_components/ai_workspace/model_prices.json` from
-            [LiteLLM's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json).
-            Check the diff for surprising price jumps before merging.
+          add-paths: |
+            custom_components/ai_workspace/model_prices.json
+            custom_components/ai_workspace/model_catalog.json
+            custom_components/ai_workspace/model_lifecycle.json
+          commit-message: "Update model prices, catalog and lifecycle from LiteLLM"
+          title: "Update model prices, catalog and lifecycle from LiteLLM"
+          body-path: ${{ runner.temp }}/model-report.md
           delete-branch: true

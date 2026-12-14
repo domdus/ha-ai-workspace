@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "L'accesso a Claude sul Runtime scade presto",
       "description": "L'accesso con il piano Claude sull'AI Workspace Runtime scade il {date} (tra {days} giorni). Dopo, gli agenti Claude (runtime) non rispondono più.\n\nAccedi di nuovo: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente Claude → Modifica agente → **Accedi con il piano Claude**. Questo avviso poi scompare da solo."
+    },
+    "model_deprecated": {
+      "title": "Agente {agent}: il modello {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "Il modello dell'agente passa da **{model}** a **{replacement}**. Nient'altro cambia; puoi scegliere un altro modello nelle impostazioni dell'agente in qualsiasi momento."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agente {agent}: il modello {model} è stato dismesso",
+      "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "Il modello dell'agente passa da **{model}** a **{replacement}**. Nient'altro cambia; puoi scegliere un altro modello nelle impostazioni dell'agente in qualsiasi momento."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
     }
   }
 }

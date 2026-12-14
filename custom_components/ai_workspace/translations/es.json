@@ -903,6 +903,36 @@
     "claude_signin_expiring": {
       "title": "El inicio de sesión de Claude en el Runtime caduca pronto",
       "description": "El inicio de sesión con el plan de Claude en el AI Workspace Runtime caduca el {date} (en {days} días). Después, los agentes Claude (runtime) dejan de responder.\n\nVuelve a iniciar sesión: Ajustes → Dispositivos y servicios → AI Workspace → tu agente Claude → Editar agente → **Iniciar sesión con el plan de Claude**. Este aviso desaparece solo después."
+    },
+    "model_deprecated": {
+      "title": "Agente {agent}: el modelo {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}**. El proveedor retira este modelo el {date}; después responde otro modelo o ninguno. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El modelo del agente pasa de **{model}** a **{replacement}**. Nada más cambia; puedes elegir otro modelo en los ajustes del agente en cualquier momento."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agente {agent}: el modelo {model} fue retirado",
+      "description": "El agente **{agent}** usa **{model}**, que el proveedor retiró el {date}. Las solicitudes fallan. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El modelo del agente pasa de **{model}** a **{replacement}**. Nada más cambia; puedes elegir otro modelo en los ajustes del agente en cualquier momento."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
     }
   }
 }

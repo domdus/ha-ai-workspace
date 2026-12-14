@@ -26,6 +26,7 @@ from .const import (
     CLOUD_ONLY_MODELS,
     standing_chat_prompt,
     DOMAIN,
+    MODE_CURSOR,
     MCP_COOLVER,
     format_ui_page,
     parse_ui_page,
@@ -1105,8 +1106,16 @@ class ModelsView(HomeAssistantView):
             return self.json({"agent_id": wanted, "default": "", "models": []})
         models = await async_agent_models(hass, agent)
         info = getattr((data.get("providers") or {}).get(agent.id), "info", None)
+        from .model_lifecycle import labels
+
         return self.json(
-            {"agent_id": agent.id, "default": getattr(info, "model", "") or (models[0] if models else ""), "models": models}
+            {
+                "agent_id": agent.id,
+                "default": getattr(info, "model", "") or (models[0] if models else ""),
+                "models": models,
+                # {model: {"state": "deprecated"|"retired", "date", "replacement"}}: marks in the picker.
+                "lifecycle": labels(models) if agent.mode != MODE_CURSOR else {},
+            }
         )
 
 
