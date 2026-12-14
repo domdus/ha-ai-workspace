@@ -2061,6 +2061,8 @@ class ChatView(HomeAssistantView):
             after_pause = False
             # The turn's one fallback status line (latest state), stored with the reply.
             fallback_line: dict | None = None
+            # Ids of this turn's worker job tool calls (an end event may only say "tool").
+            job_calls: set[str] = set()
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
@@ -2113,9 +2115,10 @@ class ChatView(HomeAssistantView):
                             continue
                         elif kind == "tool":
                             after_tool = True
-                            if "detail" in event:
+                            seen_jobs = _jobs_seen_in(hass, session.id, event, job_calls)
+                            if "detail" in event or "jobs" in event:
                                 # Arguments and results are for the fallback journal, not the page.
-                                event = {key: value for key, value in event.items() if key != "detail"}
+                                event = {key: value for key, value in event.items() if key not in ("detail", "jobs")}
                             tools.append(
                                 {
                                     "name": event.get("name"),
@@ -2124,6 +2127,8 @@ class ChatView(HomeAssistantView):
                                     **({"id": event["id"]} if event.get("id") else {}),
                                     **({"note": event["note"]} if event.get("note") else {}),
                                     **({"failed": True} if event.get("failed") is True else {}),
+                                    # Job states the agent saw here: no notice for them (job_followup.py).
+                                    **({"jobs": seen_jobs} if seen_jobs else {}),
                                 }
                             )
                         elif kind == "fallback":
@@ -2272,6 +2277,36 @@ class ChatView(HomeAssistantView):
         jobs.add(task)
         task.add_done_callback(jobs.discard)
         return task
+
+
+def _jobs_seen_in(hass: HomeAssistant, session_id: str, event: dict, job_calls: set[str]) -> list[str]:
+    """Marks of the job states a worker tool result showed the chat's agent (job_followup.py).
+
+    A start event of a job tool remembers its call id; its end event (detail: the shortened
+    result, or "jobs" from an agent in Home Assistant) is read. Never fails the turn.
+    """
+    from .job_followup import followups, is_job_tool, marks_in_result
+
+    try:
+        call_id = str(event.get("id") or "")
+        if event.get("phase") == "start":
+            if call_id and is_job_tool(event.get("name")):
+                job_calls.add(call_id)
+            return []
+        marks = event.get("jobs")
+        if isinstance(marks, list):
+            # An agent in Home Assistant read them from the full result (api_provider.py).
+            marks = [str(mark) for mark in marks if mark][:20]
+        elif is_job_tool(event.get("name")) or (call_id and call_id in job_calls):
+            marks = marks_in_result(event.get("detail")) if event.get("detail") else []
+        else:
+            return []
+        if marks:
+            followups(hass).agent_saw(session_id, marks)
+        return marks
+    except Exception:  # noqa: BLE001 - only a notice more, never a broken turn
+        logger.debug("job states of a tool result not read", exc_info=True)
+        return []
 
 
 async def _store_reply(hass: HomeAssistant, store: Store, session_id: str, answer: str, events: list) -> list[dict]:

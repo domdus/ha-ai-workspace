@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b5
+
+- **No extra notice turn for a job result the agent already has** (field case "Tailscale-Netze verbinden"): the agent waited for its worker job with `agent_job` in the same turn and answered with the result; the automatic "Worker job finished" notice then started a turn that only said "already in my last answer" (tokens, noise, push).
+- Job tool results of a turn (`agent_run` / `agent_job` / `agent_jobs` …, also in the Runtime's shortened tool details) and approval cards asked inside the running turn mark that job state / approval digest as seen for the chat; no notice is created for it, a queued one is dropped, and the marks are stored with the reply, so a notice is also skipped when the chat's latest reply already contains the result. Stored across restarts.
+- Events the agent did not see (a job that ends after the turn, a new approval) still get exactly one notice.
+- Integration only; Runtime stays **1.6.5b2** (no App update).
+
 ## 1.6.5b4
 
 - **Composer swipe reaches every chat again**, not only the pinned (and unread) ones. Cause: after a minute without a swipe (reading a chat) or a remount of the chat view, the carousel started over at the top of the order – "next" from the first pin went to the second, from the second back to the first, so unpinned chats were never reached.

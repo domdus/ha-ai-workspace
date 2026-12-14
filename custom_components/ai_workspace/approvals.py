@@ -172,6 +172,18 @@ async def _body(request: web.Request) -> dict[str, Any]:
     return body
 
 
+def _agent_saw(hass: HomeAssistant, session_id: str, card: dict[str, Any]) -> None:
+    """No "waits for approval" notice for an approval the chat's agent asked in its turn."""
+    from .job_followup import approval_marks, followups
+
+    try:
+        marks = approval_marks(card)
+        if marks:
+            followups(hass).agent_saw(session_id, marks)
+    except Exception:  # noqa: BLE001 - only a notice more, never a lost card
+        logger.debug("approval mark not recorded", exc_info=True)
+
+
 async def _announce(hass: HomeAssistant, store, item_id: str, user_id: str, session_id: str) -> dict[str, Any]:
     """Show a newly stored card in the chat and tell automations (event ai_workspace_approval)."""
     row = await hass.async_add_executor_job(store.get_approval, item_id)
@@ -261,6 +273,8 @@ async def ask(
             f"{LOCAL_KEY}{secrets.token_hex(16)}",
             time.time() + seconds,
         )
+        # A cloud agent's own MCP call asks: its agent waits on this very approval.
+        _agent_saw(hass, session_id, card)
         await _announce(hass, store, item_id, user_id, session_id)
         try:
             result = await asyncio.wait_for(future, seconds)
@@ -325,6 +339,9 @@ class ApprovalCallbackView(HomeAssistantView):
                 expires,
             )
             if fresh:
+                if live_turn(hass, who.session_id) is not None:
+                    # Asked inside the chat's running turn: its agent waits on this very approval.
+                    _agent_saw(hass, who.session_id, card)
                 await _announce(hass, store, item_id, who.user_id, who.session_id)
                 # A card for the same approval found by polling agent_jobs: one card only.
                 await _close_twins(hass, store, card, item_id, "merged")
