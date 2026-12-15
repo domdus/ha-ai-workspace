@@ -154,7 +154,8 @@
   cursor: default;
 }
 
-.tasks-form label {
+.tasks-form label,
+.tasks-form .task-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -205,8 +206,36 @@
 }
 
 .sched-every {
-  flex-direction: row !important;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+  font-size: 0.9em;
+}
+
+/* Hidden helpers (native select behind an ha-select, its replaced label) stay hidden. */
+.tasks-form [hidden] {
+  display: none !important;
+}
+
+/* HA's own dropdown (ha-select): outlined field, floating label, menu anchored below. */
+.tasks-form ha-select.task-ha-select {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  font-size: 1rem;
+}
+
+.task-schedule ha-select.task-ha-kind {
+  flex: 1 1 220px;
+}
+
+.sched-every ha-select.task-ha-unit {
+  width: auto;
+  min-width: 140px;
+  flex: 0 1 180px;
 }
 
 .sched-every input {

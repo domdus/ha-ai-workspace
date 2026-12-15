@@ -3118,6 +3118,14 @@ ha-date-range-picker.usage-filter-dates {
   color: var(--primary-text-color);
   min-width: 0;
 }
+.approval-field [hidden] {
+  display: none !important;
+}
+.approval-field ha-select.approval-ha-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
 .approval-check .approval-input {
   padding: 0;
 }

@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b15
+
+- **Home Assistant dropdowns on the Tasks page**: schedule, unit, agent and delivery are HA's own `ha-select` (outlined field, floating label, menu anchored below the field, selected item in the primary colour) instead of the native select, which on Android opened the system radio dialog.
+- Same for choice fields in approval cards (MCP elicitation).
+- Values, change handling, keyboard and themes unchanged; Escape in an open menu closes only the menu. Without `ha-select` (older HA) the native select stays.
+- Time field and notify target stay as they are (native time picker; free text with suggestions).
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b14
 
 - **Task push opens the task**: a run_task push to a companion app (`notify.mobile_app_*`) now carries a deep link: tapping it opens the task chat (delivery "Task chat and push"), or the Tasks page (push only, or no chat yet). Android `clickAction`, iOS `url`.

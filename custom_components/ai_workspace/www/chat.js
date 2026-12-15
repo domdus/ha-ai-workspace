@@ -125,6 +125,7 @@ const {
   `./steer_state.js${CACHE}`
 );
 const { reviewBlocks, blockMeta, reasonView } = await import(`./approval_review.js${CACHE}`);
+const { upgradeSelect, haSelectReady } = await import(`./ha_select.js${CACHE}`);
 const {
   PENDING_POLL_MS,
   sameApproval,
@@ -2553,7 +2554,8 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function approvalField(field) {
-    const row = document.createElement("label");
+    // A choice field is a div: the HA dropdown replacing its select must not sit inside a <label>.
+    const row = document.createElement(field.kind === "enum" ? "div" : "label");
     row.className = "approval-field";
     const name = document.createElement("span");
     name.className = "approval-field-name";
@@ -2573,6 +2575,7 @@ export async function mountAiWorkspace(root, options = {}) {
         input.append(new Option((field.labels || [])[index] || value, value));
       });
       if (field.default != null) input.value = String(field.default);
+      input.setAttribute("aria-label", name.textContent);
       row.append(name, input);
     } else if (field.kind === "number" || field.kind === "integer") {
       input = document.createElement("input");
@@ -2614,7 +2617,21 @@ export async function mountAiWorkspace(root, options = {}) {
       if (field.kind === "number" || field.kind === "integer") return Number(value);
       return value;
     };
+    if (field.kind === "enum") upgradeApprovalSelect(input, name);
     return { row, read, field, error };
+  }
+
+  // Elicitation choices: HA's ha-select (floating label, anchored menu) once it is defined.
+  function upgradeApprovalSelect(select, name) {
+    const upgrade = () => upgradeSelect(select, { label: name.textContent, className: "approval-ha-select", hide: [name] });
+    if (haSelectReady()) {
+      upgrade();
+      return;
+    }
+    void ensureHaComponents(["ha-select"]);
+    customElements.whenDefined("ha-select").then(() => {
+      if (haSelectReady()) upgrade();
+    });
   }
 
   let approvalBlockSeq = 0;
@@ -10843,6 +10860,7 @@ export async function mountAiWorkspace(root, options = {}) {
         openPath: openHaPath,
         openChat: (id) => goToSession(id),
         confirm: askConfirm,
+        ensureHa: ensureHaComponents,
       });
     }
     await tasksPage.load();

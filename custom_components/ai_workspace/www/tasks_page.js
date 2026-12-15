@@ -5,6 +5,7 @@
 // config (/api/ai_workspace/tasks/build), lists the automations with its label, and adds the label.
 const CACHE = new URL(import.meta.url).search;
 const { taskStrings } = await import(`./tasks_i18n.js${CACHE}`);
+const { upgradeSelect, haSelectReady, eventInOpenHaSelect } = await import(`./ha_select.js${CACHE}`);
 
 const API = "/api/ai_workspace/tasks";
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -61,8 +62,21 @@ export function formPlace(editing, tasks) {
 }
 
 /**
- * mountTasksPage(el, { hass, lang, apiFetch, openPath, openChat, confirm })
+ * The form's dropdowns: native select markup, each turned into HA's ha-select when it is defined.
+ * label: the floating label (its <label for> then hides); "" keeps the field label-less
+ * (schedule kind sits under its legend, the unit next to "Every").
+ */
+export const TASK_SELECTS = [
+  { name: "kind", label: "", aria: "task_schedule" },
+  { name: "unit", label: "", aria: "task_every" },
+  { name: "agent", label: "task_agent" },
+  { name: "target", label: "task_target" },
+];
+
+/**
+ * mountTasksPage(el, { hass, lang, apiFetch, openPath, openChat, confirm, ensureHa })
  * confirm(title, text, label) resolves true to go ahead (chat.js passes its askConfirm dialog).
+ * ensureHa(names) loads HA's lazy components (chat.js ensureHaComponents); used for ha-select.
  * Returns { load, el }.
  */
 export function mountTasksPage(el, options) {
@@ -73,6 +87,8 @@ export function mountTasksPage(el, options) {
   // undefined: no form open; null: the "new task" form at the top; a row: that task's card is the form.
   let editing = undefined;
   let highlightTimer = 0;
+  // Bumped per openForm: a late ha-select upgrade only touches the form it was meant for.
+  let formSeq = 0;
 
   el.innerHTML = `
     <div class="tasks-bar"><h1>${esc(s.tasks)}</h1></div>
@@ -107,6 +123,8 @@ export function mountTasksPage(el, options) {
   }
 
   async function load() {
+    // Starts loading HA's dropdown early, so the form opens with it.
+    if (!haSelectReady()) options.ensureHa?.(["ha-select"]);
     const response = await options.apiFetch(API, { headers: { Accept: "application/json" } });
     if (!response?.ok) {
       note(s.load_failed, true);
@@ -210,16 +228,16 @@ export function mountTasksPage(el, options) {
       <label>${esc(s.task_prompt)}<textarea name="prompt" rows="6" required>${esc(row?.prompt || "")}</textarea>
         <small>${esc(s.task_prompt_hint)}</small></label>
       <fieldset class="task-schedule"><legend>${esc(s.task_schedule)}</legend>
-        <select name="kind">
+        <select name="kind" id="ai-task-kind" aria-label="${esc(s.task_schedule)}">
           ${option("daily", s.sched_daily, kind)}${option("weekly", s.sched_weekly, kind)}${option("interval", s.sched_interval, kind)}${option("custom", s.sched_custom, kind)}
         </select>
         <label class="sched-time">${esc(s.task_time)}<input type="time" name="time" value="${esc(sched.time || "07:00")}"></label>
         <div class="sched-days">${WEEKDAYS.map((day) => `<label><input type="checkbox" name="day" value="${day}" ${(sched.weekdays || []).includes(day) ? "checked" : ""}>${esc(days[day])}</label>`).join("")}</div>
-        <label class="sched-every">${esc(s.task_every)}<input type="number" name="every" min="1" max="59" value="${esc(sched.every || 1)}">
-          <select name="unit">${option("minutes", s.unit_minutes, sched.unit)}${option("hours", s.unit_hours, sched.unit || "hours")}</select></label>
+        <div class="sched-every"><label for="ai-task-every">${esc(s.task_every)}</label><input type="number" id="ai-task-every" name="every" min="1" max="59" value="${esc(sched.every || 1)}">
+          <select name="unit" id="ai-task-unit" aria-label="${esc(s.task_every)}">${option("minutes", s.unit_minutes, sched.unit)}${option("hours", s.unit_hours, sched.unit || "hours")}</select></div>
       </fieldset>
-      <label>${esc(s.task_agent)}<select name="agent">${option("", s.task_agent_default, row?.agent || "")}${state.agents.map((agent) => option(agent.id, agent.label, row?.agent || "")).join("")}</select></label>
-      <label>${esc(s.task_target)}<select name="target">${option("chat", s.target_chat, target)}${option("push", s.target_push, target)}${option("both", s.target_both, target)}</select></label>
+      <div class="task-field task-select"><label for="ai-task-agent">${esc(s.task_agent)}</label><select name="agent" id="ai-task-agent">${option("", s.task_agent_default, row?.agent || "")}${state.agents.map((agent) => option(agent.id, agent.label, row?.agent || "")).join("")}</select></div>
+      <div class="task-field task-select"><label for="ai-task-target">${esc(s.task_target)}</label><select name="target" id="ai-task-target">${option("chat", s.target_chat, target)}${option("push", s.target_push, target)}${option("both", s.target_both, target)}</select></div>
       <label class="task-notify">${esc(s.task_notify)}<input name="notify" list="ai-task-notify" value="${esc(row?.notify || "")}">
         <datalist id="ai-task-notify">${state.notify.map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("")}</datalist></label>
       <label class="task-check"><input type="checkbox" name="allow_changes" ${row?.allow_changes ? "checked" : ""}>${esc(s.task_allow_changes)}</label>
@@ -231,8 +249,34 @@ export function mountTasksPage(el, options) {
       </div>`;
     placeForm();
     syncForm();
+    upgradeSelects(++formSeq);
     formEl.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
     formEl.querySelector("input[name=name]")?.focus({ preventScroll: true });
+  }
+
+  // Native selects become HA's ha-select (outlined field, anchored menu) once it is defined; the
+  // hidden native select keeps the value, so readForm, syncForm and validation stay as they are.
+  function upgradeSelects(seq) {
+    if (!haSelectReady()) {
+      if (typeof customElements === "undefined") return;
+      options.ensureHa?.(["ha-select"]);
+      customElements.whenDefined("ha-select").then(() => {
+        // An old ha-select without the options API stays native (no retry loop).
+        if (seq === formSeq && !formEl.hidden && haSelectReady()) upgradeSelects(seq);
+      });
+      return;
+    }
+    for (const spec of TASK_SELECTS) {
+      const select = formEl.querySelector(`select[name=${spec.name}]`);
+      if (!select) continue;
+      const label = spec.label ? s[spec.label] : "";
+      upgradeSelect(select, {
+        label,
+        ariaLabel: spec.aria ? s[spec.aria] : "",
+        className: `task-ha-select task-ha-${spec.name}`,
+        hide: label ? [...(select.labels || [])] : [],
+      });
+    }
   }
 
   // Closes the form and restores the card. With refocus, focus goes back to where the form came from.
@@ -352,7 +396,8 @@ export function mountTasksPage(el, options) {
     }
   });
   formEl.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
+    // Escape in an open HA dropdown closes that menu only, not the form.
+    if (event.key === "Escape" && !event.defaultPrevented && !eventInOpenHaSelect(event)) {
       event.preventDefault();
       closeForm(true);
     }
