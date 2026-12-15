@@ -2,6 +2,16 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b16
+
+- **Tasks page in Home Assistant's look**: the task form is HA's own `ha-form` with selectors (as in HA's config dialogs): text fields, HA time input (hours/minutes, no Android clock dialog), weekdays as HA checkboxes, number field, HA dropdowns, `ha-switch` for "Allow changes" with helper text.
+- **Push target by device name**: dropdown with your own phones first, then other people's phones, other notify services and entities, plus "None"; own values can still be typed, unknown existing values stay.
+- New endpoint `/api/ai_workspace/tasks/notify_targets` (admin, user-scoped).
+- Buttons as `ha-button` (Save, Save and open in automation editor, Cancel), footer laid out like an HA dialog.
+- Task rows like HA list items: `ha-switch`, name, schedule, status chips; Run now / Edit / Open in automation editor / Delete in an overflow menu (Delete keeps its confirm dialog).
+- Fields with errors are marked in the form. Without `ha-form` (older HA) the previous controls stay.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b15
 
 - **Home Assistant dropdowns on the Tasks page**: schedule, unit, agent and delivery are HA's own `ha-select` (outlined field, floating label, menu anchored below the field, selected item in the primary colour) instead of the native select, which on Android opened the system radio dialog.

@@ -1042,3 +1042,38 @@ def test_fallback_off_failure_ends_the_task_without_switching(run_env, caplog) -
     assert [turn["provider"] for turn in run_env.turns] == [providers["cl"]]
     assert "task Morning: agent Claude (fallback off)" in caplog.text
     assert "fallback switched" not in caplog.text
+
+
+def test_notify_options_own_phones_first_by_device_name():
+    from custom_components.ai_workspace import tasks_http
+
+    services = ["mobile_app_pixel_8", "mobile_app_ipad", "mobile_app_gone", "family_group", "notify", "persistent_notification"]
+    devices = [
+        {"service": "mobile_app_ipad", "name": "Annas iPad", "user_id": "anna", "owner": "Anna"},
+        {"service": "mobile_app_pixel_8", "name": "Pixel 8", "user_id": "me", "owner": ""},
+        {"service": "mobile_app_old", "name": "Old phone", "user_id": "me", "owner": ""},  # no service any more
+    ]
+    entities = [("notify.telegram", "Telegram")]
+    rows = tasks_http.notify_options(services, devices, entities, "me")
+    assert [row["id"] for row in rows] == [
+        "notify.mobile_app_pixel_8",
+        "notify.mobile_app_ipad",
+        "notify.family_group",
+        "notify.mobile_app_gone",
+        "notify.telegram",
+        "notify.persistent_notification",
+    ]
+    assert rows[0] == {"id": "notify.mobile_app_pixel_8", "label": "Pixel 8", "group": "mine"}
+    assert rows[1]["label"] == "Annas iPad (Anna)"
+    assert rows[1]["group"] == "mobile"
+    assert rows[4]["label"] == "Telegram"
+    # Without a user, every phone is "someone's".
+    assert tasks_http.notify_options(services, devices, [], "")[0]["group"] == "mobile"
+
+
+def test_notify_targets_view_registered():
+    from custom_components.ai_workspace import tasks_http
+
+    assert tasks_http.TaskNotifyView.url == "/api/ai_workspace/tasks/notify_targets"
+    source = open(tasks_http.__file__, encoding="utf-8").read()
+    assert "TaskNotifyView, TaskBuildView" in source

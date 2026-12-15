@@ -5,9 +5,13 @@
 // config (/api/ai_workspace/tasks/build), lists the automations with its label, and adds the label.
 const CACHE = new URL(import.meta.url).search;
 const { taskStrings } = await import(`./tasks_i18n.js${CACHE}`);
-const { upgradeSelect, haSelectReady, eventInOpenHaSelect } = await import(`./ha_select.js${CACHE}`);
+const { upgradeSelect, haSelectReady, eventInOpenHaSelect, EMPTY_VALUE, toHaValue, fromHaValue } = await import(
+  `./ha_select.js${CACHE}`
+);
 
 const API = "/api/ai_workspace/tasks";
+/** Value of "Default agent" / "None" in the HA selects (HA treats "" as unset). */
+export const EMPTY_FORM_VALUE = EMPTY_VALUE;
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 const esc = (value) =>
@@ -17,9 +21,9 @@ const esc = (value) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-function weekdayNames(lang) {
+function weekdayNames(lang, style = "short") {
   // 2024-01-01 was a Monday.
-  const format = new Intl.DateTimeFormat(lang || undefined, { weekday: "short" });
+  const format = new Intl.DateTimeFormat(lang || undefined, { weekday: style });
   return Object.fromEntries(WEEKDAYS.map((day, i) => [day, format.format(new Date(Date.UTC(2024, 0, 1 + i, 12)))]));
 }
 
@@ -73,22 +77,210 @@ export const TASK_SELECTS = [
   { name: "target", label: "task_target" },
 ];
 
+// --- The form as Home Assistant's own ha-form (the editor dialogs' selectors) ---------------------
+
+/** HA elements the page uses; the page works without them (native fields and buttons). */
+export const TASK_HA_COMPONENTS = ["ha-form", "ha-button", "ha-switch", "ha-icon-button", "ha-icon", "ha-dropdown", "ha-dropdown-item"];
+
+const defined = (name) => typeof customElements !== "undefined" && Boolean(customElements.get(name));
+
+/** "07:00:00" / "7:5" -> "07:05"; "" stays "". */
+export function clockValue(value) {
+  const match = /^(\d{1,2}):(\d{1,2})/.exec(String(value || "").trim());
+  if (!match) return "";
+  return `${match[1].padStart(2, "0")}:${match[2].padStart(2, "0")}`;
+}
+
+/** The ha-form data of a task (or of a new one). Empty choices use EMPTY_VALUE (HA's select treats "" as unset). */
+export function taskFormData(row) {
+  const sched = row?.schedule?.kind ? row.schedule : { kind: "daily", time: "07:00" };
+  return {
+    name: row?.task_name || row?.name || "",
+    prompt: row?.prompt || "",
+    kind: sched.kind,
+    time: clockValue(sched.time) || "07:00",
+    weekdays: [...(sched.weekdays || [])],
+    every: Number(sched.every) || 1,
+    unit: sched.unit === "minutes" ? "minutes" : "hours",
+    agent: toHaValue(row?.agent || ""),
+    target: row?.target || "chat",
+    notify: toHaValue(row?.notify || ""),
+    allow_changes: Boolean(row?.allow_changes),
+  };
+}
+
+/** ha-form data -> the form the build endpoint takes (same shape as the native form's readForm). */
+export function formFromData(data, editing) {
+  const kind = data.kind || "daily";
+  const schedule = { kind };
+  if (kind === "daily" || kind === "weekly") schedule.time = clockValue(data.time);
+  if (kind === "weekly") schedule.weekdays = WEEKDAYS.filter((day) => (data.weekdays || []).includes(day));
+  if (kind === "interval") Object.assign(schedule, { every: Number(data.every), unit: data.unit === "minutes" ? "minutes" : "hours" });
+  if (kind === "custom" && !editing) Object.assign(schedule, { kind: "daily", time: clockValue(data.time) || "07:00" });
+  return {
+    name: String(data.name || "").trim().slice(0, 120),
+    prompt: String(data.prompt || "").trim(),
+    schedule,
+    agent: fromHaValue(data.agent) || "",
+    target: data.target || "chat",
+    notify: String(fromHaValue(data.notify) || "").trim(),
+    allow_changes: Boolean(data.allow_changes),
+  };
+}
+
+/**
+ * Push targets as select options: what the backend lists (own phones first, by device name), "None",
+ * and the current value as it is when the list does not know it.
+ */
+export function notifyOptions(notify, current, s) {
+  const options = (notify || []).map((item) => ({ value: String(item.id), label: String(item.label || item.id) }));
+  const value = fromHaValue(current) || "";
+  if (value && !options.some((item) => item.value === value)) options.unshift({ value, label: value });
+  return [{ value: EMPTY_VALUE, label: s.notify_none }, ...options];
+}
+
+/** Field errors of the ha-form (name -> text); empty when the form can be saved. */
+export function taskFormErrors(data, s) {
+  const errors = {};
+  if (!String(data.name || "").trim()) errors.name = s.field_required;
+  if (!String(data.prompt || "").trim()) errors.prompt = s.field_required;
+  if ((data.kind === "daily" || data.kind === "weekly") && !clockValue(data.time)) errors.time = s.field_required;
+  if (data.kind === "weekly" && !(data.weekdays || []).length) errors.weekdays = s.field_required;
+  if (data.kind === "interval") {
+    const every = Number(data.every);
+    if (!Number.isInteger(every) || every < 1 || every > 59) errors.every = s.field_required;
+  }
+  if (data.target !== "chat" && !fromHaValue(data.notify)) errors.notify = s.field_required;
+  return errors;
+}
+
+/**
+ * The ha-form schema for the current data: schedule fields follow the schedule kind, the push target
+ * shows only when the result goes out as a push.
+ * ctx: { agents: [{id,label}], notify: [{id,label}], days: {mon: "Monday", ...} }
+ */
+export function taskFormSchema(data, s, ctx = {}) {
+  const select = (options, extra = {}) => ({ select: { mode: "dropdown", options, ...extra } });
+  const schema = [
+    { name: "name", required: true, selector: { text: {} } },
+    { name: "prompt", required: true, selector: { text: { multiline: true } } },
+    {
+      name: "kind",
+      required: true,
+      selector: select([
+        { value: "daily", label: s.sched_daily },
+        { value: "weekly", label: s.sched_weekly },
+        { value: "interval", label: s.sched_interval },
+        { value: "custom", label: s.sched_custom },
+      ]),
+    },
+  ];
+  const kind = data.kind;
+  if (kind === "weekly") {
+    schema.push({
+      name: "weekdays",
+      required: true,
+      selector: { select: { mode: "list", multiple: true, options: WEEKDAYS.map((day) => ({ value: day, label: ctx.days?.[day] || day })) } },
+    });
+  }
+  if (kind === "daily" || kind === "weekly") schema.push({ name: "time", required: true, selector: { time: { no_second: true } } });
+  if (kind === "interval") {
+    schema.push({
+      type: "grid",
+      name: "",
+      schema: [
+        { name: "every", required: true, selector: { number: { min: 1, max: 59, step: 1, mode: "box" } } },
+        { name: "unit", required: true, selector: select([{ value: "minutes", label: s.unit_minutes }, { value: "hours", label: s.unit_hours }]) },
+      ],
+    });
+  }
+  schema.push(
+    {
+      name: "agent",
+      required: true,
+      selector: select([{ value: EMPTY_VALUE, label: s.task_agent_default }, ...(ctx.agents || []).map((agent) => ({ value: String(agent.id), label: String(agent.label || agent.id) }))]),
+    },
+    {
+      name: "target",
+      required: true,
+      selector: select([
+        { value: "chat", label: s.target_chat },
+        { value: "push", label: s.target_push },
+        { value: "both", label: s.target_both },
+      ]),
+    },
+  );
+  if (data.target && data.target !== "chat") {
+    schema.push({ name: "notify", required: true, selector: select(notifyOptions(ctx.notify, data.notify, s), { custom_value: true }) });
+  }
+  schema.push({ name: "allow_changes", selector: { boolean: {} } });
+  return schema;
+}
+
+const FIELD_LABELS = {
+  name: "task_name",
+  prompt: "task_prompt",
+  kind: "task_schedule",
+  weekdays: "task_weekdays",
+  time: "task_time",
+  every: "task_every",
+  unit: "task_unit",
+  agent: "task_agent",
+  target: "task_target",
+  notify: "task_notify",
+  allow_changes: "task_allow_changes",
+};
+const FIELD_HELPERS = { prompt: "task_prompt_hint", allow_changes: "task_allow_changes_hint" };
+
+/** Menu entries of a task row: [action, label key, danger]. */
+export function taskMenuItems(row) {
+  return [
+    ["run", "run_now", false, !row.has_task],
+    ...(row.editable ? [["edit", "edit", false, false]] : []),
+    ["editor", "open_editor", false, false],
+    ["delete", "delete", true, false],
+  ].map(([action, label, danger, disabled]) => ({ action, label, danger, disabled }));
+}
+
+/** The status chip of a task row: { kind: ok|bad|running|never, text }. */
+export function statusChip(row, s, lang) {
+  if (!row.last_status) return { kind: "never", text: s.never_run };
+  const label = s[`status_${row.last_status}`] || row.last_status;
+  const when = row.last_run ? new Date(row.last_run * 1000).toLocaleString(lang || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
+  const kind = row.last_status === "ok" ? "ok" : row.last_status === "running" ? "running" : "bad";
+  return { kind, text: `${label}${when ? ` · ${when}` : ""}` };
+}
+
+/** True when a key event comes from an open menu or list inside the form (Escape closes that, not the form). */
+function eventInOpenPopup(event) {
+  if (eventInOpenHaSelect(event)) return true;
+  const path = typeof event?.composedPath === "function" ? event.composedPath() : [];
+  return path.some((node) => node && node.nodeType === 1 && (node.opened === true || (node.open === true && /dropdown|menu|combo|picker/.test(node.localName || ""))));
+}
+
 /**
  * mountTasksPage(el, { hass, lang, apiFetch, openPath, openChat, confirm, ensureHa })
  * confirm(title, text, label) resolves true to go ahead (chat.js passes its askConfirm dialog).
- * ensureHa(names) loads HA's lazy components (chat.js ensureHaComponents); used for ha-select.
+ * ensureHa(names) loads HA's lazy components (chat.js ensureHaComponents): ha-form and its
+ * selectors, ha-button, ha-switch, ha-dropdown. Without them the page keeps native controls.
  * Returns { load, el }.
  */
 export function mountTasksPage(el, options) {
   const s = taskStrings(options.lang);
   const days = weekdayNames(options.lang);
+  const longDays = weekdayNames(options.lang, "long");
   const hass = () => options.hass();
   let state = { tasks: [], agents: [], notify: [] };
   // undefined: no form open; null: the "new task" form at the top; a row: that task's card is the form.
   let editing = undefined;
   let highlightTimer = 0;
-  // Bumped per openForm: a late ha-select upgrade only touches the form it was meant for.
+  // Bumped per openForm: a late upgrade only touches the form it was meant for.
   let formSeq = 0;
+  // The ha-form while it is the form's body (null: native fields); its data and whether the user typed yet.
+  let haForm = null;
+  let haData = null;
+  let touched = false;
+  let haRequested = false;
 
   el.innerHTML = `
     <div class="tasks-bar"><h1>${esc(s.tasks)}</h1></div>
@@ -101,7 +293,7 @@ export function mountTasksPage(el, options) {
     </div>`;
   const listEl = el.querySelector(".tasks-list");
   const slotEl = el.querySelector(".tasks-form-slot");
-  const newBtn = el.querySelector(".tasks-new");
+  let newBtn = el.querySelector(".tasks-new");
   const actionsEl = el.querySelector(".tasks-actions");
   const noteEl = el.querySelector(".tasks-note");
   // One form for the whole page; it moves to the top (new task) or into the edited task's card.
@@ -122,9 +314,52 @@ export function mountTasksPage(el, options) {
     noteEl.classList.toggle("bad", Boolean(bad));
   }
 
+  // HA's button where it is defined: appearance accent (primary), filled (secondary), plain (text).
+  function button(label, className, appearance = "plain", variant = "brand", type = "button") {
+    if (defined("ha-button")) {
+      return `<ha-button class="${className}" appearance="${appearance}" variant="${variant}" data-type="${type}">${esc(label)}</ha-button>`;
+    }
+    const kind = appearance === "accent" ? " primary" : variant === "danger" ? " danger" : "";
+    return `<button type="${type}" class="tasks-btn${kind} ${className}">${esc(label)}</button>`;
+  }
+
+  // Once HA's components are there: the New task button and the list use them, an untouched native form becomes an ha-form.
+  function requestHa() {
+    if (haRequested || typeof customElements === "undefined") return;
+    haRequested = true;
+    options.ensureHa?.(TASK_HA_COMPONENTS);
+    const wanted = ["ha-button", "ha-dropdown", "ha-icon-button", "ha-switch"];
+    Promise.all(wanted.map((name) => customElements.whenDefined(name))).then(() => {
+      upgradeNewButton();
+      renderList();
+    });
+    customElements.whenDefined("ha-form").then(() => {
+      if (isOpen() && !haForm && !touched) {
+        const seq = formSeq;
+        const data = nativeData();
+        if (seq === formSeq) mountHaForm(data);
+      }
+    });
+  }
+
+  function upgradeNewButton() {
+    if (!defined("ha-button") || newBtn.localName === "ha-button") return;
+    const ha = document.createElement("ha-button");
+    ha.className = "tasks-new";
+    ha.setAttribute("appearance", "accent");
+    ha.setAttribute("variant", "brand");
+    const plus = document.createElement("ha-icon");
+    plus.setAttribute("slot", "start");
+    plus.setAttribute("icon", "mdi:plus");
+    ha.append(plus, document.createTextNode(s.tasks_new));
+    newBtn.replaceWith(ha);
+    newBtn = ha;
+  }
+
   async function load() {
-    // Starts loading HA's dropdown early, so the form opens with it.
+    // Starts loading HA's form and buttons early, so the form opens with them.
     if (!haSelectReady()) options.ensureHa?.(["ha-select"]);
+    requestHa();
     const response = await options.apiFetch(API, { headers: { Accept: "application/json" } });
     if (!response?.ok) {
       note(s.load_failed, true);
@@ -134,13 +369,6 @@ export function mountTasksPage(el, options) {
     renderList();
   }
 
-  function statusText(row) {
-    if (!row.last_status) return s.never_run;
-    const label = s[`status_${row.last_status}`] || row.last_status;
-    const when = row.last_run ? new Date(row.last_run * 1000).toLocaleString(options.lang || undefined, { dateStyle: "short", timeStyle: "short" }) : "";
-    return `${label}${when ? ` · ${when}` : ""}`;
-  }
-
   function renderList() {
     // Re-rendering replaces the cards; the form node survives and goes back where it was.
     if (formEl.parentNode && formEl.parentNode !== slotEl) formEl.remove();
@@ -148,41 +376,83 @@ export function mountTasksPage(el, options) {
       listEl.innerHTML = `<p class="tasks-empty">${esc(s.tasks_empty)}</p>`;
     } else {
       listEl.innerHTML = renderCards();
+      bindRows();
     }
     placeForm();
   }
 
+  const haRows = () => defined("ha-switch") && defined("ha-dropdown") && defined("ha-icon-button");
+
   function renderCards() {
+    const ha = haRows();
     return state.tasks
       .map((row, i) => {
-        const bad = row.last_status && row.last_status !== "ok" && row.last_status !== "running";
+        const chip = statusChip(row, s, options.lang);
+        const toggle = ha
+          ? `<ha-switch class="task-enabled" aria-label="${esc(row.enabled ? s.enabled : s.paused)}"></ha-switch>`
+          : `<label class="task-toggle" title="${esc(row.enabled ? s.enabled : s.paused)}">
+              <input type="checkbox" class="task-enabled" aria-label="${esc(row.name)}" ${row.enabled ? "checked" : ""} ${row.available ? "" : "disabled"}>
+            </label>`;
+        const chat = row.chat_id
+          ? ha
+            ? `<ha-icon-button class="task-chat" label="${esc(s.open_chat)}"><ha-icon icon="mdi:message-text-outline"></ha-icon></ha-icon-button>`
+            : `<button type="button" class="tasks-btn task-chat">${esc(s.open_chat)}</button>`
+          : "";
+        const items = taskMenuItems(row);
+        const menu = ha
+          ? `<ha-dropdown class="task-menu" placement="bottom-end">
+              <ha-icon-button slot="trigger" class="task-more" label="${esc(s.task_actions)}" aria-haspopup="menu"><ha-icon icon="mdi:dots-vertical"></ha-icon></ha-icon-button>
+              ${items.map((item) => `<ha-dropdown-item value="${item.action}"${item.danger ? ' variant="danger"' : ""}${item.disabled ? " disabled" : ""}>${esc(s[item.label])}</ha-dropdown-item>`).join("")}
+            </ha-dropdown>`
+          : `<div class="task-buttons">${items
+              .map((item) => `<button type="button" class="tasks-btn task-${item.action}${item.danger ? " danger" : ""}" ${item.disabled ? "disabled" : ""}>${esc(s[item.label])}</button>`)
+              .join("")}</div>`;
         return `
-        <div class="task-card" role="listitem" data-i="${i}">
+        <div class="task-card${ha ? " ha" : ""}" role="listitem" data-i="${i}">
           <div class="task-view">
-          <div class="task-head">
-            <label class="task-toggle" title="${esc(row.enabled ? s.enabled : s.paused)}">
-              <input type="checkbox" class="task-enabled" ${row.enabled ? "checked" : ""} ${row.available ? "" : "disabled"}>
-              <span>${esc(row.enabled ? s.enabled : s.paused)}</span>
-            </label>
-            <strong class="task-name">${esc(row.name)}</strong>
-          </div>
-          <div class="task-meta">
-            <span>${esc(scheduleText(row.schedule, s, days))}</span>
-            <span class="task-status ${bad ? "bad" : ""}" title="${esc(row.last_error || "")}">${esc(s.last_run)}: ${esc(statusText(row))}</span>
-          </div>
-          ${row.editable ? "" : `<p class="task-hint">${esc(s.not_parsable)}</p>`}
-          ${row.last_error && bad ? `<p class="task-hint bad">${esc(row.last_error)}</p>` : ""}
-          <div class="task-buttons">
-            <button type="button" class="tasks-btn task-run" ${row.has_task ? "" : "disabled"}>${esc(s.run_now)}</button>
-            ${row.chat_id ? `<button type="button" class="tasks-btn task-chat">${esc(s.open_chat)}</button>` : ""}
-            ${row.editable ? `<button type="button" class="tasks-btn task-edit">${esc(s.edit)}</button>` : ""}
-            <button type="button" class="tasks-btn task-editor">${esc(s.open_editor)}</button>
-            <button type="button" class="tasks-btn danger task-delete">${esc(s.delete)}</button>
-          </div>
+            <div class="task-row">
+              <div class="task-switch">${toggle}</div>
+              <div class="task-main">
+                <div class="task-name">${esc(row.name)}</div>
+                <div class="task-secondary">${esc(scheduleText(row.schedule, s, days))}</div>
+                <div class="task-chips">
+                  ${row.enabled ? "" : `<span class="task-chip paused">${esc(s.paused)}</span>`}
+                  <span class="task-chip task-status ${chip.kind}" title="${esc(row.last_error || "")}">${esc(s.last_run)}: ${esc(chip.text)}</span>
+                </div>
+              </div>
+              <div class="task-row-actions">${chat}${ha ? menu : ""}</div>
+            </div>
+            ${row.editable ? "" : `<p class="task-hint">${esc(s.not_parsable)}</p>`}
+            ${row.last_error && chip.kind === "bad" ? `<p class="task-hint bad">${esc(row.last_error)}</p>` : ""}
+            ${ha ? "" : menu}
           </div>
         </div>`;
       })
       .join("");
+  }
+
+  // ha-switch and ha-dropdown get their state and listeners per row (their events do not all bubble).
+  function bindRows() {
+    listEl.querySelectorAll(".task-card").forEach((card) => {
+      const row = state.tasks[Number(card.dataset.i)];
+      if (!row) return;
+      const toggle = card.querySelector("ha-switch.task-enabled");
+      if (toggle) {
+        toggle.checked = Boolean(row.enabled);
+        toggle.disabled = !row.available;
+        toggle.addEventListener("change", () => setEnabled(row, Boolean(toggle.checked)));
+      }
+      const menu = card.querySelector("ha-dropdown.task-menu");
+      if (menu) {
+        const more = menu.querySelector(".task-more");
+        menu.addEventListener("wa-show", () => more?.setAttribute("aria-expanded", "true"));
+        menu.addEventListener("wa-hide", () => more?.setAttribute("aria-expanded", "false"));
+        menu.addEventListener("wa-select", (event) => {
+          const action = event.detail?.item?.value;
+          if (action) runAction(row, action);
+        });
+      }
+    });
   }
 
   // Puts the form where `editing` says: top slot, inside the edited card (its view hidden), or closed.
@@ -194,6 +464,7 @@ export function mountTasksPage(el, options) {
     });
     if (place === "closed") {
       editing = undefined;
+      haForm = null;
       formEl.hidden = true;
       formEl.remove();
     } else if (place === "top") {
@@ -218,12 +489,86 @@ export function mountTasksPage(el, options) {
     // Only one form: opening another edit (or a new task) drops the one that is open.
     note("");
     editing = row;
-    const sched = row?.schedule?.kind ? row.schedule : { kind: "daily", time: "07:00" };
-    const target = row?.target || "chat";
-    const kind = sched.kind;
+    touched = false;
+    haForm = null;
+    const seq = ++formSeq;
     formEl.innerHTML = `
       <h2 class="tasks-form-title" id="ai-task-form-title">${esc(formHeading(row, s))}</h2>
       <p class="tasks-form-note bad" role="alert" hidden></p>
+      <div class="task-fields"></div>
+      <div class="task-buttons task-form-buttons">
+        ${button(s.cancel, "task-cancel", "plain")}
+        <span class="task-buttons-spacer"></span>
+        ${button(s.save_open_editor, "task-save-editor", "filled")}
+        ${button(s.save, "task-save", "accent", "brand", "submit")}
+      </div>`;
+    placeForm();
+    if (defined("ha-form")) {
+      mountHaForm(taskFormData(row));
+    } else {
+      renderNativeFields(row);
+      upgradeSelects(seq);
+      requestHa();
+    }
+    formEl.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    focusFirst();
+  }
+
+  function focusFirst() {
+    if (haForm) {
+      // ha-form renders on the next frame; then its first field takes focus.
+      Promise.resolve(haForm.updateComplete).then(() => haForm?.focus?.());
+      return;
+    }
+    formEl.querySelector("input[name=name]")?.focus({ preventScroll: true });
+  }
+
+  // --- ha-form body ---
+
+  function mountHaForm(data) {
+    const fields = formEl.querySelector(".task-fields");
+    if (!fields) return;
+    haData = data;
+    const form = document.createElement("ha-form");
+    form.className = "task-ha-form";
+    form.hass = hass();
+    form.computeLabel = (schema) => (FIELD_LABELS[schema.name] ? s[FIELD_LABELS[schema.name]] : "");
+    form.computeHelper = (schema) => (FIELD_HELPERS[schema.name] ? s[FIELD_HELPERS[schema.name]] : undefined);
+    form.computeError = (error) => error;
+    form.addEventListener("value-changed", (event) => {
+      if (event.target !== form) return;
+      event.stopPropagation();
+      touched = true;
+      const before = haData;
+      haData = { ...haData, ...(event.detail?.value || {}) };
+      if (form.error && Object.keys(form.error).length) form.error = pickErrors(taskFormErrors(haData, s), form.error);
+      form.data = haData;
+      if (before.kind !== haData.kind || before.target !== haData.target) form.schema = schemaFor(haData);
+    });
+    form.schema = schemaFor(haData);
+    form.data = haData;
+    fields.replaceChildren(form);
+    formEl.classList.add("ha");
+    haForm = form;
+  }
+
+  // Shown errors stay only while still wrong (a fixed field loses its error at once).
+  function pickErrors(now, shown) {
+    return Object.fromEntries(Object.entries(now).filter(([name]) => name in shown));
+  }
+
+  function schemaFor(data) {
+    return taskFormSchema(data, s, { agents: state.agents, notify: state.notify, days: longDays });
+  }
+
+  // --- native body (no ha-form: older HA or its chunk did not load) ---
+
+  function renderNativeFields(row) {
+    formEl.classList.remove("ha");
+    const sched = row?.schedule?.kind ? row.schedule : { kind: "daily", time: "07:00" };
+    const target = row?.target || "chat";
+    const kind = sched.kind;
+    formEl.querySelector(".task-fields").innerHTML = `
       <label>${esc(s.task_name)}<input name="name" required maxlength="120" value="${esc(row?.task_name || row?.name || "")}"></label>
       <label>${esc(s.task_prompt)}<textarea name="prompt" rows="6" required>${esc(row?.prompt || "")}</textarea>
         <small>${esc(s.task_prompt_hint)}</small></label>
@@ -241,17 +586,8 @@ export function mountTasksPage(el, options) {
       <label class="task-notify">${esc(s.task_notify)}<input name="notify" list="ai-task-notify" value="${esc(row?.notify || "")}">
         <datalist id="ai-task-notify">${state.notify.map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("")}</datalist></label>
       <label class="task-check"><input type="checkbox" name="allow_changes" ${row?.allow_changes ? "checked" : ""}>${esc(s.task_allow_changes)}</label>
-      <small>${esc(s.task_allow_changes_hint)}</small>
-      <div class="task-buttons">
-        <button type="submit" class="tasks-btn primary task-save">${esc(s.save)}</button>
-        <button type="button" class="tasks-btn task-save-editor">${esc(s.save_open_editor)}</button>
-        <button type="button" class="tasks-btn task-cancel">${esc(s.cancel)}</button>
-      </div>`;
-    placeForm();
+      <small>${esc(s.task_allow_changes_hint)}</small>`;
     syncForm();
-    upgradeSelects(++formSeq);
-    formEl.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
-    formEl.querySelector("input[name=name]")?.focus({ preventScroll: true });
   }
 
   // Native selects become HA's ha-select (outlined field, anchored menu) once it is defined; the
@@ -262,7 +598,7 @@ export function mountTasksPage(el, options) {
       options.ensureHa?.(["ha-select"]);
       customElements.whenDefined("ha-select").then(() => {
         // An old ha-select without the options API stays native (no retry loop).
-        if (seq === formSeq && !formEl.hidden && haSelectReady()) upgradeSelects(seq);
+        if (seq === formSeq && !formEl.hidden && !haForm && haSelectReady()) upgradeSelects(seq);
       });
       return;
     }
@@ -279,13 +615,63 @@ export function mountTasksPage(el, options) {
     }
   }
 
+  function syncForm() {
+    if (haForm) return;
+    const kind = formEl.querySelector("select[name=kind]")?.value;
+    const part = (selector) => formEl.querySelector(selector) || {};
+    part(".sched-time").hidden = !(kind === "daily" || kind === "weekly");
+    part(".sched-days").hidden = kind !== "weekly";
+    part(".sched-every").hidden = kind !== "interval";
+    part(".task-notify").hidden = formEl.querySelector("select[name=target]")?.value === "chat";
+  }
+
+  // The native form's values in ha-form shape (to carry typed text over when ha-form arrives late).
+  function nativeData() {
+    const form = readNative();
+    const sched = form.schedule;
+    return taskFormData({ ...editing, task_name: form.name, name: form.name, prompt: form.prompt, schedule: sched.kind === "custom" ? editing?.schedule : sched, agent: form.agent, target: form.target, notify: form.notify, allow_changes: form.allow_changes });
+  }
+
+  function readNative() {
+    const value = (name) => formEl.querySelector(`[name=${name}]`)?.value ?? "";
+    const kind = value("kind") || "daily";
+    const schedule = { kind };
+    if (kind === "daily" || kind === "weekly") schedule.time = value("time");
+    if (kind === "weekly") schedule.weekdays = [...formEl.querySelectorAll("input[name=day]:checked")].map((box) => box.value);
+    if (kind === "interval") Object.assign(schedule, { every: Number(value("every")), unit: value("unit") });
+    if (kind === "custom" && !editing) Object.assign(schedule, { kind: "daily", time: value("time") || "07:00" });
+    return {
+      name: value("name").trim(),
+      prompt: value("prompt").trim(),
+      schedule,
+      agent: value("agent"),
+      target: value("target"),
+      notify: value("notify").trim(),
+      allow_changes: Boolean(formEl.querySelector("input[name=allow_changes]")?.checked),
+    };
+  }
+
+  function readForm() {
+    return haForm ? formFromData(haData, editing) : readNative();
+  }
+
+  /** True when the form can go: ha-form marks its wrong fields, the native form asks the browser. */
+  function validForm() {
+    if (!haForm) return formEl.reportValidity();
+    const errors = taskFormErrors(haData, s);
+    haForm.error = errors;
+    if (!Object.keys(errors).length) return true;
+    formError(s.field_required);
+    return false;
+  }
+
   // Closes the form and restores the card. With refocus, focus goes back to where the form came from.
   function closeForm(refocus = false) {
     const id = editing?.id;
     editing = undefined;
     placeForm();
     if (!refocus) return;
-    const target = id ? cardById(id)?.querySelector(".task-edit") : newBtn;
+    const target = id ? cardById(id)?.querySelector(".task-more, .task-edit") : newBtn;
     target?.focus();
   }
 
@@ -304,47 +690,23 @@ export function mountTasksPage(el, options) {
     card.classList.add("task-saved");
     window.clearTimeout(highlightTimer);
     highlightTimer = window.setTimeout(() => card.classList.remove("task-saved"), 2000);
-    card.querySelector(".task-edit, .task-run")?.focus({ preventScroll: true });
-  }
-
-  function syncForm() {
-    const kind = formEl.querySelector("select[name=kind]")?.value;
-    formEl.querySelector(".sched-time").hidden = !(kind === "daily" || kind === "weekly");
-    formEl.querySelector(".sched-days").hidden = kind !== "weekly";
-    formEl.querySelector(".sched-every").hidden = kind !== "interval";
-    formEl.querySelector(".task-notify").hidden = formEl.querySelector("select[name=target]")?.value === "chat";
-  }
-
-  function readForm() {
-    const value = (name) => formEl.querySelector(`[name=${name}]`)?.value ?? "";
-    const kind = value("kind");
-    const schedule = { kind };
-    if (kind === "daily" || kind === "weekly") schedule.time = value("time");
-    if (kind === "weekly") schedule.weekdays = [...formEl.querySelectorAll("input[name=day]:checked")].map((box) => box.value);
-    if (kind === "interval") Object.assign(schedule, { every: Number(value("every")), unit: value("unit") });
-    if (kind === "custom" && !editing) Object.assign(schedule, { kind: "daily", time: value("time") || "07:00" });
-    return {
-      name: value("name").trim(),
-      prompt: value("prompt").trim(),
-      schedule,
-      agent: value("agent"),
-      target: value("target"),
-      notify: value("notify").trim(),
-      allow_changes: Boolean(formEl.querySelector("input[name=allow_changes]")?.checked),
-    };
+    card.querySelector(".task-more, .task-edit, .task-run")?.focus({ preventScroll: true });
   }
 
   let saving = false;
+  const formButtons = () => formEl.querySelectorAll(".task-form-buttons button, .task-form-buttons ha-button");
 
   async function save(openEditor = false) {
     if (saving) return;
+    formError("");
+    if (!validForm()) return;
     saving = true;
-    formEl.querySelectorAll(".task-buttons button").forEach((btn) => (btn.disabled = true));
+    formButtons().forEach((btn) => (btn.disabled = true));
     try {
       await saveNow(openEditor);
     } finally {
       saving = false;
-      formEl.querySelectorAll(".task-buttons button").forEach((btn) => (btn.disabled = false));
+      formButtons().forEach((btn) => (btn.disabled = false));
     }
   }
 
@@ -352,8 +714,9 @@ export function mountTasksPage(el, options) {
     note("");
     formError("");
     const form = readForm();
+    const kindNow = haForm ? haData.kind : formEl.querySelector("select[name=kind]")?.value;
     // "Advanced": save what the page can, then the automation editor takes over.
-    const wantsEditor = openEditor || formEl.querySelector("select[name=kind]")?.value === "custom";
+    const wantsEditor = openEditor || kindNow === "custom";
     if (form.schedule.kind === "custom" && editing) form.schedule = { kind: "custom" };
     const built = await options.apiFetch(`${API}/build`, {
       method: "POST",
@@ -383,7 +746,13 @@ export function mountTasksPage(el, options) {
     highlight(body.id);
   }
 
-  formEl.addEventListener("change", syncForm);
+  formEl.addEventListener("change", (event) => {
+    touched = true;
+    if (!event.target.closest?.("ha-form")) syncForm();
+  });
+  formEl.addEventListener("input", () => {
+    touched = true;
+  });
   formEl.addEventListener("submit", (event) => {
     event.preventDefault();
     save(false);
@@ -392,45 +761,41 @@ export function mountTasksPage(el, options) {
     if (event.target.closest(".task-cancel")) {
       closeForm(true);
     } else if (event.target.closest(".task-save-editor")) {
-      if (formEl.reportValidity()) save(true);
+      save(true);
+    } else if (event.target.closest("ha-button.task-save")) {
+      // ha-button does not submit the light-DOM form.
+      save(false);
     }
   });
   formEl.addEventListener("keydown", (event) => {
-    // Escape in an open HA dropdown closes that menu only, not the form.
-    if (event.key === "Escape" && !event.defaultPrevented && !eventInOpenHaSelect(event)) {
+    // Escape in an open HA dropdown or list closes that only, not the form.
+    if (event.key === "Escape" && !event.defaultPrevented && !eventInOpenPopup(event)) {
       event.preventDefault();
       closeForm(true);
     }
   });
-  newBtn.addEventListener("click", () => openForm(null));
-
-  listEl.addEventListener("change", async (event) => {
-    if (event.target.closest(".tasks-form")) return;
-    const box = event.target.closest(".task-enabled");
-    if (!box) return;
-    const row = state.tasks[Number(box.closest(".task-card")?.dataset.i)];
-    if (!row) return;
-    await hass().callService("automation", box.checked ? "turn_on" : "turn_off", { entity_id: row.entity_id });
-    window.setTimeout(load, 400);
+  el.addEventListener("click", (event) => {
+    if (event.target.closest?.(".tasks-new")) openForm(null);
   });
 
-  listEl.addEventListener("click", async (event) => {
-    if (event.target.closest(".tasks-form")) return;
-    const card = event.target.closest(".task-card");
-    const row = card ? state.tasks[Number(card.dataset.i)] : null;
-    if (!row) return;
-    if (event.target.closest(".task-run")) {
+  async function setEnabled(row, on) {
+    await hass().callService("automation", on ? "turn_on" : "turn_off", { entity_id: row.entity_id });
+    window.setTimeout(load, 400);
+  }
+
+  async function runAction(row, action) {
+    if (action === "run") {
       // Runs the automation's actions now; the agent task runs in the background.
       await hass().callService("automation", "trigger", { entity_id: row.entity_id, skip_condition: true });
       note(s.run_started);
       window.setTimeout(load, 1500);
-    } else if (event.target.closest(".task-chat")) {
+    } else if (action === "chat") {
       options.openChat(row.chat_id);
-    } else if (event.target.closest(".task-edit")) {
+    } else if (action === "edit") {
       openForm(row);
-    } else if (event.target.closest(".task-editor")) {
+    } else if (action === "editor") {
       options.openPath(`/config/automation/edit/${encodeURIComponent(row.id)}`);
-    } else if (event.target.closest(".task-delete")) {
+    } else if (action === "delete") {
       // The sidebar's chat-delete confirm (chat.js askConfirm): X and heading, one sentence, a red Delete.
       if (!(await options.confirm(s.delete_title, deleteText(row, s), s.delete))) return;
       try {
@@ -441,6 +806,24 @@ export function mountTasksPage(el, options) {
       }
       await load();
     }
+  }
+
+  listEl.addEventListener("change", (event) => {
+    if (event.target.closest(".tasks-form")) return;
+    const box = event.target.closest("input.task-enabled");
+    if (!box) return;
+    const row = state.tasks[Number(box.closest(".task-card")?.dataset.i)];
+    if (row) setEnabled(row, box.checked);
+  });
+
+  listEl.addEventListener("click", (event) => {
+    if (event.target.closest(".tasks-form") || event.target.closest("ha-dropdown")) return;
+    const card = event.target.closest(".task-card");
+    const row = card ? state.tasks[Number(card.dataset.i)] : null;
+    if (!row) return;
+    const hit = event.target.closest(".task-run, .task-chat, .task-edit, .task-editor, .task-delete");
+    if (!hit || hit.disabled) return;
+    runAction(row, [...hit.classList].find((name) => name.startsWith("task-") && name !== "tasks-btn").slice(5));
   });
 
   return { load, el };

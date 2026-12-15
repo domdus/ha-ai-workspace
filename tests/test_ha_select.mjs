@@ -130,9 +130,10 @@ for (const name of ["kind", "unit", "agent", "target"]) {
   assert.match(page, new RegExp(`<select name="${name}"`), `${name}: native select markup (fallback)`);
   assert.match(page, new RegExp(`\\{ name: "${name}"`), `${name}: upgraded to ha-select`);
 }
-assert.match(page, /upgradeSelects\(\+\+formSeq\)/, "every opened form upgrades its selects");
-assert.match(page, /seq === formSeq && !formEl\.hidden && haSelectReady\(\)/, "late upgrade only for the current form, no retry loop");
-assert.match(page, /!eventInOpenHaSelect\(event\)/, "Escape in an open dropdown keeps the form open");
+assert.match(page, /const seq = \+\+formSeq;[\s\S]*upgradeSelects\(seq\)/, "every native (fallback) form upgrades its selects");
+assert.match(page, /seq === formSeq && !formEl\.hidden && !haForm && haSelectReady\(\)/, "late upgrade only for the current native form, no retry loop");
+assert.match(page, /!eventInOpenPopup\(event\)/, "Escape in an open dropdown keeps the form open");
+assert.match(page, /if \(eventInOpenHaSelect\(event\)\) return true;/, "open ha-select counts as an open popup");
 assert.doesNotMatch(page, /<label>[^<]*<select/, "no select inside a <label> (the ha-select must not sit in one)");
 const css = read("tasks.css");
 assert.match(css, /\.tasks-form \[hidden\][\s\S]*display: none !important/, "hidden native select and label stay hidden");
