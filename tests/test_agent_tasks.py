@@ -914,7 +914,7 @@ def test_push_text_cuts_at_line_or_word() -> None:
 def test_push_is_plain_but_response_keeps_markdown(run_env) -> None:
     sent: list = []
 
-    async def notify(hass, target, title, message):
+    async def notify(hass, target, title, message, push_data=None):
         sent.append((target, title, message))
 
     run_env.monkeypatch.setattr(tasks, "async_notify", notify)
@@ -927,6 +927,85 @@ def test_push_is_plain_but_response_keeps_markdown(run_env) -> None:
     assert result["response"] == "**Sonnig**, 18 °C"
     assert sent == [("notify.mobile_app_x", "Wetterbericht 19 Uhr", "Sonnig, 18 °C")]
     assert run_env.store.messages[-1][2] == "**Sonnig**, 18 °C"
+
+
+# --- Task push deep link (1.6.5b14) ------------------------------------------------------------
+
+
+def test_task_push_data_links_chat_or_tasks_page() -> None:
+    linked = tasks.task_push_data("wetterbericht", "abc123")
+    assert linked == {
+        "clickAction": "/ai-workspace/abc123",
+        "url": "/ai-workspace/abc123",
+        "tag": "ai_workspace_task_wetterbericht",
+        "group": "ai_workspace",
+        "channel": "AI Workspace",
+    }
+    page = tasks.task_push_data("wetterbericht")
+    assert page["clickAction"] == page["url"] == "/ai-workspace/tasks"
+    assert page["tag"] == "ai_workspace_task_wetterbericht"
+    # Unnamed run: no tag, so it never replaces another task's push.
+    assert "tag" not in tasks.task_push_data("")
+
+
+def _run_push(run_env, params: dict) -> list:
+    sent: list = []
+
+    async def notify(hass, target, title, message, push_data=None):
+        sent.append(push_data)
+
+    run_env.monkeypatch.setattr(tasks, "async_notify", notify)
+    run_env.monkeypatch.setattr(tasks, "task_agent_chain", lambda hass, data, wanted: [_provider("a1", "OpenAI")])
+    _turns(run_env, tasks._Turn(answer="Sonnig."))
+    result = asyncio.run(tasks.async_run_task(run_env.hass, RUN_TASK_SCHEMA(params)))
+    return [sent, result]
+
+
+def test_task_chat_push_opens_the_task_chat(run_env) -> None:
+    sent, result = _run_push(
+        run_env, {"prompt": "Wetter?", "task_name": "Wetter", "chat": "task", "notify": "notify.mobile_app_sm_a556b"}
+    )
+    assert result.chat_id
+    assert sent[0]["clickAction"] == sent[0]["url"] == f"/ai-workspace/{result.chat_id}"
+    assert sent[0]["tag"] == "ai_workspace_task_wetter"
+
+
+def test_push_only_task_opens_tasks_page(run_env) -> None:
+    sent, _ = _run_push(run_env, {"prompt": "Wetter?", "task_name": "Wetter", "notify": "notify.mobile_app_x"})
+    assert sent[0]["clickAction"] == sent[0]["url"] == "/ai-workspace/tasks"
+
+
+class _NotifyHass:
+    def __init__(self, services: set[str], entities: set[str] = frozenset()) -> None:
+        self.calls: list = []
+        self.services = SimpleNamespace(
+            has_service=lambda domain, name: domain == "notify" and name in services,
+            async_call=self._call,
+        )
+        self.states = SimpleNamespace(get=lambda entity_id: object() if entity_id in entities else None)
+
+    async def _call(self, domain, service, data, blocking=False):
+        self.calls.append((service, data))
+
+
+def test_push_data_only_for_mobile_app_targets() -> None:
+    hass = _NotifyHass({"mobile_app_sm_a556b", "persistent_notification", "email_me"}, {"notify.kitchen_display"})
+    link = tasks.task_push_data("wetter", "abc")
+    for target in (
+        "notify.mobile_app_sm_a556b",
+        "notify.persistent_notification",
+        "email_me",
+        "notify.kitchen_display",
+    ):
+        asyncio.run(tasks.async_notify(hass, target, "Wetter", "Sonnig.", link))
+    mobile, persistent, email, entity = hass.calls
+    assert mobile == ("mobile_app_sm_a556b", {"title": "Wetter", "message": "Sonnig.", "data": link})
+    assert persistent == ("persistent_notification", {"title": "Wetter", "message": "Sonnig."})
+    assert email == ("email_me", {"title": "Wetter", "message": "Sonnig."})
+    assert entity == (
+        "send_message",
+        {"entity_id": "notify.kitchen_display", "title": "Wetter", "message": "Sonnig."},
+    )
 
 
 def test_fallback_switch_and_finish_are_logged(run_env, caplog) -> None:

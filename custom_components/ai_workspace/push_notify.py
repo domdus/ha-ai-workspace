@@ -16,7 +16,8 @@ that user) or to the targets picked in the options. tag = ai_workspace_<chat id>
 notification per chat, a newer one replaces it. Opening the chat clears it (message
 "clear_notification" with the same tag to the same targets).
 
-Tasks (run_task) never come here: they have their own notify target.
+Tasks (run_task) never come here: they have their own notify target (tasks.async_notify), which
+borrows chat_path, GROUP and CHANNEL for its deep link (1.6.5b14).
 """
 
 from __future__ import annotations

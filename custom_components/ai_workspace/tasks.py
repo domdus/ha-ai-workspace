@@ -609,15 +609,42 @@ async def _drop_session(hass: HomeAssistant, data: dict[str, Any], user_id: str,
         _LOGGER.debug("runtime task chat delete skipped", exc_info=True)
 
 
-async def async_notify(hass: HomeAssistant, target: str, title: str, message: str) -> None:
-    """notify.mobile_app_x (service) or notify.x (notify entity)."""
+TASKS_PATH = "/ai-workspace/tasks"
+
+
+def task_push_data(key: str, chat_id: str = "") -> dict[str, Any]:
+    """Companion app data for a task push: tapping it opens the task chat, else the Tasks page.
+
+    tag = ai_workspace_task_<key>: a new run of the same task replaces the old notification.
+    group/channel as the chat pushes (push_notify).
+    """
+    from .push_notify import CHANNEL, GROUP, chat_path
+
+    path = chat_path(chat_id) if chat_id else TASKS_PATH
+    data: dict[str, Any] = {"clickAction": path, "url": path, "group": GROUP, "channel": CHANNEL}
+    if key:
+        data["tag"] = f"ai_workspace_task_{key}"
+    return data
+
+
+async def async_notify(
+    hass: HomeAssistant, target: str, title: str, message: str, push_data: dict[str, Any] | None = None
+) -> None:
+    """notify.mobile_app_x (service) or notify.x (notify entity).
+
+    push_data (deep link, tag) only goes to mobile_app services: other notify services
+    (e-mail, persistent_notification, ...) and notify entities get title and message only.
+    """
     target = str(target or "").strip()
     if not target or not message:
         return
     name = target.split(".", 1)[1] if target.startswith("notify.") else target
     try:
         if hass.services.has_service("notify", name):
-            await hass.services.async_call("notify", name, {"title": title, "message": message}, blocking=True)
+            call: dict[str, Any] = {"title": title, "message": message}
+            if push_data and name.startswith("mobile_app_"):
+                call["data"] = dict(push_data)
+            await hass.services.async_call("notify", name, call, blocking=True)
         elif hass.states.get(f"notify.{name}") is not None:
             await hass.services.async_call(
                 "notify", "send_message", {"entity_id": f"notify.{name}", "title": title, "message": message},
@@ -706,7 +733,8 @@ async def async_run_task(hass: HomeAssistant, params: dict[str, Any], caller: st
     notify = str(params.get("notify") or "").strip()
     if notify:
         text = push_text(result.response) if result.status == STATUS_OK else f"⚠ {result.error or result.status}"
-        await async_notify(hass, notify, name or "AI Workspace", text)
+        link_chat = result.chat_id if keeps_chat else ""
+        await async_notify(hass, notify, name or "AI Workspace", text, task_push_data(key, link_chat))
     return result
 
 

@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b14
+
+- **Task push opens the task**: a run_task push to a companion app (`notify.mobile_app_*`) now carries a deep link: tapping it opens the task chat (delivery "Task chat and push"), or the Tasks page (push only, or no chat yet). Android `clickAction`, iOS `url`.
+- One notification per task: `tag` `ai_workspace_task_<task>`, so a new run replaces the previous push; same group/channel as the chat pushes.
+- Other notify targets (e-mail, persistent_notification, notify entities) still get only title and message.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b13
 
 - **Current speech models** (checked against the providers' deprecation pages and LiteLLM on 2026-12-15):

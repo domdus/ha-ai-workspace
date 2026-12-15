@@ -365,9 +365,11 @@ def test_hooks_are_in_place() -> None:
     assert "register_view(PresenceView)" in approvals
     init = (BASE / "__init__.py").read_text(encoding="utf-8")
     assert "start_push(hass)" in init
-    # Tasks have their own notify target: the task runner never reaches the push.
+    # Tasks have their own notify target: the task runner never reaches the chat push. It only
+    # borrows the deep link path, group and channel (1.6.5b14).
     tasks = (BASE / "tasks.py").read_text(encoding="utf-8")
-    assert "push_notify" not in tasks and "ChatView" not in tasks
+    assert "notify_event" not in tasks and "PushNotifier" not in tasks and "ChatView" not in tasks
+    assert "from .push_notify import CHANNEL, GROUP, chat_path" in tasks
 
 
 def test_approval_card_triggers_push(tmp_path) -> None:
