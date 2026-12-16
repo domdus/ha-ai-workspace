@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b17
+
+- **Chat search no longer stays filtered**: closing the search (icon, Escape, closing or collapsing the sidebar, New chat) clears the query and shows all chats at once; a search answer still on its way is aborted and ignored.
+- The search box stays open while it filters (a hidden box never filters); reopening starts empty.
+- New ✕ inside the search field clears the query (all chats right away, also when the text is deleted).
+- Swipe between chats and the chat cache always use the full list.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b16
 
 - **Tasks page in Home Assistant's look**: the task form is HA's own `ha-form` with selectors (as in HA's config dialogs): text fields, HA time input (hours/minutes, no Android clock dialog), weekdays as HA checkboxes, number field, HA dropdowns, `ha-switch` for "Allow changes" with helper text.

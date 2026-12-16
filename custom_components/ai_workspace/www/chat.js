@@ -35,6 +35,7 @@ const {
   SLOW_HINT_MS,
   LOAD_TIMEOUT_MS,
 } = await import(`./chat_cache.js${CACHE}`);
+const { createSearchState, clearSearchFilter, searchQuery } = await import(`./chat_search.js${CACHE}`);
 const {
   HISTORY_PAGE_SIZE,
   HISTORY_SCROLL_THRESHOLD,
@@ -1302,6 +1303,9 @@ export async function mountAiWorkspace(root, options = {}) {
           <div class="nav-action">
             <div class="nav-search" hidden>
               <input type="search" class="nav-search-input" placeholder="${t("search_chats")}" aria-label="${t("search_chats")}" autocomplete="off" enterkeyhint="search">
+              <button type="button" class="nav-search-clear" aria-label="${t("clear_search")}" title="${t("clear_search")}" hidden>
+                <ha-icon icon="mdi:close"></ha-icon>
+              </button>
             </div>
             <ha-button class="new-chat" size="s" variant="brand" appearance="accent">
               <ha-svg-icon slot="start" path="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"></ha-svg-icon>
@@ -1409,6 +1413,12 @@ export async function mountAiWorkspace(root, options = {}) {
   const searchOpen = root.querySelector(".search-open");
   const searchBox = root.querySelector(".nav-search");
   const searchInput = root.querySelector(".nav-search-input");
+  const searchClear = root.querySelector(".nav-search-clear");
+  // Sidebar search (chat_search.js): the list on screen and the newest list request.
+  const searchState = createSearchState();
+  let searchTimer = 0;
+  let searchBlurHiddenAt = 0;
+  const MIN_CHATS_FOR_SEARCH = 2;
   const titleEl = root.querySelector(".title");
   const bannerEl = root.querySelector(".banner");
   const form = root.querySelector(".composer");
@@ -1523,6 +1533,8 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function setNavOpen(open) {
+    // A closed sidebar leaves the search: reopened, it shows all chats.
+    if (!open && wrap.classList.contains("nav-open")) setSearchOpen(false);
     wrap.classList.toggle("nav-open", Boolean(open));
     if (scrim) scrim.hidden = !open;
     syncToggleLabels();
@@ -1557,6 +1569,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const collapsed = !wrap.classList.contains("nav-collapsed");
+    if (collapsed) setSearchOpen(false);
     wrap.classList.toggle("nav-collapsed", collapsed);
     localStorage.setItem(NAV_KEY, collapsed ? "1" : "0");
     syncToggleLabels();
@@ -5729,9 +5742,6 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   let providerRetry = 0;
-  let sessionsLoad = 0;
-  let searchTimer = 0;
-  const MIN_CHATS_FOR_SEARCH = 2;
 
   async function loadProviders() {
     const response = await apiFetch(`${API}/providers`);
@@ -6150,7 +6160,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   async function refreshSessions() {
     if (compact || !sessionsEl) return;
-    if (document.visibilityState === "hidden" || searchInput?.value.trim()) {
+    if (document.visibilityState === "hidden" || searchActive()) {
       scheduleSessionsPoll(cachedSessions);
       return;
     }
@@ -6160,7 +6170,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const sessions = await response.json();
-    if (searchInput?.value.trim()) return;
+    if (searchActive()) return;
     const shown = [...sessionsEl.querySelectorAll(".session-row")].map((row) => ({
       id: row.dataset.sessionId,
       title: row.dataset.title,
@@ -6287,6 +6297,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     sessionsEl.replaceChildren(frag);
     sessionsEl.removeAttribute("aria-busy");
+    searchState.painted(query);
     selectSessionRow(sessionId);
     syncSearchIcon();
   }
@@ -6294,21 +6305,36 @@ export async function mountAiWorkspace(root, options = {}) {
   async function loadSessions() {
     if (compact || !sessionsEl) return;
     closeSessionMenu();
-    const query = searchInput?.value.trim() || "";
+    window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    // A hidden box never filters (also not with text left in the field).
+    const query = searchBox && !searchBox.hidden ? searchQuery(searchInput?.value) : "";
     if (!query && cachedSessions.length && sessionsEl.querySelector(".session-skeleton")) {
       paintSessionList(cachedSessions);
     }
-    const mark = ++sessionsLoad;
-    const response = await apiFetch(`${API}/sessions${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+    // Aborts the request before: a slower answer for an older search must not replace a newer one.
+    const ticket = searchState.begin(query);
+    const response = await apiFetch(
+      `${API}/sessions${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+      ticket.signal ? { signal: ticket.signal } : {},
+    );
+    if (!searchState.current(ticket)) return;
     if (!response?.ok) {
+      searchState.done(ticket);
       // Do not leave the placeholder rows up when the list cannot load.
-      if (mark === sessionsLoad && sessionsEl.querySelector(".session-skeleton")) sessionsEl.replaceChildren();
+      if (sessionsEl.querySelector(".session-skeleton")) sessionsEl.replaceChildren();
       sessionsEl.removeAttribute("aria-busy");
       return;
     }
-    const sessions = await response.json();
-    // A slower answer for an older search must not replace a newer one.
-    if (mark !== sessionsLoad) return;
+    let sessions;
+    try {
+      sessions = await response.json();
+    } catch {
+      sessions = null;
+    }
+    if (!searchState.current(ticket)) return;
+    searchState.done(ticket);
+    if (!Array.isArray(sessions)) return;
     if (!query) {
       cachedSessions = sessions;
       writeSessionCache(sessions);
@@ -6323,33 +6349,54 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   }
 
-  // Rows only count all chats while nothing filters them, and an active search keeps its way out.
+  // A search filters the rows (or is about to): the full-list poll waits.
+  function searchActive() {
+    return searchState.filtered || Boolean(searchBox && !searchBox.hidden && searchQuery(searchInput?.value));
+  }
+
+  // Rows only count all chats while nothing filters them.
   function syncSearchIcon() {
     if (!searchOpen || !searchBox || !searchInput) return;
-    if (!searchBox.hidden || searchInput.value.trim()) return;
+    if (!searchBox.hidden || searchState.filtered) return;
     searchOpen.hidden = sessionsEl.querySelectorAll(".session-row").length <= MIN_CHATS_FOR_SEARCH;
   }
 
+  function syncSearchClear() {
+    if (searchClear) searchClear.hidden = !searchInput?.value;
+  }
+
+  // Back to all chats right away: the cached full list now, a fresh one behind it; any search
+  // request still on its way is aborted and ignored.
+  function dropSearchFilter() {
+    const pending = Boolean(searchTimer);
+    window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    const next = clearSearchFilter(searchState, { pending, cached: cachedSessions });
+    if (next.paint) paintSessionList(next.paint);
+    if (next.reload) loadSessions();
+    else syncSearchIcon();
+  }
+
+  // Closed means empty: no filter stays behind a hidden box, and reopening starts empty.
   function setSearchOpen(open) {
     if (!searchBox || !searchInput) return;
     searchBox.hidden = !open;
     searchOpen?.setAttribute("aria-pressed", open ? "true" : "false");
-    window.clearTimeout(searchTimer);
     if (open) {
       searchInput.focus({ preventScroll: true });
       return;
     }
-    const filtered = Boolean(searchInput.value.trim());
-    searchInput.value = "";
-    if (filtered) loadSessions();
-    else syncSearchIcon();
+    if (searchInput.value) searchInput.value = "";
+    syncSearchClear();
+    dropSearchFilter();
   }
 
-  // The filter stays on: picking a result also takes focus from the box.
-  function hideSearch() {
-    searchBox.hidden = true;
-    searchOpen?.setAttribute("aria-pressed", searchInput.value.trim() ? "true" : "false");
-    syncSearchIcon();
+  // Focus left the box: an empty box closes, a box with a query stays open with its results
+  // (picking a result or scrolling them must not lose the filter, nor hide it).
+  function searchLostFocus() {
+    if (searchQuery(searchInput.value)) return;
+    searchBlurHiddenAt = Date.now();
+    setSearchOpen(false);
   }
 
   // Keeps the box focused, so a click on the icon closes it instead of hiding and reopening it.
@@ -6360,17 +6407,33 @@ export async function mountAiWorkspace(root, options = {}) {
       setSearchOpen(true);
       return;
     }
+    // Touch: the tap on the icon first took focus from the empty box and closed it already.
+    if (searchBox.hidden && Date.now() - searchBlurHiddenAt < 400) return;
     setSearchOpen(searchBox.hidden);
   });
   searchInput?.addEventListener("input", () => {
+    syncSearchClear();
     window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    // Emptied (also by the field's own ✕): all chats at once, no waiting.
+    if (!searchQuery(searchInput.value)) {
+      dropSearchFilter();
+      return;
+    }
     searchTimer = window.setTimeout(loadSessions, 200);
+  });
+  searchClear?.addEventListener("mousedown", (event) => event.preventDefault());
+  searchClear?.addEventListener("click", () => {
+    searchInput.value = "";
+    syncSearchClear();
+    dropSearchFilter();
+    searchInput.focus({ preventScroll: true });
   });
   searchInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
-      window.clearTimeout(searchTimer);
+      // Search now and put the keyboard away; the box stays open with the results.
       loadSessions();
-      hideSearch();
+      searchInput.blur();
       return;
     }
     if (event.key !== "Escape") return;
@@ -6379,7 +6442,7 @@ export async function mountAiWorkspace(root, options = {}) {
   });
   searchInput?.addEventListener("blur", () => {
     // Switching tab or window is not leaving the search.
-    if (!searchBox.hidden && document.hasFocus()) hideSearch();
+    if (!searchBox.hidden && document.hasFocus()) searchLostFocus();
   });
 
   async function createSession() {
@@ -8838,7 +8901,7 @@ export async function mountAiWorkspace(root, options = {}) {
   function swipeChatsList() {
     const rows = [...(sessionsEl?.querySelectorAll(".session-row") || [])];
     const at = new Map(cachedSessions.map((session) => [String(session?.id || ""), session?.updated_at || ""]));
-    if (rows.length && !searchInput?.value.trim()) {
+    if (rows.length && !searchState.filtered) {
       return rows.map((row) => ({
         id: row.dataset.sessionId,
         pinned: row.dataset.pinned === "1",
