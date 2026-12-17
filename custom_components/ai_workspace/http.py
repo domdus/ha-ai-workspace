@@ -57,6 +57,7 @@ from .chat_scope import (
     merge_reply_text,
     other_chat_context,
     public_events,
+    split_cross_note,
     text_after_pause,
     text_after_tools,
 )
@@ -1604,8 +1605,10 @@ async def _fallback_events(
             if session.agent_id:
                 await hass.async_add_executor_job(store.set_agent_id, session.id, "")
                 session.agent_id = None
-            text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
-            earlier = await transcript_for(prov)
+            text = handoff_prompt(
+                split_cross_note(outbound)[0], journal, failed_agent=name, reason=failure.kind, partial="".join(shown)
+            )
+            earlier = await transcript_for(prov, False)
             continue
         book.mark_failed(agent_id, failure)
         tried.append(agent_id)
@@ -1705,8 +1708,11 @@ async def _fallback_events(
         )
         prov = providers[nxt]
         active[0] = prov
-        text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
-        earlier = await transcript_for(prov) if _is_runtime_provider(prov) else ""
+        # The excerpt went with the first agent's message; the handoff carries none (no stale context).
+        text = handoff_prompt(
+            split_cross_note(outbound)[0], journal, failed_agent=name, reason=failure.kind, partial="".join(shown)
+        )
+        earlier = await transcript_for(prov, False) if _is_runtime_provider(prov) else ""
 
 
 class ChatView(HomeAssistantView):
@@ -1829,11 +1835,17 @@ class ChatView(HomeAssistantView):
                 body.get("server_origin") or hass.config.external_url or hass.config.internal_url or ""
             ).rstrip("/")
         page_note = format_ui_page(parse_ui_page(body.get("page")))
-        cross = bool(getattr(settings, "cross_chat", False)) and notice is None
-        # In every token mode: the save modes only get a smaller excerpt.
-        note, note_chats = await hass.async_add_executor_job(
-            other_chat_context, store, user_id, session.id, message, cross, cross_chat_budget(token_mode)
-        )
+        # Turns without a page (job notices, "In background", continued chats) and queued steer
+        # messages are AI Workspace's own: never an excerpt from another chat, not even for a chat
+        # name in the notice text, and none carried over from an earlier turn.
+        system_turn = request is None or notice is not None or bool(str(body.get("steer_id") or "").strip())
+        cross = bool(getattr(settings, "cross_chat", False))
+        note, note_chats = "", []
+        if not system_turn:
+            # In every token mode: the save modes only get a smaller excerpt.
+            note, note_chats = await hass.async_add_executor_job(
+                other_chat_context, store, user_id, session.id, message, cross, cross_chat_budget(token_mode)
+            )
         user_events = image_events(images) + file_events(files)
         if notice is not None:
             # Drawn as a small system chip, never as the user's bubble.
@@ -1880,8 +1892,11 @@ class ChatView(HomeAssistantView):
             outbound = f"{outbound}\n\n{note}"
         if source_line:
             outbound = f"{outbound}\n\n{source_line}"
-        async def transcript_for(prov) -> str:
-            """The earlier chat for an agent that keeps no history of its own (Runtime, Assist)."""
+        async def transcript_for(prov, excerpt: bool = True) -> str:
+            """The earlier chat for an agent that keeps no history of its own (Runtime, Assist).
+
+            ``excerpt=False``: a Fallback handoff, without an excerpt from an earlier turn.
+            """
             rows = await hass.async_add_executor_job(store.list_messages, session.id)
             text = handoff_note(
                 rows,
@@ -1890,6 +1905,7 @@ class ChatView(HomeAssistantView):
                 model=str(getattr(session, "model", "") or getattr(prov, "model", "") or ""),
                 manual_window=int(getattr(settings, "context_window", 0) or 0),
                 zone=house_zone(hass),
+                excerpt=excerpt and not system_turn,
             )
             if _is_runtime_provider(prov):
                 logger.info(

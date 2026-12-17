@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5b18
+
+- **No excerpt from another chat in automatic turns**: Worker-Job notices ("[Worker-Job … abgeschlossen: …]") no longer get a "Chatübergreifend" excerpt. Cause: a chat named in the notice text was still picked (named-chat rule ignores the Cross-chat switch), so `notice is None` alone did not stop it.
+- Same for "In background" / continued chats, queued steer messages, task runs (`run_task`) and Fallback handoffs: no new excerpt and none carried over from an earlier turn.
+- Very short messages without a chat word ("Status?", "weiter", "ja bitte", "TV Licht?") never get an automatic excerpt; naming a chat ("Bewässerungschat?") still works.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
 ## 1.6.5b17
 
 - **Chat search no longer stays filtered**: closing the search (icon, Escape, closing or collapsing the sidebar, New chat) clears the query and shows all chats at once; a search answer still on its way is aborted and ignored.

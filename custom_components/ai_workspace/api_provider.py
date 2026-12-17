@@ -1271,7 +1271,9 @@ class ApiProvider:
             rows = await self.hass.async_add_executor_job(self.store.list_messages, session.id)
         if token_mode_history_limit(mode) and rows:
             history = _history_messages(rows, mode, self._model(), self.settings, window, house_zone(self.hass))
-            history = with_prior_excerpt(history, rows, message)
+            if not tool_policy:
+                # Not for task runs (tool_policy): no excerpt from another chat, not even an earlier one.
+                history = with_prior_excerpt(history, rows, message)
         yield {"type": "status", "text": "Working"}
         if note and not _said_before(rows, note):
             # Once per chat, so the user knows why the agent cannot see the house.

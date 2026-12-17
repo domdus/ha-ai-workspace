@@ -794,6 +794,8 @@ async def _run_chain(
                         model=str(getattr(provider, "model", "") or ""),
                         manual_window=int(getattr(data.get("settings"), "context_window", 0) or 0),
                         zone=house_zone(hass),
+                        # A task run never gets an excerpt from another chat (none carried over either).
+                        excerpt=False,
                     )
                 await hass.async_add_executor_job(store.add_message, session.id, "user", prompt, "[]")
                 turn = await _one_turn(
