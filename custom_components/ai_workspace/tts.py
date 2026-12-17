@@ -23,12 +23,16 @@ from .const import (
     API_OPENROUTER,
     API_XAI,
     DOMAIN,
+    TTS_FALLBACK_MODEL,
     TTS_LANGUAGES,
     default_api_base,
     default_tts_model,
     default_tts_voice,
     gemini_generate_content_headers,
     gemini_generate_content_url,
+    is_realtime_tts,
+    speech_voice,
+    tts_audio_format,
     tts_voices,
 )
 from .voice import (
@@ -42,6 +46,16 @@ from .voice import (
 _LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 0
+
+
+def tts_fallback_model(provider: str, model: str) -> str:
+    """/audio/speech model for a Realtime voice that fails, until that model shuts down (2027-01-06)."""
+    from .model_lifecycle import RETIRED, status
+
+    fallback = TTS_FALLBACK_MODEL.get(str(provider or ""), "")
+    if not fallback or fallback == str(model or "").strip() or status(fallback) == RETIRED:
+        return ""
+    return fallback
 
 
 def _agent_device_active(hass: HomeAssistant, entry_id: str, subentry_id: str | None) -> bool:
@@ -106,7 +120,11 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
         self._api_key = agent.api_key
         self._api_base = agent.api_base
         self._tts_model = agent.tts_model or default_tts_model(agent.provider)
-        self._tts_voice = agent.tts_voice or default_tts_voice(agent.provider)
+        self._tts_voice = speech_voice(
+            agent.provider,
+            self._tts_model,
+            agent.tts_voice or default_tts_voice(agent.provider, self._tts_model),
+        )
         self._tts_speed = float(agent.tts_speed or 1.0)
         self.id = agent.id
         self.title = agent.title
@@ -121,7 +139,7 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
         )
         voice_cls = getattr(tts, "Voice", None)
         self._voices = (
-            [voice_cls(voice, voice) for voice in tts_voices(agent.provider)] if voice_cls else []
+            [voice_cls(voice, voice) for voice in tts_voices(agent.provider, self._tts_model)] if voice_cls else []
         )
 
     @property
@@ -171,22 +189,29 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
 
         model = self._tts_model or default_tts_model(API_GEMINI)
         url = gemini_generate_content_url(self._api_base, model)
-        payload = gemini_speech_payload(text, voice, language, self._tts_speed)
         session = async_get_clientsession(self.hass)
+        status = 0
+        raw = b""
         try:
-            async with session.post(
-                url,
-                json=payload,
-                headers=gemini_generate_content_headers(self._api_key),
-                timeout=ClientTimeout(total=45, sock_connect=10),
-            ) as resp:
-                raw = await resp.read()
-                if resp.status >= 400:
-                    detail = raw.decode("utf-8", errors="replace")[:300]
-                    _LOGGER.warning("Text-to-speech HTTP %s: %s", resp.status, detail)
-                    raise HomeAssistantError(f"Text-to-speech HTTP {resp.status}")
+            for plain in (False, True):
+                payload = gemini_speech_payload(text, voice, language, self._tts_speed, plain=plain)
+                async with session.post(
+                    url,
+                    json=payload,
+                    headers=gemini_generate_content_headers(self._api_key),
+                    timeout=ClientTimeout(total=45, sock_connect=10),
+                ) as resp:
+                    raw = await resp.read()
+                    status = resp.status
+                # 400: the model may refuse languageCode or the style hint; try once without them.
+                if status != 400:
+                    break
         except TimeoutError as err:
             raise HomeAssistantError("Text-to-speech timed out.") from err
+        if status >= 400:
+            detail = raw.decode("utf-8", errors="replace")[:300]
+            _LOGGER.warning("Text-to-speech HTTP %s: %s", status, detail)
+            raise HomeAssistantError(f"Text-to-speech HTTP {status}")
         try:
             data = json.loads(raw.decode("utf-8")) if raw else {}
         except ValueError as err:
@@ -230,17 +255,40 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
         await self._record_usage(text=payload["text"], model=default_tts_model(API_XAI))
         return body
 
-    async def _synthesize(self, message: str, voice: str, fmt: str = "mp3") -> bytes:
+    async def _synthesize_realtime(self, text: str, voice: str, model: str) -> bytes:
+        """OpenAI Realtime voice (gpt-realtime-2.1-mini): WAV from one short WebSocket session."""
+        from .speech_realtime import realtime_speech
+        from .usage_cost import realtime_speech_usage
+
+        audio, usage = await realtime_speech(
+            async_get_clientsession(self.hass),
+            api_base=self._base(),
+            api_key=self._api_key,
+            model=model,
+            text=text,
+            voice=speech_voice(self._provider, model, voice),
+            speed=self._tts_speed,
+        )
+        await self._record_usage(text=text, model=model, usage=realtime_speech_usage(usage, model, text))
+        return audio
+
+    async def _synthesize(self, message: str, voice: str, fmt: str = "mp3", model: str = "") -> bytes:
         text = speech_text(message)
         if not text:
             return b""
+        model = model or self._tts_model or default_tts_model(self._provider)
         payload = {
-            "model": self._tts_model or default_tts_model(self._provider),
+            "model": model,
             "input": text,
-            "voice": voice or self._tts_voice or default_tts_voice(self._provider),
+            "voice": speech_voice(self._provider, model, voice or self._tts_voice) or default_tts_voice(self._provider, model),
             "response_format": fmt,
-            "speed": max(0.25, min(4.0, self._tts_speed or 1.0)),
         }
+        speed = float(self._tts_speed or 1.0)
+        if self._provider != API_OPENROUTER:
+            payload["speed"] = max(0.25, min(4.0, speed))
+        elif abs(speed - 1.0) > 0.01 and not model.lower().startswith("google/"):
+            # OpenRouter: the range depends on the model (Gemini none, ElevenLabs 0.7-1.2, xAI 0.7-1.5).
+            payload["speed"] = max(0.7, min(1.2, speed))
         session = async_get_clientsession(self.hass)
         try:
             async with session.post(
@@ -251,24 +299,49 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
             ) as resp:
                 body = await resp.read()
                 if resp.status >= 400:
+                    from .model_lifecycle import with_gone_hint
+
                     detail = body.decode("utf-8", errors="replace")[:300]
-                    _LOGGER.warning("Text-to-speech HTTP %s: %s", resp.status, detail)
+                    _LOGGER.warning(
+                        "Text-to-speech (%s) HTTP %s: %s", model, resp.status, with_gone_hint(model, resp.status, detail)
+                    )
                     raise HomeAssistantError(f"Text-to-speech HTTP {resp.status}")
         except TimeoutError as err:
             raise HomeAssistantError("Text-to-speech timed out.") from err
         if not body:
             raise HomeAssistantError("Text-to-speech returned no audio.")
-        await self._record_usage(text=text, model=str(payload.get("model") or self._tts_model))
+        await self._record_usage(text=text, model=model)
         return body
 
+    async def _synthesize_openai(self, message: str, voice: str) -> tuple[str, bytes]:
+        """(extension, audio) for OpenAI, OpenRouter and custom servers.
+
+        A Realtime voice that fails falls back to /audio/speech while gpt-4o-mini-tts still runs,
+        so read-aloud keeps working when the Realtime session is refused (network, plan, region).
+        """
+        model = self._tts_model or default_tts_model(self._provider)
+        if not is_realtime_tts(model) or self._provider == API_OPENROUTER:
+            fmt = tts_audio_format(self._provider, model)
+            return fmt, await self._synthesize(message, voice, fmt, model)
+        text = speech_text(message)
+        if not text:
+            raise HomeAssistantError("Text-to-speech returned no audio.")
+        try:
+            return "wav", await self._synthesize_realtime(text, voice, model)
+        except Exception as err:  # noqa: BLE001 - any Realtime failure may fall back
+            fallback = tts_fallback_model(self._provider, model)
+            if not fallback:
+                _LOGGER.warning("Text-to-speech (%s, Realtime) failed: %s", model, err)
+                raise HomeAssistantError(f"Text-to-speech failed: {err}") from err
+            _LOGGER.warning("Text-to-speech (%s, Realtime) failed: %s; using %s", model, err, fallback)
+            return "mp3", await self._synthesize(message, voice, "mp3", fallback)
+
     def _voice_from(self, options: dict[str, Any]) -> str:
+        """The voice for this request, in the model's spelling; the model's default when unknown."""
         key = getattr(tts, "ATTR_VOICE", "voice")
-        fallback = self._tts_voice or default_tts_voice(self._provider)
+        fallback = self._tts_voice or default_tts_voice(self._provider, self._tts_model)
         voice = str(options.get(key) or fallback).strip()
-        if self._provider == API_GEMINI:
-            names = {name.casefold(): name for name in tts_voices(API_GEMINI)}
-            return names.get(voice.casefold(), voice or fallback)
-        return voice.casefold() or fallback
+        return speech_voice(self._provider, self._tts_model, voice) or fallback
 
     async def async_get_tts_audio(self, message: str, language: str, options: dict[str, Any]) -> tts.TtsAudioType:
         voice = self._voice_from(options)
@@ -286,8 +359,7 @@ class AiWorkspaceTTSEntity(tts.TextToSpeechEntity):
                 audio = await self._synthesize_xai(spoken, voice, language)
                 ext = "mp3"
             else:
-                audio = await self._synthesize(message, voice)
-                ext = "mp3"
+                ext, audio = await self._synthesize_openai(message, voice)
         except HomeAssistantError:
             raise
         except Exception as err:

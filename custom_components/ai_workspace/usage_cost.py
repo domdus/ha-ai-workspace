@@ -37,8 +37,9 @@ _EXTRA_PRICES: dict[str, dict[str, float]] = {
     "grok-4": {"input": 3.0e-6, "output": 1.5e-5, "cache_read": 7.5e-7},
     "gemini-2.5-flash-preview-tts": {"input": 5.0e-7, "output": 1.0e-5},
     "gemini-2.5-flash-tts": {"input": 5.0e-7, "output": 1.0e-5},
-    "gemini-3.8-flash-tts": {"input": 5.0e-7, "output": 1.0e-5},
-    "gemini-3.8-flash-lite-tts": {"input": 2.5e-7, "output": 5.0e-6},
+    # LiteLLM gemini/gemini-3.8-flash(-lite)-tts: audio output per token.
+    "gemini-3.8-flash-tts": {"input": 5.0e-7, "output": 9.0e-6},
+    "gemini-3.8-flash-lite-tts": {"input": 5.0e-7, "output": 6.0e-6},
 }
 
 # Local models run on your own hardware; these always win.
@@ -87,6 +88,9 @@ _SPEECH_PRICES: dict[str, dict[str, float]] = {
     "tts-1-hd": {"character": 30.0 / 1_000_000},
     # xAI text-to-speech, beta list price.
     "grok-tts": {"character": 4.20 / 1_000_000},
+    # Realtime voices (text in, audio out), per token; LiteLLM gpt-realtime-2.1(-mini).
+    "gpt-realtime-2.1-mini": {"input": 6.0e-7, "output": 2.4e-6, "audio_output": 2.0e-5},
+    "gpt-realtime-2.1": {"input": 4.0e-6, "output": 2.4e-5, "audio_output": 6.4e-5},
     **_SYNCED_SPEECH,
 }
 
@@ -500,9 +504,43 @@ def estimate_tts_cost(text: str, model: str = "") -> TokenUsage:
     chars = len(str(text or ""))
     name, rates = lookup_speech_price(model)
     out = TokenUsage(model=str(model or name or "").strip(), characters=chars)
-    if not chars or not rates:
+    if not chars or not rates or "character" not in rates:
+        # Token-priced voices (Realtime) have no per-character rate: cost unknown, not zero.
         return out
     cost = chars * float(rates.get("character") or 0.0)
+    return replace(out, cost_usd=round(cost, 8), cost_source="estimate")
+
+
+def realtime_speech_usage(usage: object, model: str, text: str = "") -> TokenUsage:
+    """List-price cost of one Realtime voice clip from `response.done` usage.
+
+    Text in at the input rate, audio out at the audio rate, the transcript the model writes
+    alongside at the text output rate. Without usage the clip is counted by characters only.
+    """
+    data = _as_dict(usage)
+    if not data:
+        return estimate_tts_cost(text, model)
+    details_in = _as_dict(data.get("input_token_details"))
+    details_out = _as_dict(data.get("output_token_details"))
+    prompt = _int(data.get("input_tokens"))
+    completion = _int(data.get("output_tokens"))
+    cached = _int(details_in.get("cached_tokens"))
+    audio_out = _int(details_out.get("audio_tokens")) if details_out else completion
+    text_out = max(0, completion - audio_out)
+    name, rates = lookup_speech_price(model)
+    out = TokenUsage(
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        cache_read_tokens=cached,
+        total_tokens=counted_tokens(prompt, completion, cached, 0, _int(data.get("total_tokens"))),
+        characters=len(str(text or "")),
+        model=str(model or name or "").strip(),
+    )
+    if not rates or "audio_output" not in rates:
+        return out
+    cost = max(0, prompt - cached) * rates.get("input", 0.0)
+    cost += cached * rates.get("cache_read", rates.get("input", 0.0) * 0.1)
+    cost += audio_out * rates["audio_output"] + text_out * rates.get("output", 0.0)
     return replace(out, cost_usd=round(cost, 8), cost_source="estimate")
 
 

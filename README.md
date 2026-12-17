@@ -3,7 +3,7 @@
 # AI Workspace
  <em>Build your Home Assistant from the couch.</em>
 
-![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.12+-41BDF5.svg)![Release](https://img.shields.io/github/v/release/domdus/ha-ai-workspace)![License](https://img.shields.io/github/license/domdus/ha-ai-workspace)  
+![Marketplace](https://img.shields.io/badge/Marketplace-custom_repository-41BDF5.svg)![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.12+-41BDF5.svg)![Release](https://img.shields.io/github/v/release/domdus/ha-ai-workspace)![License](https://img.shields.io/github/license/domdus/ha-ai-workspace)  
 ![GHCR](https://img.shields.io/badge/GHCR-runtime-teal)![MCP](https://img.shields.io/badge/MCP-client-purple)![Assist](https://img.shields.io/badge/Assist-ready-green)
 
 </div>
@@ -77,13 +77,13 @@ You type in **AI Workspace**. The reply comes from that provider. **MCP** is how
 
 ![AI Workspace, MCP, Home Assistant, AI Cloud API](docs/cloud-architecture.jpg)
 
-### 1. Install AI Workspace from HACS
+### 1. Install AI Workspace from the Marketplace
 
-[![Add AI Workspace to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=domdus&repository=ha-ai-workspace&category=integration)
+[![Open AI Workspace in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=domdus&repository=ha-ai-workspace&category=integration)
 
-Until it is in the default HACS store, add it as a custom repository: **HACS → Integrations → ⋮ → Custom repositories** → `https://github.com/domdus/ha-ai-workspace` (category **Integration**) → **Download** → **Restart Home Assistant**.
+AI Workspace is not yet in the Marketplace's default catalog, so add it from its link: **Settings → Marketplace → Add from link** → `https://github.com/domdus/ha-ai-workspace` (type **Integration**) → **Download** → **Restart Home Assistant**. The Marketplace replaces HACS from Home Assistant 2026.11 on; an install from HACS moves over by itself.
 
-**Manual install (no HACS):** copy `custom_components/ai_workspace/` from this repository into your Home Assistant `config/custom_components/` directory, restart, and add the integration as below.
+**Manual install (no Marketplace):** copy `custom_components/ai_workspace/` from this repository into your Home Assistant `config/custom_components/` directory, restart, and add the integration as below.
 
 ### 2. Add the integration
 
@@ -126,7 +126,7 @@ If you only want Claude or GPT, skip this and use [Cloud AI](#cloud-ai-quick-sta
 Cursor's own **Composer** and Tab completion are not on OpenRouter. If the Cursor desktop app uses OpenRouter, that is a Cursor setting, not AI Workspace. See [OpenRouter's Cursor notes](https://openrouter.ai/docs/cookbook/coding-agents/cursor-integration).
 
 
-Install AI Workspace from HACS first ([step 1](#1-install-ai-workspace-from-hacs)).
+Install AI Workspace from the Marketplace first ([step 1](#1-install-ai-workspace-from-the-marketplace)).
 
 ### Option A: Home Assistant OS / Supervised (App)
 

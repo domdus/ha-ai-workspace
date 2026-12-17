@@ -68,6 +68,24 @@
               "keep_chats": "Nieuwste niet-vastgezette chats die per persoon bewaard blijven. Oudere worden verwijderd zodat de lijst niet eindeloos groeit. Vastgezette chats blijven altijd. Standaard 30."
             }
           },
+          "push": {
+            "name": "Pushmeldingen",
+            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat terwijl AI Workspace niet op de voorgrond open is.",
+            "data": {
+              "push_notify": "Pushmeldingen",
+              "push_replies": "Voltooide antwoorden",
+              "push_jobs": "Resultaten van worker-jobs",
+              "push_approvals": "Wachtende goedkeuringen",
+              "push_targets": "Doelen"
+            },
+            "data_description": {
+              "push_notify": "Standaard aan. Een push gaat alleen uit als geen browsertabblad of HA-app van jou AI Workspace open en op de voorgrond heeft (welke chat of welk HA-paneel ook; daar volstaan de ongelezen-stippen); een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
+              "push_replies": "Standaard aan. Een antwoord is klaar (ook een op de achtergrond gestarte chat en het antwoord op een automatische jobmelding). De push toont de eerste woorden van het antwoord.",
+              "push_jobs": "Standaard aan. Een worker-job van de chat op de achtergrond is beëindigd.",
+              "push_approvals": "Standaard aan. Er wacht een goedkeuringskaart in de chat: tool, user@host en de opdracht.",
+              "push_targets": "Leeg (standaard): de apps die de gebruiker van de chat heeft geregistreerd (notify.mobile_app_…). Kies hier notify-diensten om in plaats daarvan naar die te sturen."
+            }
+          },
           "cost": {
             "name": "Kosten en tokens",
             "description": "Wat elk bericht verstuurt en hoe uitgaven worden bijgehouden.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Standaard uit. Een gestopt antwoord, een falende tool, een weigering of een foute aanvraag wisselen nooit van agent.",
               "fallback_agents": "Alleen gebruikt als terugval aan staat; tot je opslaat met terugval aan is de lijst slechts een voorstel. Taken volgen dezelfde lijst. De volgorde telt: de eerste agent is de voorkeursagent en nieuwe chats beginnen ermee; de andere nemen van boven naar beneden over. Sleep een agent om de volgorde te wijzigen. Taken die een werkruimte of shell nodig hebben gaan alleen naar Runtime-agents (Claude SDK, Cursor, Codex).",
               "fallback_return": "Uit: de chat blijft bij de agent die overnam. Bij nieuw bericht: het volgende bericht probeert de voorkeursagent opnieuw. Na reset of wachttijd: pas als zijn limiet gereset is of de wachttijd (5, 15, 60 minuten) voorbij is. Nooit midden in een antwoord."
+            }
+          },
+          "push": {
+            "name": "Pushmeldingen",
+            "description": "Push naar de Home Assistant-app als er iets gebeurt in een chat terwijl AI Workspace niet op de voorgrond open is.",
+            "data": {
+              "push_notify": "Pushmeldingen",
+              "push_replies": "Voltooide antwoorden",
+              "push_jobs": "Resultaten van worker-jobs",
+              "push_approvals": "Wachtende goedkeuringen",
+              "push_targets": "Doelen"
+            },
+            "data_description": {
+              "push_notify": "Standaard aan. Een push gaat alleen uit als geen browsertabblad of HA-app van jou AI Workspace open en op de voorgrond heeft (welke chat of welk HA-paneel ook; daar volstaan de ongelezen-stippen); een paar seconden na de gebeurtenis wordt opnieuw gecontroleerd. Eén melding per chat, de volgende vervangt haar; de chat openen verwijdert haar. Taken gebruiken hun eigen meldingsdoel.",
+              "push_replies": "Standaard aan. Een antwoord is klaar (ook een op de achtergrond gestarte chat en het antwoord op een automatische jobmelding). De push toont de eerste woorden van het antwoord.",
+              "push_jobs": "Standaard aan. Een worker-job van de chat op de achtergrond is beëindigd.",
+              "push_approvals": "Standaard aan. Er wacht een goedkeuringskaart in de chat: tool, user@host en de opdracht.",
+              "push_targets": "Leeg (standaard): de apps die de gebruiker van de chat heeft geregistreerd (notify.mobile_app_…). Kies hier notify-diensten om in plaats daarvan naar die te sturen."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Claude-aanmelding op de Runtime verloopt binnenkort",
       "description": "De aanmelding met het Claude-abonnement op de AI Workspace Runtime verloopt op {date} (over {days} dagen). Daarna antwoorden Claude-agents (runtime) niet meer.\n\nMeld je opnieuw aan: Instellingen → Apparaten en diensten → AI Workspace → je Claude-agent → Agent bewerken → **Aanmelden met Claude-abonnement**. Deze melding verdwijnt daarna vanzelf."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} wordt uitgefaseerd",
+      "description": "De agent **{agent}** gebruikt **{model}**. De aanbieder schakelt dit model uit op {date}; daarna antwoordt een ander model of geen.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} wordt uitgefaseerd",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}**. De aanbieder schakelt dit model uit op {date}; daarna antwoordt een ander model of geen. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} is uitgeschakeld",
+      "description": "De agent **{agent}** gebruikt **{model}**, dat de aanbieder op {date} heeft uitgeschakeld. Verzoeken mislukken.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} is uitgeschakeld",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}**, dat de aanbieder op {date} heeft uitgeschakeld. Verzoeken mislukken. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt uitgefaseerd",
+      "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model. De aanbieder schakelt dit model uit op {date}; daarna werkt spraakherkenning met deze agent niet meer.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt uitgefaseerd",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model. De aanbieder schakelt dit model uit op {date}; daarna werkt spraakherkenning met deze agent niet meer. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt niet meer aangeboden",
+      "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Spraakherkenning met deze agent mislukt.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: spraak-naar-tekst-model {model} wordt niet meer aangeboden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als spraak-naar-tekst-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Spraakherkenning met deze agent mislukt. Aanbevolen vervanger: **{replacement}**.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Spraak-naar-tekst-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt uitgefaseerd",
+      "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model. De aanbieder schakelt dit model uit op {date}; daarna werkt voorlezen met deze agent niet meer.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt uitgefaseerd",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model. De aanbieder schakelt dit model uit op {date}; daarna werkt voorlezen met deze agent niet meer. Aanbevolen vervanger: **{replacement}**. Heeft het nieuwe model de huidige stem niet, dan spreekt de standaardstem.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt niet meer aangeboden",
+      "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Voorlezen met deze agent mislukt.\n\nKies een actueel model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: tekst-naar-spraak-model {model} wordt niet meer aangeboden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Overschakelen naar {replacement}?",
+            "description": "De agent **{agent}** gebruikt **{model}** als tekst-naar-spraak-model, dat de aanbieder niet meer aanbiedt (uitgeschakeld: {date}). Voorlezen met deze agent mislukt. Aanbevolen vervanger: **{replacement}**. Heeft het nieuwe model de huidige stem niet, dan spreekt de standaardstem.\n\nOverschakelen met **Verzenden**, of kies een ander model: Instellingen → Apparaten & diensten → AI Workspace → je agent → Agent bewerken → Tekst-naar-spraak-model."
+          }
+        },
+        "abort": {
+          "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
     }
   }
 }

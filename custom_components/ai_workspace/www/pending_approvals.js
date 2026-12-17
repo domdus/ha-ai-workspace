@@ -54,6 +54,24 @@ export function allowOptions(card) {
   return options;
 }
 
+// "Allow for this job" (scope job_host): its tooltip names the host when the card knows it.
+export function grantHost(card) {
+  return String(card?.worker?.host || card?.grant_host || "").trim();
+}
+
+export function grantHint(card, t) {
+  const host = grantHost(card);
+  return host ? t("approval_allow_job_host_hint", { host }) : t("approval_allow_job_host_hint_any");
+}
+
+// The answer content of an allow click: an elicitation card with a grant field (agent-worker
+// 0.7.7) carries "allow for this job" as that field set to true.
+export function grantContent(card, content, scope) {
+  const out = { ...(content || {}) };
+  if (scope === "job_host" && card?.grant_field) out[card.grant_field] = true;
+  return out;
+}
+
 export function answerBody(action, content, scope = "") {
   const body = action === "accept" ? { action, content: content || {} } : { action };
   if (action === "accept" && scope) body.scope = scope;
@@ -144,4 +162,54 @@ export function badgeCount(entries) {
 
 export function dismissUrl(api, id) {
   return `${api}/approvals/${encodeURIComponent(id)}/dismiss`;
+}
+
+// --- a worker replaced its approval (1.6.5b2) ----------------------------------------------------
+// The worker withdrew a job's approval and asked again with a changed command: the new card takes
+// the old one's place, marked as changed, instead of one more card further down.
+
+export function approvalJob(card) {
+  return String(card?.worker?.job_id || card?.job_id || "").trim();
+}
+
+// Closed without an answer from the user, on the worker's or the call's side (an elicitation that
+// was cancelled or ended with its tool call). Not "resolved": a polled card answered on another
+// device closes that way too; Home Assistant names those replacements itself (card.replaces).
+export const WITHDRAWN = new Set(["cancel", "ended"]);
+export const REPLACE_WINDOW_MS = 120000;
+
+// What an approval asked for: its digest, else its message (elicitation cards carry no digest).
+export function approvalSig(card) {
+  const digest = approvalKeys(card).find((key) => key.startsWith("d:"));
+  if (digest) return digest;
+  const message = String(card?.message || "").trim();
+  return message ? `m:${message}` : "";
+}
+
+// Which shown card the new one replaces: an entry, or null.
+// entries: [{ id, job, sig, closed, status, closedAt, busy }]. An open card is only replaced when
+// Home Assistant says so (card.replaces). Otherwise: a card of the same job, closed as withdrawn a
+// moment ago, that asked for something else (the same digest or message is the same approval
+// handed over, not a change).
+export function replacedEntry(card, entries, now = Date.now()) {
+  if (!card?.id) return null;
+  const list = [...(entries || [])].filter((entry) => entry && entry.id !== card.id && !entry.busy);
+  if (card.replaces) {
+    const named = list.find((entry) => entry.id === card.replaces);
+    if (named) return named;
+  }
+  const job = approvalJob(card);
+  const mine = approvalSig(card);
+  if (!job || !mine) return null;
+  return (
+    list.find(
+      (entry) =>
+        entry.closed &&
+        entry.job === job &&
+        WITHDRAWN.has(String(entry.status || "")) &&
+        now - Number(entry.closedAt || 0) < REPLACE_WINDOW_MS &&
+        !!entry.sig &&
+        entry.sig !== mine,
+    ) || null
+  );
 }

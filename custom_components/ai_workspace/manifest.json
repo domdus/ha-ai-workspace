@@ -10,6 +10,10 @@
     "stt",
     "tts"
   ],
+  "categories": [
+    "ai_voice.ai_models",
+    "ai_voice.voice_assistants"
+  ],
   "codeowners": [
     "@domdus"
   ],
@@ -26,5 +30,5 @@
   "issue_tracker": "https://github.com/domdus/ha-ai-workspace/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.6.4"
+  "version": "1.6.5"
 }

@@ -68,6 +68,24 @@
               "keep_chats": "Hər şəxs üçün saxlanılan ən yeni sancılmamış söhbətlər. Siyahı sonsuz böyüməsin deyə köhnələri silinir. Sancılmış söhbətlər həmişə saxlanılır. Defolt 30."
             }
           },
+          "push": {
+            "name": "Push bildirişləri",
+            "description": "AI Workspace ön planda açıq olmadığı vaxt söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "data": {
+              "push_notify": "Push bildirişləri",
+              "push_replies": "Bitmiş cavablar",
+              "push_jobs": "Worker iş nəticələri",
+              "push_approvals": "Gözləyən təsdiqlər",
+              "push_targets": "Hədəflər"
+            },
+            "data_description": {
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız heç bir brauzer tabınızda və ya HA tətbiqinizdə AI Workspace açıq və ön planda olmadıqda gedir (istənilən söhbət və ya HA paneli; orada oxunmamış nöqtələr kifayətdir); hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
+              "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
+              "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",
+              "push_targets": "Boş (defolt): söhbət istifadəçisinin qeydiyyatdan keçirdiyi tətbiqlər (notify.mobile_app_…). Onların əvəzinə göndərmək üçün burada notify xidmətlərini seçin."
+            }
+          },
           "cost": {
             "name": "Xərc və tokenlər",
             "description": "Hər mesajın nə göndərdiyi və xərclərin necə izlənildiyi.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Defolt olaraq söndürülüb. Cavabı dayandırmaq, alət xətası, imtina və ya səhv sorğu heç vaxt agenti dəyişmir.",
               "fallback_agents": "Yalnız ehtiyat aktiv olduqda istifadə olunur; ehtiyat aktiv halda yadda saxlayana qədər siyahı sadəcə təklifdir. Tapşırıqlar da eyni siyahıya əməl edir. Sıra önəmlidir: birinci agent üstün agentdir və yeni söhbətlər onunla başlayır; digərləri yuxarıdan aşağı növbə ilə davam edir. Sıranı dəyişmək üçün agenti sürüşdürün. İş sahəsi və ya shell tələb edən tapşırıqlar yalnız Runtime agentlərinə (Claude SDK, Cursor, Codex) gedir.",
               "fallback_return": "Söndürülüb: söhbət davam edən agentdə qalır. Yeni mesajda: növbəti mesaj üstün agenti yenidən sınayır. Sıfırlanma və ya gözləmədən sonra: yalnız limiti sıfırlananda və ya gözləmə vaxtı (5, 15, 60 dəqiqə) keçəndə. Heç vaxt cavabın ortasında."
+            }
+          },
+          "push": {
+            "name": "Push bildirişləri",
+            "description": "AI Workspace ön planda açıq olmadığı vaxt söhbətdə nəsə baş verəndə Home Assistant tətbiqinə push göndərir.",
+            "data": {
+              "push_notify": "Push bildirişləri",
+              "push_replies": "Bitmiş cavablar",
+              "push_jobs": "Worker iş nəticələri",
+              "push_approvals": "Gözləyən təsdiqlər",
+              "push_targets": "Hədəflər"
+            },
+            "data_description": {
+              "push_notify": "Defolt olaraq aktivdir. Push yalnız heç bir brauzer tabınızda və ya HA tətbiqinizdə AI Workspace açıq və ön planda olmadıqda gedir (istənilən söhbət və ya HA paneli; orada oxunmamış nöqtələr kifayətdir); hadisədən bir neçə saniyə sonra yenidən yoxlanılır. Hər söhbət üçün bir bildiriş, növbəti onu əvəz edir; söhbəti açmaq onu silir. Tapşırıqlar öz bildiriş hədəfindən istifadə edir.",
+              "push_replies": "Defolt olaraq aktivdir. Cavab bitdi (arxa planda başladılan söhbət və avtomatik iş bildirişinə cavab da daxil). Push cavabın ilk sözlərini göstərir.",
+              "push_jobs": "Defolt olaraq aktivdir. Söhbətin arxa plan worker işi bitdi.",
+              "push_approvals": "Defolt olaraq aktivdir. Söhbətdə təsdiq kartı gözləyir: alət, user@host və əmr.",
+              "push_targets": "Boş (defolt): söhbət istifadəçisinin qeydiyyatdan keçirdiyi tətbiqlər (notify.mobile_app_…). Onların əvəzinə göndərmək üçün burada notify xidmətlərini seçin."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Runtime-da Claude girişinin müddəti tezliklə bitir",
       "description": "AI Workspace Runtime-da Claude planı ilə girişin müddəti {date} tarixində bitir ({days} gün qalıb). Bundan sonra Claude (runtime) agentləri cavab verməyəcək.\n\nYenidən daxil olun: Ayarlar → Cihazlar və xidmətlər → AI Workspace → Claude agentiniz → Agenti redaktə et → **Claude planı ilə daxil ol**. Bu bildiriş sonra özü yox olacaq."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: {model} modeli dayandırılacaq",
+      "description": "**{agent}** agenti **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra başqa model cavab verir və ya heç biri.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: {model} modeli dayandırılacaq",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra başqa model cavab verir və ya heç biri. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: {model} modeli dayandırılıb",
+      "description": "**{agent}** agenti **{model}** istifadə edir; təminatçı onu {date} tarixində dayandırıb. Sorğular uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: {model} modeli dayandırılıb",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti **{model}** istifadə edir; təminatçı onu {date} tarixində dayandırıb. Sorğular uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli dayandırılacaq",
+      "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə nitqin tanınması işləmir.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli dayandırılacaq",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə nitqin tanınması işləmir. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli artıq təklif olunmur",
+      "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə nitqin tanınması uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: {model} nitqdən-mətnə modeli artıq təklif olunmur",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti nitqdən-mətnə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə nitqin tanınması uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Nitqdən-mətnə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli dayandırılacaq",
+      "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə səsli oxuma işləmir.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli dayandırılacaq",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir. Təminatçı bu modeli {date} tarixində dayandırır; sonra bu agentlə səsli oxuma işləmir. Tövsiyə olunan əvəz: **{replacement}**. Yeni modeldə cari səs yoxdursa, onun standart səsi danışır.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli artıq təklif olunmur",
+      "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə səsli oxuma uğursuz olur.\n\nAktual model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: {model} mətndən-nitqə modeli artıq təklif olunmur",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{replacement} modelinə keçilsin?",
+            "description": "**{agent}** agenti mətndən-nitqə modeli kimi **{model}** istifadə edir, lakin təminatçı onu artıq təklif etmir (dayandırılma: {date}). Bu agentlə səsli oxuma uğursuz olur. Tövsiyə olunan əvəz: **{replacement}**. Yeni modeldə cari səs yoxdursa, onun standart səsi danışır.\n\n**Göndər** ilə keçin və ya başqa model seçin: Parametrlər → Cihazlar və xidmətlər → AI Workspace → agentiniz → Agenti redaktə et → Mətndən-nitqə modeli."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
     }
   }
 }

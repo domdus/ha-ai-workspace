@@ -68,6 +68,24 @@
               "keep_chats": "Discussions non épinglées les plus récentes conservées par personne. Les plus anciennes sont supprimées pour que la liste ne grossisse pas sans fin. Les discussions épinglées sont toujours conservées. Par défaut 30."
             }
           },
+          "push": {
+            "name": "Notifications push",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat alors qu'AI Workspace n'est pas ouvert au premier plan.",
+            "data": {
+              "push_notify": "Notifications push",
+              "push_replies": "Réponses terminées",
+              "push_jobs": "Résultats des tâches du worker",
+              "push_approvals": "Approbations en attente",
+              "push_targets": "Cibles"
+            },
+            "data_description": {
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucun onglet de navigateur ni aucune app HA à vous n'a AI Workspace ouvert et au premier plan (n'importe quel chat ou panneau HA ; les points non lus suffisent alors) ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
+              "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
+              "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",
+              "push_targets": "Vide (par défaut) : les apps enregistrées par l'utilisateur du chat (notify.mobile_app_…). Choisissez ici des services notify pour les utiliser à la place."
+            }
+          },
           "cost": {
             "name": "Coûts et jetons",
             "description": "Ce que chaque message envoie et comment les dépenses sont suivies.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Désactivé par défaut. Arrêter une réponse, un outil en échec, un refus ou une requête invalide ne change jamais d'agent.",
               "fallback_agents": "Utilisée uniquement si le secours est activé ; tant que vous n'enregistrez pas avec le secours activé, la liste n'est qu'une suggestion. Les tâches suivent la même liste. L'ordre compte : le premier agent est le préféré et les nouvelles discussions commencent avec lui ; les autres prennent le relais de haut en bas. Faites glisser un agent pour changer l'ordre. Les tâches qui demandent un espace de travail ou un shell ne vont qu'aux agents Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Désactivé : la discussion reste sur l'agent qui a pris le relais. À chaque nouveau message : le message suivant réessaie l'agent préféré. Après réinitialisation ou délai : seulement une fois sa limite réinitialisée ou le délai (5, 15, 60 minutes) écoulé. Jamais au milieu d'une réponse."
+            }
+          },
+          "push": {
+            "name": "Notifications push",
+            "description": "Push vers l'app Home Assistant quand il se passe quelque chose dans un chat alors qu'AI Workspace n'est pas ouvert au premier plan.",
+            "data": {
+              "push_notify": "Notifications push",
+              "push_replies": "Réponses terminées",
+              "push_jobs": "Résultats des tâches du worker",
+              "push_approvals": "Approbations en attente",
+              "push_targets": "Cibles"
+            },
+            "data_description": {
+              "push_notify": "Activé par défaut. Un push n'est envoyé que si aucun onglet de navigateur ni aucune app HA à vous n'a AI Workspace ouvert et au premier plan (n'importe quel chat ou panneau HA ; les points non lus suffisent alors) ; quelques secondes après l'événement, c'est vérifié à nouveau. Une notification par chat, la suivante la remplace ; ouvrir le chat la supprime. Les tâches utilisent leur propre cible de notification.",
+              "push_replies": "Activé par défaut. Une réponse est terminée (aussi un chat lancé en arrière-plan et la réponse à un avis automatique de tâche). Le push affiche les premiers mots de la réponse.",
+              "push_jobs": "Activé par défaut. Une tâche du worker en arrière-plan du chat est terminée.",
+              "push_approvals": "Activé par défaut. Une carte d'approbation attend dans le chat : outil, user@host et la commande.",
+              "push_targets": "Vide (par défaut) : les apps enregistrées par l'utilisateur du chat (notify.mobile_app_…). Choisissez ici des services notify pour les utiliser à la place."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "La connexion Claude sur le Runtime expire bientôt",
       "description": "La connexion avec l'abonnement Claude sur l'AI Workspace Runtime expire le {date} (dans {days} jours). Ensuite, les agents Claude (runtime) ne répondent plus.\n\nReconnectez-vous : Paramètres → Appareils et services → AI Workspace → votre agent Claude → Modifier l'agent → **Se connecter avec l'abonnement Claude**. Cet avis disparaît ensuite de lui-même."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent} : le modèle {model} va être retiré",
+      "description": "L'agent **{agent}** utilise **{model}**. Le fournisseur retire ce modèle le {date} ; ensuite, un autre modèle répond, ou aucun.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle {model} va être retiré",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}**. Le fournisseur retire ce modèle le {date} ; ensuite, un autre modèle répond, ou aucun. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent} : le modèle {model} a été arrêté",
+      "description": "L'agent **{agent}** utilise **{model}**, que le fournisseur a arrêté le {date}. Les requêtes échouent.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent} : le modèle {model} a été arrêté",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}**, que le fournisseur a arrêté le {date}. Les requêtes échouent. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} va être retiré",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte. Le fournisseur retire ce modèle le {date} ; ensuite, la reconnaissance vocale avec cet agent ne fonctionne plus.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} va être retiré",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte. Le fournisseur retire ce modèle le {date} ; ensuite, la reconnaissance vocale avec cet agent ne fonctionne plus. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} n'est plus proposé",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte, que le fournisseur ne propose plus (arrêt : {date}). La reconnaissance vocale avec cet agent échoue.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent} : le modèle parole vers texte {model} n'est plus proposé",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle parole vers texte, que le fournisseur ne propose plus (arrêt : {date}). La reconnaissance vocale avec cet agent échoue. Remplaçant recommandé : **{replacement}**.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle parole vers texte."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} va être retiré",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole. Le fournisseur retire ce modèle le {date} ; ensuite, la lecture à voix haute avec cet agent ne fonctionne plus.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} va être retiré",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole. Le fournisseur retire ce modèle le {date} ; ensuite, la lecture à voix haute avec cet agent ne fonctionne plus. Remplaçant recommandé : **{replacement}**. Si le nouveau modèle n'a pas la voix actuelle, sa voix par défaut est utilisée.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} n'est plus proposé",
+      "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole, que le fournisseur ne propose plus (arrêt : {date}). La lecture à voix haute avec cet agent échoue.\n\nChoisissez un modèle actuel : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent} : le modèle texte vers parole {model} n'est plus proposé",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passer à {replacement} ?",
+            "description": "L'agent **{agent}** utilise **{model}** comme modèle texte vers parole, que le fournisseur ne propose plus (arrêt : {date}). La lecture à voix haute avec cet agent échoue. Remplaçant recommandé : **{replacement}**. Si le nouveau modèle n'a pas la voix actuelle, sa voix par défaut est utilisée.\n\nBasculez avec **Valider**, ou choisissez un autre modèle : Paramètres → Appareils et services → AI Workspace → votre agent → Modifier l'agent → Modèle texte vers parole."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
     }
   }
 }

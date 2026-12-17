@@ -68,6 +68,24 @@
               "keep_chats": "Najnowsze nieprzypięte czaty zachowywane na osobę. Starsze są usuwane, żeby lista nie rosła bez końca. Przypięte czaty zostają zawsze. Domyślnie 30."
             }
           },
+          "push": {
+            "name": "Powiadomienia push",
+            "description": "Push do aplikacji Home Assistant, gdy coś dzieje się w czacie, a AI Workspace nie jest otwarty na pierwszym planie.",
+            "data": {
+              "push_notify": "Powiadomienia push",
+              "push_replies": "Zakończone odpowiedzi",
+              "push_jobs": "Wyniki zadań workera",
+              "push_approvals": "Oczekujące zatwierdzenia",
+              "push_targets": "Cele"
+            },
+            "data_description": {
+              "push_notify": "Domyślnie włączone. Push jest wysyłany tylko wtedy, gdy żadna Twoja karta przeglądarki ani aplikacja HA nie ma otwartego AI Workspace na pierwszym planie (dowolny czat lub panel HA; tam wystarczą kropki nieprzeczytanych); kilka sekund po zdarzeniu jest to sprawdzane ponownie. Jedno powiadomienie na czat, następne je zastępuje; otwarcie czatu je usuwa. Zadania używają własnego celu powiadomień.",
+              "push_replies": "Domyślnie włączone. Odpowiedź jest gotowa (także czat uruchomiony w tle i odpowiedź na automatyczny komunikat zadania). Push pokazuje pierwsze słowa odpowiedzi.",
+              "push_jobs": "Domyślnie włączone. Zadanie workera w tle tego czatu zakończyło się.",
+              "push_approvals": "Domyślnie włączone. W czacie czeka karta zatwierdzenia: narzędzie, user@host i polecenie.",
+              "push_targets": "Puste (domyślnie): aplikacje zarejestrowane przez użytkownika czatu (notify.mobile_app_…). Wybierz tu usługi notify, aby wysyłać zamiast tego do nich."
+            }
+          },
           "cost": {
             "name": "Koszty i tokeny",
             "description": "Co wysyła każda wiadomość i jak śledzone są wydatki.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Domyślnie wyłączone. Zatrzymanie odpowiedzi, błąd narzędzia, odmowa lub błędne żądanie nigdy nie zmieniają agenta.",
               "fallback_agents": "Używana tylko przy włączonym zapasie; dopóki nie zapiszesz z włączonym zapasem, lista jest tylko propozycją. Zadania korzystają z tej samej listy. Kolejność ma znaczenie: pierwszy agent jest preferowany i od niego zaczynają się nowe czaty; pozostali przejmują od góry do dołu. Przeciągnij agenta, aby zmienić kolejność. Zadania wymagające przestrzeni roboczej lub powłoki trafiają tylko do agentów Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Wyłączone: czat zostaje przy agencie, który przejął. Przy nowej wiadomości: następna wiadomość znów próbuje preferowanego agenta. Po resecie lub czasie oczekiwania: dopiero gdy jego limit się zresetuje lub minie czas oczekiwania (5, 15, 60 minut). Nigdy w trakcie odpowiedzi."
+            }
+          },
+          "push": {
+            "name": "Powiadomienia push",
+            "description": "Push do aplikacji Home Assistant, gdy coś dzieje się w czacie, a AI Workspace nie jest otwarty na pierwszym planie.",
+            "data": {
+              "push_notify": "Powiadomienia push",
+              "push_replies": "Zakończone odpowiedzi",
+              "push_jobs": "Wyniki zadań workera",
+              "push_approvals": "Oczekujące zatwierdzenia",
+              "push_targets": "Cele"
+            },
+            "data_description": {
+              "push_notify": "Domyślnie włączone. Push jest wysyłany tylko wtedy, gdy żadna Twoja karta przeglądarki ani aplikacja HA nie ma otwartego AI Workspace na pierwszym planie (dowolny czat lub panel HA; tam wystarczą kropki nieprzeczytanych); kilka sekund po zdarzeniu jest to sprawdzane ponownie. Jedno powiadomienie na czat, następne je zastępuje; otwarcie czatu je usuwa. Zadania używają własnego celu powiadomień.",
+              "push_replies": "Domyślnie włączone. Odpowiedź jest gotowa (także czat uruchomiony w tle i odpowiedź na automatyczny komunikat zadania). Push pokazuje pierwsze słowa odpowiedzi.",
+              "push_jobs": "Domyślnie włączone. Zadanie workera w tle tego czatu zakończyło się.",
+              "push_approvals": "Domyślnie włączone. W czacie czeka karta zatwierdzenia: narzędzie, user@host i polecenie.",
+              "push_targets": "Puste (domyślnie): aplikacje zarejestrowane przez użytkownika czatu (notify.mobile_app_…). Wybierz tu usługi notify, aby wysyłać zamiast tego do nich."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Logowanie do Claude w Runtime wkrótce wygaśnie",
       "description": "Logowanie planem Claude w AI Workspace Runtime wygasa {date} (za {days} dni). Potem agenci Claude (runtime) przestaną odpowiadać.\n\nZaloguj się ponownie: Ustawienia → Urządzenia i usługi → AI Workspace → Twój agent Claude → Edytuj agenta → **Zaloguj się planem Claude**. To powiadomienie zniknie potem samo."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}**. Dostawca wycofuje ten model {date}; potem odpowiada inny model albo żaden.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} zostanie wycofany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}**. Dostawca wycofuje ten model {date}; potem odpowiada inny model albo żaden. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} został wyłączony",
+      "description": "Agent **{agent}** używa **{model}**, który dostawca wyłączył {date}. Zapytania kończą się błędem.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} został wyłączony",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}**, który dostawca wyłączył {date}. Zapytania kończą się błędem. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: model mowy na tekst {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst. Dostawca wycofuje ten model {date}; potem rozpoznawanie mowy z tym agentem przestaje działać.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: model mowy na tekst {model} zostanie wycofany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst. Dostawca wycofuje ten model {date}; potem rozpoznawanie mowy z tym agentem przestaje działać. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: model mowy na tekst {model} nie jest już oferowany",
+      "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst, którego dostawca już nie oferuje (wyłączenie: {date}). Rozpoznawanie mowy z tym agentem kończy się błędem.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: model mowy na tekst {model} nie jest już oferowany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model mowy na tekst, którego dostawca już nie oferuje (wyłączenie: {date}). Rozpoznawanie mowy z tym agentem kończy się błędem. Zalecany zamiennik: **{replacement}**.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model mowy na tekst."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: model tekstu na mowę {model} zostanie wycofany",
+      "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę. Dostawca wycofuje ten model {date}; potem czytanie na głos z tym agentem przestaje działać.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: model tekstu na mowę {model} zostanie wycofany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę. Dostawca wycofuje ten model {date}; potem czytanie na głos z tym agentem przestaje działać. Zalecany zamiennik: **{replacement}**. Jeśli nowy model nie ma obecnego głosu, mówi jego głos domyślny.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: model tekstu na mowę {model} nie jest już oferowany",
+      "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę, którego dostawca już nie oferuje (wyłączenie: {date}). Czytanie na głos z tym agentem kończy się błędem.\n\nWybierz aktualny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: model tekstu na mowę {model} nie jest już oferowany",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przełączyć na {replacement}?",
+            "description": "Agent **{agent}** używa **{model}** jako model tekstu na mowę, którego dostawca już nie oferuje (wyłączenie: {date}). Czytanie na głos z tym agentem kończy się błędem. Zalecany zamiennik: **{replacement}**. Jeśli nowy model nie ma obecnego głosu, mówi jego głos domyślny.\n\nPrzełącz przyciskiem **Zatwierdź** albo wybierz inny model: Ustawienia → Urządzenia i usługi → AI Workspace → twój agent → Edytuj agenta → Model tekstu na mowę."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
     }
   }
 }

@@ -268,6 +268,39 @@
   border-color: var(--primary-color);
 }
 
+/* Own ✕ (also on mobile browsers without one); the native one would double it. */
+.nav-search-input {
+  padding-inline-end: 36px;
+}
+
+.nav-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.nav-search-clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+  --mdc-icon-size: 18px;
+}
+
+.nav-search-clear[hidden] {
+  display: none;
+}
+
 .search-open[hidden] {
   display: none;
 }
@@ -792,18 +825,6 @@ ha-button.new-chat {
   color: var(--primary-text-color);
 }
 
-/* Confirm heading without a close X (HA's dialog-box look): the title lines up with the text below. */
-.confirm-title {
-  display: block;
-  padding: 0 var(--ha-space-2, 8px);
-}
-
-@media all and (min-width: 450px) and (min-height: 500px) {
-  .confirm-title {
-    padding: 0 var(--ha-space-1, 4px);
-  }
-}
-
 .dialog-field,
 .ui-theme-standard .dialog-field {
   box-sizing: border-box;
@@ -882,6 +903,8 @@ header .banner {
   align-items: center;
   gap: var(--ha-space-1);
   min-width: 0;
+  /* Room for the pending-approvals pill even with an empty title: it adds no height (see .pending-open). */
+  min-height: 24px;
 }
 
 .header-row .title {
@@ -3021,6 +3044,17 @@ ha-date-range-picker.usage-filter-dates {
 .approval-head strong {
   flex: 1 1 auto;
 }
+/* The worker replaced its earlier approval of this job: a small "changed" marker in the head. */
+.approval-changed {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--warning-color, #ffa600);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
 /* The X: a real hit area (>= 32px, also on phones), always clickable, also on a closed card. */
 .approval-dismiss {
   display: inline-flex;
@@ -3117,6 +3151,14 @@ ha-date-range-picker.usage-filter-dates {
   color: var(--primary-text-color);
   min-width: 0;
 }
+.approval-field [hidden] {
+  display: none !important;
+}
+.approval-field ha-select.approval-ha-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
 .approval-check .approval-input {
   padding: 0;
 }
@@ -3173,6 +3215,22 @@ ha-date-range-picker.usage-filter-dates {
   align-items: center;
   gap: 6px;
   overflow-wrap: anywhere;
+}
+.approval-reason {
+  margin-top: 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.approval-reason-label {
+  font-weight: 500;
+}
+.approval-reason code {
+  font-family: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11.5px;
+}
+.approval-reason .approval-expand {
+  padding: 0;
+  font-size: 12px;
 }
 .approval-code.expanded {
   max-height: min(45vh, 28rem);
@@ -3295,13 +3353,22 @@ ha-date-range-picker.usage-filter-dates {
   border-radius: var(--mdc-shape-small, 4px);
 }
 
-/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js). */
+/* Pending approvals of other chats (or of no chat): header badge and list (pending_approvals.js).
+   The badge never changes the header height: a fixed 24px pill whose negative block margins make
+   its margin box 0px tall, so the row is as tall as title/buttons with or without it (no jump). */
 .pending-open {
+  --ai-pending-badge-h: 24px;
   display: inline-flex;
   align-items: center;
+  align-self: center;
+  box-sizing: border-box;
+  height: var(--ai-pending-badge-h);
+  max-height: var(--ai-pending-badge-h);
+  margin-block: calc(var(--ai-pending-badge-h) / -2);
+  margin-inline: auto 0;
   gap: 4px;
-  margin-left: auto;
-  padding: 4px 10px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--warning-color, #ff9800);
   border-radius: 999px;
   background: transparent;
@@ -3309,6 +3376,7 @@ ha-date-range-picker.usage-filter-dates {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   flex: none;
 }
@@ -3320,6 +3388,9 @@ ha-date-range-picker.usage-filter-dates {
 }
 .pending-open ha-icon {
   --mdc-icon-size: 18px;
+  display: flex;
+  width: 18px;
+  height: 18px;
 }
 .pending-elsewhere-head {
   flex: none;
@@ -3500,15 +3571,29 @@ ha-date-range-picker.usage-filter-dates {
   padding-inline: 0;
 }
 
-/* "Continue in a new chat": the rollback confirm's look (ha-dialog type "alert"). The plain buttons
-   share the footer's secondary slot and wrap to a second row on a narrow screen. */
+/* "Continue in a new chat": the action buttons stay in ONE row next to the primary button, also on a
+   ~390px phone (three buttons: New chat, In background, Switch). A bit wider than HA's small preset
+   (capped at 95vw by ha-dialog), tighter plain buttons; a long translation wraps inside its button. */
+.new-chat-dialog {
+  --ha-dialog-width-sm: 400px;
+}
+
 .new-chat-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+  gap: var(--ha-space-1, 4px);
   min-width: 0;
+}
+
+.new-chat-dialog ha-button {
+  --wa-form-control-padding-inline: var(--ha-space-3, 12px);
+  min-width: 0;
+}
+
+.new-chat-actions ha-button[appearance="plain"] {
+  --wa-form-control-padding-inline: var(--ha-space-2, 8px);
 }
 
 @media (max-width: 600px) {

@@ -35,6 +35,7 @@ const {
   SLOW_HINT_MS,
   LOAD_TIMEOUT_MS,
 } = await import(`./chat_cache.js${CACHE}`);
+const { createSearchState, clearSearchFilter, searchQuery } = await import(`./chat_search.js${CACHE}`);
 const {
   HISTORY_PAGE_SIZE,
   HISTORY_SCROLL_THRESHOLD,
@@ -48,13 +49,8 @@ const {
 } = await import(`./chat_history.js${CACHE}`);
 const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
 const {
-  swipeStart,
-  swipeMove,
   swipeDirOf,
   swipeStepOf,
-  swipeTrack,
-  swipeVelocity,
-  swipeRelease,
   swipeFrame,
   swipeSnapTarget,
   swipeSnapMs,
@@ -68,11 +64,11 @@ const {
   SWIPE_PEEK_STORE_MAX,
   SWIPE_SNAP_EASING,
   swipeOrder,
-  createSwipeCarousel,
+  sharedSwipeCarousel,
+  bindComposerSwipe,
   swipeNudgeFrames,
   wantsSwipeHint,
   SWIPE_HINT_KEY,
-  SWIPE_CLICK_BLOCK_MS,
   SWIPE_NUDGE_MS,
 } = await import(`./chat_swipe.js${CACHE}`);
 const { paintRowUnread: paintUnreadMark, unreadRowIds } = await import(`./unread_marks.js${CACHE}`);
@@ -129,7 +125,8 @@ const {
 } = await import(
   `./steer_state.js${CACHE}`
 );
-const { reviewBlocks, blockMeta } = await import(`./approval_review.js${CACHE}`);
+const { reviewBlocks, blockMeta, reasonView } = await import(`./approval_review.js${CACHE}`);
+const { upgradeSelect, haSelectReady } = await import(`./ha_select.js${CACHE}`);
 const {
   PENDING_POLL_MS,
   sameApproval,
@@ -144,11 +141,19 @@ const {
   closeAction,
   badgeCount,
   dismissUrl,
+  grantHint,
+  grantContent,
+  approvalJob,
+  WITHDRAWN,
+  REPLACE_WINDOW_MS,
+  replacedEntry,
+  approvalSig,
 } = await import(
   `./pending_approvals.js${CACHE}`
 );
 const { IMAGE_ACCEPT, FILE_ACCEPT, ATTACH_ITEMS, wantsAttachMenu, menuKey } = await import(`./attach_menu.js${CACHE}`);
 const { noticeOf, noticeRows, noticeSignature, busyIds, shouldFollow } = await import(`./job_notice.js${CACHE}`);
+const { PRESENCE_CHECK_MS, newClientId, presenceState, createPresence } = await import(`./presence.js${CACHE}`);
 const {
   isNewChatEvent,
   suggestionOf,
@@ -233,6 +238,54 @@ async function authFetch(url, init = {}, getToken = null, timeoutMs = 0) {
   } finally {
     limit?.done();
   }
+}
+
+// Push notifications (push_notify.py): while this document is visible, Home Assistant sends this
+// user no push. One reporter per page, started by the first mount and kept while the module
+// stays loaded (also on other HA panels, after the panel UI is torn down). Mounted chat UIs
+// register which chat they show, so opening a chat clears its notification on the phone.
+const pagePresence = createPresence(newClientId());
+const presenceViews = new Set();
+let pagePresenceOn = false;
+
+function sendPagePresence(body) {
+  if (!body) return;
+  authFetch(`${API}/presence`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: true,
+  })
+    .then((response) => {
+      if (!response?.ok) pagePresence.failed();
+    })
+    .catch(() => pagePresence.failed());
+}
+
+function currentPagePresence() {
+  let shown = { sessionId: "", chatVisible: false, otherPage: false };
+  for (const view of presenceViews) {
+    const state = view();
+    if (state?.sessionId && state.chatVisible && !state.otherPage) {
+      shown = state;
+      break;
+    }
+  }
+  return presenceState({ ...shown, pageVisible: document.visibilityState === "visible" });
+}
+
+function reportPagePresence() {
+  sendPagePresence(pagePresence.next(currentPagePresence()));
+}
+
+function startPagePresence() {
+  if (pagePresenceOn) return;
+  pagePresenceOn = true;
+  window.setInterval(reportPagePresence, PRESENCE_CHECK_MS);
+  document.addEventListener("visibilitychange", reportPagePresence);
+  window.addEventListener("focus", reportPagePresence);
+  window.addEventListener("pageshow", reportPagePresence);
+  window.addEventListener("pagehide", () => sendPagePresence(pagePresence.leave()));
 }
 
 // The open chat's messages, asked for the moment the panel opens, in parallel with everything else.
@@ -1250,6 +1303,9 @@ export async function mountAiWorkspace(root, options = {}) {
           <div class="nav-action">
             <div class="nav-search" hidden>
               <input type="search" class="nav-search-input" placeholder="${t("search_chats")}" aria-label="${t("search_chats")}" autocomplete="off" enterkeyhint="search">
+              <button type="button" class="nav-search-clear" aria-label="${t("clear_search")}" title="${t("clear_search")}" hidden>
+                <ha-icon icon="mdi:close"></ha-icon>
+              </button>
             </div>
             <ha-button class="new-chat" size="s" variant="brand" appearance="accent">
               <ha-svg-icon slot="start" path="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"></ha-svg-icon>
@@ -1357,6 +1413,12 @@ export async function mountAiWorkspace(root, options = {}) {
   const searchOpen = root.querySelector(".search-open");
   const searchBox = root.querySelector(".nav-search");
   const searchInput = root.querySelector(".nav-search-input");
+  const searchClear = root.querySelector(".nav-search-clear");
+  // Sidebar search (chat_search.js): the list on screen and the newest list request.
+  const searchState = createSearchState();
+  let searchTimer = 0;
+  let searchBlurHiddenAt = 0;
+  const MIN_CHATS_FOR_SEARCH = 2;
   const titleEl = root.querySelector(".title");
   const bannerEl = root.querySelector(".banner");
   const form = root.querySelector(".composer");
@@ -1420,14 +1482,12 @@ export async function mountAiWorkspace(root, options = {}) {
   // Swipe between chats, a carousel over all chats (set up next to the composer handlers below).
   let swipeChats = true;
   let swipeReady = false;
-  let swipe = null;
-  let swipeClickBlock = 0;
   let swipeToastTimer = 0;
   let swipeHintShown = false;
   let swipeOpening = "";
   let swipeDrag = null;
   let swipeSettling = false;
-  const swipeCarousel = createSwipeCarousel();
+  const swipeCarousel = sharedSwipeCarousel();
   // Newest pages of neighbouring chats for the swipe preview (memory only, chat_swipe.js).
   const peekStore = createPeekStore();
   const peekLoads = new Map();
@@ -1473,6 +1533,8 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function setNavOpen(open) {
+    // A closed sidebar leaves the search: reopened, it shows all chats.
+    if (!open && wrap.classList.contains("nav-open")) setSearchOpen(false);
     wrap.classList.toggle("nav-open", Boolean(open));
     if (scrim) scrim.hidden = !open;
     syncToggleLabels();
@@ -1507,6 +1569,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const collapsed = !wrap.classList.contains("nav-collapsed");
+    if (collapsed) setSearchOpen(false);
     wrap.classList.toggle("nav-collapsed", collapsed);
     localStorage.setItem(NAV_KEY, collapsed ? "1" : "0");
     syncToggleLabels();
@@ -2479,6 +2542,8 @@ export async function mountAiWorkspace(root, options = {}) {
   // no path (live replay, session list, pending poll, elicitation event) builds them again.
   const settledApprovals = new Map();
   const dismissedApprovals = new Set();
+  // Where a withdrawn card of a job stood (job -> { at, parent, next }): its replacement goes there.
+  const withdrawnSlots = new Map();
 
   function approvalTarget(worker) {
     const host = worker.user ? `${worker.user}@${worker.host}` : worker.host || "";
@@ -2502,7 +2567,8 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function approvalField(field) {
-    const row = document.createElement("label");
+    // A choice field is a div: the HA dropdown replacing its select must not sit inside a <label>.
+    const row = document.createElement(field.kind === "enum" ? "div" : "label");
     row.className = "approval-field";
     const name = document.createElement("span");
     name.className = "approval-field-name";
@@ -2522,6 +2588,7 @@ export async function mountAiWorkspace(root, options = {}) {
         input.append(new Option((field.labels || [])[index] || value, value));
       });
       if (field.default != null) input.value = String(field.default);
+      input.setAttribute("aria-label", name.textContent);
       row.append(name, input);
     } else if (field.kind === "number" || field.kind === "integer") {
       input = document.createElement("input");
@@ -2563,7 +2630,21 @@ export async function mountAiWorkspace(root, options = {}) {
       if (field.kind === "number" || field.kind === "integer") return Number(value);
       return value;
     };
+    if (field.kind === "enum") upgradeApprovalSelect(input, name);
     return { row, read, field, error };
+  }
+
+  // Elicitation choices: HA's ha-select (floating label, anchored menu) once it is defined.
+  function upgradeApprovalSelect(select, name) {
+    const upgrade = () => upgradeSelect(select, { label: name.textContent, className: "approval-ha-select", hide: [name] });
+    if (haSelectReady()) {
+      upgrade();
+      return;
+    }
+    void ensureHaComponents(["ha-select"]);
+    customElements.whenDefined("ha-select").then(() => {
+      if (haSelectReady()) upgrade();
+    });
   }
 
   let approvalBlockSeq = 0;
@@ -2651,6 +2732,52 @@ export async function mountAiWorkspace(root, options = {}) {
     return box;
   }
 
+  // "Why approval:" under the command/script (agent-worker 0.7.9+ readonly_reason); null without it.
+  function approvalReason(data) {
+    const view = reasonView(data);
+    if (!view) return null;
+    const line = document.createElement("div");
+    line.className = "approval-hint approval-reason";
+    const label = document.createElement("span");
+    label.className = "approval-reason-label";
+    label.textContent = `${t("approval_why")} `;
+    const text = document.createElement("span");
+    text.className = "approval-reason-text";
+    const draw = (open) => {
+      text.replaceChildren();
+      if (!open) {
+        text.textContent = view.preview;
+        return;
+      }
+      text.append(document.createTextNode(view.text));
+      if (view.command) {
+        const code = document.createElement("code");
+        code.textContent = view.command;
+        text.append(document.createTextNode(view.text ? " " : ""), code);
+      }
+    };
+    draw(!view.cut);
+    line.append(label, text);
+    if (view.cut) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "approval-expand approval-reason-more";
+      more.setAttribute("aria-expanded", "false");
+      more.textContent = t("approval_reason_more");
+      more.addEventListener("click", (event) => {
+        // The card sits in the composer form: this click must not send the message.
+        event.preventDefault();
+        event.stopPropagation();
+        const open = more.getAttribute("aria-expanded") !== "true";
+        draw(open);
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? t("approval_show_less") : t("approval_reason_more");
+      });
+      line.append(" ", more);
+    }
+    return line;
+  }
+
   function approvalCard(data) {
     const card = document.createElement("div");
     card.className = "approval-card";
@@ -2668,7 +2795,16 @@ export async function mountAiWorkspace(root, options = {}) {
     close.setAttribute("aria-label", t("approval_dismiss"));
     close.title = t("approval_dismiss");
     close.textContent = "×";
-    head.append(icon, title, close);
+    head.append(icon, title);
+    if (data._changed) {
+      // The worker replaced its earlier approval of this job (changed command): shown in its place.
+      const changed = document.createElement("span");
+      changed.className = "approval-changed";
+      changed.textContent = t("approval_changed");
+      changed.title = t("approval_changed_hint");
+      head.append(changed);
+    }
+    head.append(close);
     card.setAttribute("aria-label", title.textContent);
     const from = document.createElement("div");
     from.className = "approval-from";
@@ -2700,6 +2836,8 @@ export async function mountAiWorkspace(root, options = {}) {
         body.append(cmdLabel, cmd);
       }
       blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
+      const why = approvalReason(data);
+      if (why) body.append(why);
       if (worker.job_id) {
         const job = document.createElement("div");
         job.className = "approval-hint";
@@ -2715,6 +2853,8 @@ export async function mountAiWorkspace(root, options = {}) {
         body.append(message);
       }
       blocks.forEach((view) => body.append(approvalBlock(view, data.id)));
+      const why = approvalReason(data);
+      if (why) body.append(why);
       if (data.review?.outro) {
         const outro = document.createElement("div");
         outro.className = "approval-message";
@@ -2726,6 +2866,8 @@ export async function mountAiWorkspace(root, options = {}) {
       message.className = "approval-message";
       message.textContent = data.message;
       body.append(message);
+      const why = approvalReason(data);
+      if (why) body.append(why);
     }
     // MCP URL mode: the full link, opened only by the user's own click.
     const link = !worker && /^https?:\/\/\S+$/i.test(String(data.url || "")) ? String(data.url) : "";
@@ -2739,7 +2881,10 @@ export async function mountAiWorkspace(root, options = {}) {
       body.append(anchor);
     }
     const flag = data.approval_field || "";
-    const inputs = (data.fields || []).filter((field) => field.name !== flag).map(approvalField);
+    const grantName = data.grant_field || "";
+    const inputs = (data.fields || [])
+      .filter((field) => field.name !== flag && field.name !== grantName)
+      .map(approvalField);
     if (inputs.length) {
       const form = document.createElement("div");
       form.className = "approval-form";
@@ -2771,6 +2916,7 @@ export async function mountAiWorkspace(root, options = {}) {
       button.setAttribute("appearance", "plain");
       button.className = "approval-allow approval-allow-scope";
       button.textContent = t(`approval_allow_${option.scope}`);
+      if (option.scope === "job_host") button.title = grantHint(data, t);
       button.dataset.scope = option.scope;
       return button;
     });
@@ -2922,11 +3068,41 @@ export async function mountAiWorkspace(root, options = {}) {
     for (const other of approvalCards.values()) {
       if (!other.closed && other.data.id !== data.id && sameApproval(other.data, data)) return;
     }
+    const parent = where === "elsewhere" && pendingEl ? pendingEl : approvalsEl;
+    // A new approval of a job whose earlier one the worker withdrew: in the old card's place.
+    const candidates = [...approvalCards.values()].map((other) => ({
+      id: other.data.id,
+      job: approvalJob(other.data),
+      sig: approvalSig(other.data),
+      closed: !!other.closed,
+      status: other.closedStatus || "",
+      closedAt: other.closedAt || 0,
+      busy: !!other.busy,
+      entry: other,
+    }));
+    const old = replacedEntry(data, candidates)?.entry || null;
+    const job = approvalJob(data);
+    let slot = null;
+    if (old && old.card.parentNode === parent) {
+      slot = { replace: old.card };
+    } else if (job && withdrawnSlots.has(job)) {
+      const kept = withdrawnSlots.get(job);
+      if (kept.parent === parent && Date.now() - kept.at < REPLACE_WINDOW_MS) slot = { next: kept.next };
+    }
+    if (job) withdrawnSlots.delete(job);
+    if (old) {
+      approvalCards.delete(old.data.id);
+      if (!old.closed) rememberSettled(settledApprovals, { ...old.data, status: "resolved" });
+      if (!slot?.replace) old.card.remove();
+    }
+    const changed = !!(data.replaces || old || slot);
     const shown = where === "elsewhere" ? { ...data, _origin: originLabel(data, t) } : data;
-    const entry = approvalCard({ ...shown, _seen: performance.now() });
+    const entry = approvalCard({ ...shown, _seen: performance.now(), _changed: changed });
     entry.where = where;
     approvalCards.set(data.id, entry);
-    (where === "elsewhere" && pendingEl ? pendingEl : approvalsEl).append(entry.card);
+    if (slot?.replace) slot.replace.replaceWith(entry.card);
+    else if (slot && slot.next && slot.next.parentNode === parent) parent.insertBefore(entry.card, slot.next);
+    else parent.append(entry.card);
     syncApprovalTimer(entry);
     syncApprovalsShown();
     if (nearBottom()) followBottom();
@@ -2943,6 +3119,8 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     entry.closed = true;
+    entry.closedStatus = status;
+    entry.closedAt = Date.now();
     rememberSettled(settledApprovals, { ...entry.data, status });
     entry.buttons.forEach((button) => {
       button.disabled = true;
@@ -2957,6 +3135,10 @@ export async function mountAiWorkspace(root, options = {}) {
     const remove = () => {
       if (approvalCards.get(id) !== entry) return;
       approvalCards.delete(id);
+      const job = approvalJob(entry.data);
+      if (job && WITHDRAWN.has(status) && entry.card.parentNode) {
+        withdrawnSlots.set(job, { at: Date.now(), parent: entry.card.parentNode, next: entry.card.nextSibling });
+      }
       entry.card.remove();
       syncApprovalsShown();
     };
@@ -3051,7 +3233,7 @@ export async function mountAiWorkspace(root, options = {}) {
       response = await apiFetch(`${API}/approvals/${encodeURIComponent(entry.data.id)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(answerBody(action, content, scope)),
+        body: JSON.stringify(answerBody(action, action === "accept" ? grantContent(entry.data, content, scope) : content, scope)),
       });
       body = response ? await response.json().catch(() => null) : null;
     } catch (_error) {
@@ -3621,11 +3803,12 @@ export async function mountAiWorkspace(root, options = {}) {
     return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
   }
 
-  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): heading without
-  // a close X (HA's confirm look), one sentence, buttons bottom right; centered on phones too (type
-  // "alert"). The brief goes in as it is and the new chat is titled like every new chat. A suggestion
-  // naming an existing chat asks "Continue in <chat>?" first; "New chat" switches the dialog to the
-  // new-chat question. Cancel, Escape and the backdrop only close it (the suggestion stays).
+  // A small confirm dialog in the look of the history's rollback confirm (askConfirm): close X and
+  // heading in one row (HA's dialog header), one sentence, only the action buttons bottom right in one
+  // row; centered on phones too (type "alert"). The brief goes in as it is and the new chat is titled
+  // like every new chat. A suggestion naming an existing chat asks "Continue in <chat>?" first; "New
+  // chat" switches the dialog to the new-chat question. The X, Escape and the backdrop only close it
+  // (the suggestion stays); there is no Cancel button.
   function openNewChatDialog(state, { bubble = null, hint = null } = {}) {
     const owner = sessionId;
     if (!owner) return;
@@ -3635,12 +3818,11 @@ export async function mountAiWorkspace(root, options = {}) {
     dialog.setAttribute("width", "small");
     dialog.setAttribute("type", "alert");
     dialog.classList.add("new-chat-dialog");
-    const setHeading = confirmHeading(dialog, "");
     const copy = document.createElement("p");
     copy.className = "dialog-copy";
     const footer = document.createElement("ha-dialog-footer");
     footer.slot = "footer";
-    // The plain buttons share one slot that may wrap to a second row on a narrow screen.
+    // The plain buttons share one slot; with the primary button they stay in one row (chat.css).
     const plain = document.createElement("div");
     plain.className = "new-chat-actions";
     plain.slot = "secondaryAction";
@@ -3656,10 +3838,6 @@ export async function mountAiWorkspace(root, options = {}) {
       item.addEventListener("click", onClick);
       return item;
     };
-    // Cancel, Escape and the backdrop only close it (a suggestion stays).
-    const cancel = button(t("cancel"), () => {
-      dialog.open = false;
-    });
     const toNew = button(t("new_chat_choice_new"), () => render("new"));
     const background = button(t("new_chat_background"), () => start(true));
     const go = button(t("new_chat_switch"), () => start(false), true);
@@ -3669,14 +3847,14 @@ export async function mountAiWorkspace(root, options = {}) {
     function render(next) {
       mode = next;
       const view = confirmView(state, { mode, existing });
-      setHeading(t(view.heading));
+      dialog.setAttribute("header-title", t(view.heading));
       let text = view.text.key === "new_chat_confirm_existing"
         ? t(view.text.key, { title: shortTitle(displayTitle(view.text.title), 48) })
         : t(view.text.key, { topic: shortTitle(view.text.topic, 60) });
       const when = view.lastActive ? lastActive(view.lastActive, { locale: speechLanguage() }) : "";
       if (when) text += ` (${t("new_chat_last_active", { time: when })})`;
       copy.textContent = text;
-      plain.replaceChildren(cancel, ...(view.actions.includes("new") ? [toNew, background] : [background]));
+      plain.replaceChildren(...(view.actions.includes("new") ? [toNew, background] : [background]));
       sync();
     }
     function sync() {
@@ -5512,6 +5690,13 @@ export async function mountAiWorkspace(root, options = {}) {
     return list;
   }
 
+  // "gpt-5 · shut down → gpt-6.2-sol": deprecated or shut-down models keep their id, marked.
+  function modelOptionText(name, life) {
+    if (!life?.state) return name;
+    const mark = t(life.state === "retired" ? "model_retired" : "model_deprecated");
+    return life.replacement ? `${name} · ${mark} → ${life.replacement}` : `${name} · ${mark}`;
+  }
+
   async function renderModelPicker() {
     if (!modelMenu || !modelLabel) return;
     const id = selectedAgent();
@@ -5527,12 +5712,13 @@ export async function mountAiWorkspace(root, options = {}) {
     if (current && !names.includes(current)) names.unshift(current);
     modelLabel.textContent = current;
     modelMenu.querySelectorAll("ha-dropdown-item").forEach((node) => node.remove());
+    const lifecycle = body?.lifecycle || {};
     for (const name of names) {
       const option = document.createElement("ha-dropdown-item");
       option.value = name;
       option.selected = name === current;
       if (name === current) option.setAttribute("selected", "");
-      option.textContent = name;
+      option.textContent = modelOptionText(name, lifecycle[name]);
       modelMenu.appendChild(option);
     }
   }
@@ -5556,9 +5742,6 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   let providerRetry = 0;
-  let sessionsLoad = 0;
-  let searchTimer = 0;
-  const MIN_CHATS_FOR_SEARCH = 2;
 
   async function loadProviders() {
     const response = await apiFetch(`${API}/providers`);
@@ -5698,50 +5881,26 @@ export async function mountAiWorkspace(root, options = {}) {
     });
   }
 
-  // A pure confirm in Home Assistant's own look (its "Delete automation?" box): heading, no close X.
-  // The own ha-dialog-header replaces the default one (which carries the X); header-title stays as the
-  // accessible name. Escape and the backdrop still close the dialog, the same as Cancel.
-  function confirmHeading(dialog, title) {
-    const header = document.createElement("ha-dialog-header");
-    header.slot = "header";
-    const heading = document.createElement("span");
-    heading.slot = "title";
-    heading.className = "confirm-title";
-    header.append(heading);
-    dialog.append(header);
-    const set = (text) => {
-      heading.textContent = text;
-      dialog.setAttribute("header-title", text);
-    };
-    set(title);
-    return set;
-  }
-
+  // A simple confirm: close X and heading in one row (HA's dialog header), one sentence, only the red
+  // action button bottom right. The X, Escape and the backdrop cancel; there is no Cancel button.
   function askConfirm(title, body, confirmLabel) {
     return new Promise((resolve) => {
       const dialog = document.createElement("ha-dialog");
+      dialog.setAttribute("header-title", title);
       dialog.setAttribute("width", "small");
       dialog.setAttribute("type", "alert");
-      confirmHeading(dialog, title);
       const copy = document.createElement("p");
       copy.className = "dialog-copy";
       copy.textContent = body;
       const footer = document.createElement("ha-dialog-footer");
       footer.slot = "footer";
-      const cancel = document.createElement("ha-button");
-      cancel.setAttribute("appearance", "plain");
-      cancel.slot = "secondaryAction";
-      cancel.textContent = t("cancel");
       const ok = document.createElement("ha-button");
       ok.setAttribute("variant", "danger");
       ok.slot = "primaryAction";
       ok.textContent = confirmLabel;
-      footer.append(cancel, ok);
+      footer.append(ok);
       dialog.append(copy, footer);
       let confirmed = false;
-      cancel.addEventListener("click", () => {
-        dialog.open = false;
-      });
       ok.addEventListener("click", () => {
         confirmed = true;
         dialog.open = false;
@@ -6001,7 +6160,7 @@ export async function mountAiWorkspace(root, options = {}) {
 
   async function refreshSessions() {
     if (compact || !sessionsEl) return;
-    if (document.visibilityState === "hidden" || searchInput?.value.trim()) {
+    if (document.visibilityState === "hidden" || searchActive()) {
       scheduleSessionsPoll(cachedSessions);
       return;
     }
@@ -6011,7 +6170,7 @@ export async function mountAiWorkspace(root, options = {}) {
       return;
     }
     const sessions = await response.json();
-    if (searchInput?.value.trim()) return;
+    if (searchActive()) return;
     const shown = [...sessionsEl.querySelectorAll(".session-row")].map((row) => ({
       id: row.dataset.sessionId,
       title: row.dataset.title,
@@ -6138,6 +6297,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     sessionsEl.replaceChildren(frag);
     sessionsEl.removeAttribute("aria-busy");
+    searchState.painted(query);
     selectSessionRow(sessionId);
     syncSearchIcon();
   }
@@ -6145,21 +6305,36 @@ export async function mountAiWorkspace(root, options = {}) {
   async function loadSessions() {
     if (compact || !sessionsEl) return;
     closeSessionMenu();
-    const query = searchInput?.value.trim() || "";
+    window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    // A hidden box never filters (also not with text left in the field).
+    const query = searchBox && !searchBox.hidden ? searchQuery(searchInput?.value) : "";
     if (!query && cachedSessions.length && sessionsEl.querySelector(".session-skeleton")) {
       paintSessionList(cachedSessions);
     }
-    const mark = ++sessionsLoad;
-    const response = await apiFetch(`${API}/sessions${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+    // Aborts the request before: a slower answer for an older search must not replace a newer one.
+    const ticket = searchState.begin(query);
+    const response = await apiFetch(
+      `${API}/sessions${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+      ticket.signal ? { signal: ticket.signal } : {},
+    );
+    if (!searchState.current(ticket)) return;
     if (!response?.ok) {
+      searchState.done(ticket);
       // Do not leave the placeholder rows up when the list cannot load.
-      if (mark === sessionsLoad && sessionsEl.querySelector(".session-skeleton")) sessionsEl.replaceChildren();
+      if (sessionsEl.querySelector(".session-skeleton")) sessionsEl.replaceChildren();
       sessionsEl.removeAttribute("aria-busy");
       return;
     }
-    const sessions = await response.json();
-    // A slower answer for an older search must not replace a newer one.
-    if (mark !== sessionsLoad) return;
+    let sessions;
+    try {
+      sessions = await response.json();
+    } catch {
+      sessions = null;
+    }
+    if (!searchState.current(ticket)) return;
+    searchState.done(ticket);
+    if (!Array.isArray(sessions)) return;
     if (!query) {
       cachedSessions = sessions;
       writeSessionCache(sessions);
@@ -6174,33 +6349,54 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   }
 
-  // Rows only count all chats while nothing filters them, and an active search keeps its way out.
+  // A search filters the rows (or is about to): the full-list poll waits.
+  function searchActive() {
+    return searchState.filtered || Boolean(searchBox && !searchBox.hidden && searchQuery(searchInput?.value));
+  }
+
+  // Rows only count all chats while nothing filters them.
   function syncSearchIcon() {
     if (!searchOpen || !searchBox || !searchInput) return;
-    if (!searchBox.hidden || searchInput.value.trim()) return;
+    if (!searchBox.hidden || searchState.filtered) return;
     searchOpen.hidden = sessionsEl.querySelectorAll(".session-row").length <= MIN_CHATS_FOR_SEARCH;
   }
 
+  function syncSearchClear() {
+    if (searchClear) searchClear.hidden = !searchInput?.value;
+  }
+
+  // Back to all chats right away: the cached full list now, a fresh one behind it; any search
+  // request still on its way is aborted and ignored.
+  function dropSearchFilter() {
+    const pending = Boolean(searchTimer);
+    window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    const next = clearSearchFilter(searchState, { pending, cached: cachedSessions });
+    if (next.paint) paintSessionList(next.paint);
+    if (next.reload) loadSessions();
+    else syncSearchIcon();
+  }
+
+  // Closed means empty: no filter stays behind a hidden box, and reopening starts empty.
   function setSearchOpen(open) {
     if (!searchBox || !searchInput) return;
     searchBox.hidden = !open;
     searchOpen?.setAttribute("aria-pressed", open ? "true" : "false");
-    window.clearTimeout(searchTimer);
     if (open) {
       searchInput.focus({ preventScroll: true });
       return;
     }
-    const filtered = Boolean(searchInput.value.trim());
-    searchInput.value = "";
-    if (filtered) loadSessions();
-    else syncSearchIcon();
+    if (searchInput.value) searchInput.value = "";
+    syncSearchClear();
+    dropSearchFilter();
   }
 
-  // The filter stays on: picking a result also takes focus from the box.
-  function hideSearch() {
-    searchBox.hidden = true;
-    searchOpen?.setAttribute("aria-pressed", searchInput.value.trim() ? "true" : "false");
-    syncSearchIcon();
+  // Focus left the box: an empty box closes, a box with a query stays open with its results
+  // (picking a result or scrolling them must not lose the filter, nor hide it).
+  function searchLostFocus() {
+    if (searchQuery(searchInput.value)) return;
+    searchBlurHiddenAt = Date.now();
+    setSearchOpen(false);
   }
 
   // Keeps the box focused, so a click on the icon closes it instead of hiding and reopening it.
@@ -6211,17 +6407,33 @@ export async function mountAiWorkspace(root, options = {}) {
       setSearchOpen(true);
       return;
     }
+    // Touch: the tap on the icon first took focus from the empty box and closed it already.
+    if (searchBox.hidden && Date.now() - searchBlurHiddenAt < 400) return;
     setSearchOpen(searchBox.hidden);
   });
   searchInput?.addEventListener("input", () => {
+    syncSearchClear();
     window.clearTimeout(searchTimer);
+    searchTimer = 0;
+    // Emptied (also by the field's own ✕): all chats at once, no waiting.
+    if (!searchQuery(searchInput.value)) {
+      dropSearchFilter();
+      return;
+    }
     searchTimer = window.setTimeout(loadSessions, 200);
+  });
+  searchClear?.addEventListener("mousedown", (event) => event.preventDefault());
+  searchClear?.addEventListener("click", () => {
+    searchInput.value = "";
+    syncSearchClear();
+    dropSearchFilter();
+    searchInput.focus({ preventScroll: true });
   });
   searchInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
-      window.clearTimeout(searchTimer);
+      // Search now and put the keyboard away; the box stays open with the results.
       loadSessions();
-      hideSearch();
+      searchInput.blur();
       return;
     }
     if (event.key !== "Escape") return;
@@ -6230,7 +6442,7 @@ export async function mountAiWorkspace(root, options = {}) {
   });
   searchInput?.addEventListener("blur", () => {
     // Switching tab or window is not leaving the search.
-    if (!searchBox.hidden && document.hasFocus()) hideSearch();
+    if (!searchBox.hidden && document.hasFocus()) searchLostFocus();
   });
 
   async function createSession() {
@@ -6265,7 +6477,8 @@ export async function mountAiWorkspace(root, options = {}) {
 
   async function openSession(id, fromUrl = false) {
     // Opened by other means (chat list, link, back button): the next swipe takes a fresh order.
-    if (id !== swipeOpening && id !== sessionId) swipeCarousel.reset();
+    // Not the first chat of a (re)mount: the page-wide carousel goes on where it stood.
+    if (id !== swipeOpening && sessionId && id !== sessionId) swipeCarousel.reset();
     swipeOpening = "";
     const work = loadSession(id, fromUrl);
     sessionLoad = work.then(() => {}, () => {});
@@ -8688,7 +8901,7 @@ export async function mountAiWorkspace(root, options = {}) {
   function swipeChatsList() {
     const rows = [...(sessionsEl?.querySelectorAll(".session-row") || [])];
     const at = new Map(cachedSessions.map((session) => [String(session?.id || ""), session?.updated_at || ""]));
-    if (rows.length && !searchInput?.value.trim()) {
+    if (rows.length && !searchState.filtered) {
       return rows.map((row) => ({
         id: row.dataset.sessionId,
         pinned: row.dataset.pinned === "1",
@@ -8714,6 +8927,13 @@ export async function mountAiWorkspace(root, options = {}) {
     return Boolean(swipeRow(id)) || cachedSessions.some((session) => session?.id === id);
   }
 
+  // The unread dot as shown in the sidebar (or the cached list while a search filters the rows).
+  function swipeUnread(id) {
+    const row = swipeRow(id);
+    if (row) return row.dataset.unread === "1";
+    return Boolean(cachedSessions.find((session) => session?.id === id)?.unread);
+  }
+
   function swipeRow(id) {
     return sessionsEl?.querySelector(`.session-row[data-session-id="${id}"]`) || null;
   }
@@ -8723,20 +8943,8 @@ export async function mountAiWorkspace(root, options = {}) {
       currentId: freshChat ? "" : sessionId,
       build: (current) => swipeOrder(swipeChatsList(), current),
       exists: swipeExists,
+      unread: swipeUnread,
     };
-  }
-
-  function inSwipeArea(event) {
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-    let area = false;
-    for (const node of path) {
-      const cls = node?.classList;
-      if (!cls) continue;
-      if (cls.contains("attach-menu") || cls.contains("attach-row") || cls.contains("next-row")) return false;
-      if (cls.contains("composer-row") || cls.contains("composer-field")) area = true;
-      if (cls.contains("composer")) break;
-    }
-    return area;
   }
 
   // Newest page of a neighbour (and its usage line), fetched when a chat opens, at drag start and
@@ -9109,7 +9317,13 @@ export async function mountAiWorkspace(root, options = {}) {
     const peeks = {};
     for (const dir of ["right", "left"]) {
       const id = targets[swipeStepOf(dir)];
-      if (id) peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
+      if (!id) continue;
+      // A preview that fails to build costs the preview only, never the swipe itself.
+      try {
+        peeks[dir] = { id, el: ensureSwipePeek(id, rect, host) };
+      } catch (error) {
+        console.error("[ai_workspace] swipe preview failed:", error);
+      }
     }
     swipeDrag = { width: rect.width || 1, targets, peeks, dx: 0, raf: 0 };
     swipePrefetch(targets.next);
@@ -9333,75 +9547,21 @@ export async function mountAiWorkspace(root, options = {}) {
     openSession(id);
   }
 
-  form.addEventListener("pointerdown", (event) => {
-    swipe = null;
-    if (swipeSettling || swipeDrag) return;
-    if (!swipeAllowed() || !inSwipeArea(event)) return;
-    swipe = swipeStart({
-      enabled: true,
-      pointerType: event.pointerType,
-      isPrimary: event.isPrimary,
-      x: event.clientX,
-      y: event.clientY,
-      width: window.innerWidth || document.documentElement?.clientWidth || 0,
-      inputEmpty: composerEmpty(),
-    });
-    if (!swipe) return;
-    swipe.pointerId = event.pointerId;
-    swipe.samples = swipeTrack([], event.timeStamp || performance.now(), event.clientX);
-  }, { capture: true, passive: true });
-  form.addEventListener("pointermove", (event) => {
-    if (!swipe || event.pointerId !== swipe.pointerId) return;
-    const before = swipe.phase;
-    const samples = swipeTrack(swipe.samples, event.timeStamp || performance.now(), event.clientX);
-    swipe = { ...swipeMove(swipe, event.clientX, event.clientY), samples };
-    if (swipe.phase === "cancelled") {
-      if (before === "horizontal") cancelSwipeDrag();
-      swipe = null;
-      return;
-    }
-    if (swipe.phase !== "horizontal") return;
-    if (before !== "horizontal") beginSwipeDrag();
-    moveSwipeDrag(swipe.dx);
-  }, { capture: true, passive: true });
-  const endSwipe = (event) => {
-    if (!swipe || event.pointerId !== swipe.pointerId) return;
-    const state = swipe;
-    swipe = null;
-    if (state.phase !== "horizontal") return;
-    // A horizontal drag is never a tap on mic, attach or send.
-    swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS;
-    if (event.type === "pointercancel") {
-      cancelSwipeDrag();
-      return;
-    }
-    const moved = swipeMove(state, event.clientX, event.clientY);
-    const samples = swipeTrack(state.samples, event.timeStamp || performance.now(), event.clientX);
-    const release = swipeRelease({
-      dx: moved.dx,
-      dy: moved.dy,
-      width: swipeDrag?.width || chatEl.clientWidth,
-      velocity: swipeVelocity(samples),
-      hasTarget: Boolean(swipeTargetOf(swipeDirOf(moved.dx))),
-    });
-    if (release.commit) commitSwipeDrag(release.dir);
-    else cancelSwipeDrag(release.dir);
-  };
-  form.addEventListener("pointerup", endSwipe, { capture: true, passive: true });
-  form.addEventListener("pointercancel", endSwipe, { capture: true, passive: true });
-  // While the view follows the finger: no text selection, no scroll, no synthetic click/focus.
-  form.addEventListener("touchmove", (event) => {
-    if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
-  }, { capture: true, passive: false });
-  form.addEventListener("touchend", (event) => {
-    if (performance.now() < swipeClickBlock && event.cancelable) event.preventDefault();
-  }, { capture: true, passive: false });
-  form.addEventListener("click", (event) => {
-    if (performance.now() >= swipeClickBlock) return;
-    swipeClickBlock = 0;
-    event.preventDefault();
-    event.stopPropagation();
-  }, { capture: true });
+  // The listeners themselves live in chat_swipe.js (bindComposerSwipe, tested on the real composer
+  // markup of both variants); a throwing step is logged and the drag cancelled, never stuck.
+  const composerSwipe = bindComposerSwipe(form, {
+    allowed: swipeAllowed,
+    busy: () => swipeSettling || Boolean(swipeDrag),
+    inputEmpty: composerEmpty,
+    viewport: () => window.innerWidth || document.documentElement?.clientWidth || 0,
+    begin: beginSwipeDrag,
+    move: moveSwipeDrag,
+    hasTarget: (dir) => Boolean(swipeTargetOf(dir)),
+    width: () => swipeDrag?.width || chatEl.clientWidth,
+    commit: (dir) => commitSwipeDrag(dir),
+    cancel: (dir) => cancelSwipeDrag(dir || undefined),
+  });
+  teardown.push(() => composerSwipe.unbind());
   form.addEventListener("input", () => {
     if (!composerEmpty()) return;
     maybeSwipeHint();
@@ -10763,6 +10923,7 @@ export async function mountAiWorkspace(root, options = {}) {
         openPath: openHaPath,
         openChat: (id) => goToSession(id),
         confirm: askConfirm,
+        ensureHa: ensureHaComponents,
       });
     }
     await tasksPage.load();
@@ -10884,6 +11045,21 @@ export async function mountAiWorkspace(root, options = {}) {
     syncApprovalsShown();
   });
   startPendingPoll();
+
+  // Push notifications: the page-wide reporter (startPagePresence) keeps running after this UI
+  // is gone; this UI only tells it which chat is on screen (to clear its notification).
+  const presenceView = () => ({
+    sessionId,
+    chatVisible: chatVisible(),
+    otherPage: wrap.classList.contains("page-usage") || wrap.classList.contains("page-tasks"),
+  });
+  presenceViews.add(presenceView);
+  teardown.push(() => {
+    presenceViews.delete(presenceView);
+    reportPagePresence();
+  });
+  startPagePresence();
+  reportPagePresence();
   listen(window, "resize", () => {
     // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
     settleLayout();

@@ -375,12 +375,31 @@ class _ReplyText:
         return out
 
 
-def tool_end_event(name: str, label: str, note: Any, failed: bool) -> dict[str, Any]:
-    """The chat step for a finished tool call; failed (isError, refused, unreachable) marks it red."""
+def tool_end_event(
+    name: str, label: str, note: Any, failed: bool, jobs: list[str] | None = None
+) -> dict[str, Any]:
+    """The chat step for a finished tool call; failed (isError, refused, unreachable) marks it red.
+
+    ``jobs``: marks of the ended / approval-waiting worker jobs the result showed (job_followup.py).
+    """
     event: dict[str, Any] = {"type": "tool", "name": name, "phase": "end", "text": f"Finished {label}", "note": note}
     if failed:
         event["failed"] = True
+    if jobs:
+        event["jobs"] = list(jobs)
     return event
+
+
+def job_marks_of(name: str, result: Any) -> list[str]:
+    """Marks of the worker job states a job tool's full result shows (before it is shortened)."""
+    from .job_followup import is_job_tool, marks_in_result
+
+    if not is_job_tool(name):
+        return []
+    try:
+        return marks_in_result(result)
+    except Exception:  # noqa: BLE001 - only a notice more
+        return []
 
 
 class McpBundle:
@@ -1252,7 +1271,9 @@ class ApiProvider:
             rows = await self.hass.async_add_executor_job(self.store.list_messages, session.id)
         if token_mode_history_limit(mode) and rows:
             history = _history_messages(rows, mode, self._model(), self.settings, window, house_zone(self.hass))
-            history = with_prior_excerpt(history, rows, message)
+            if not tool_policy:
+                # Not for task runs (tool_policy): no excerpt from another chat, not even an earlier one.
+                history = with_prior_excerpt(history, rows, message)
         yield {"type": "status", "text": "Working"}
         if note and not _said_before(rows, note):
             # Once per chat, so the user knows why the agent cannot see the house.
@@ -1462,6 +1483,7 @@ class ApiProvider:
                     yield {"type": "tool", "name": name, "phase": "start", "text": f"Calling {label}..."}
                     worker = None
                     failed = False
+                    seen_jobs: list[str] = []
                     try:
                         outcome: dict[str, Any] = {}
                         async for step in self._tool_steps(mcp, name, args, on_tool, outcome):
@@ -1470,11 +1492,14 @@ class ApiProvider:
                         failed = tool_failed(result)
                         # Read before shortening: the worker's usage sits in the full result.
                         worker = worker_usage_event(mcp.original_name(name), args, result)
+                        seen_jobs = job_marks_of(mcp.original_name(name), result)
                         body = self._tool_body(result, name)
                     except _ERRORS as exc:
                         failed = True
                         body = self._public(exc)
-                    yield tool_end_event(name, label, tool_call_note(mcp.original_name(name), args, body), failed)
+                    yield tool_end_event(
+                        name, label, tool_call_note(mcp.original_name(name), args, body), failed, seen_jobs
+                    )
                     if worker is not None:
                         yield worker
                     messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": body})
@@ -1681,6 +1706,7 @@ class ApiProvider:
                     yield {"type": "tool", "name": name, "phase": "start", "text": f"Calling {label}..."}
                     worker = None
                     failed = False
+                    seen_jobs: list[str] = []
                     try:
                         outcome: dict[str, Any] = {}
                         async for step in self._tool_steps(mcp, name, args, on_tool, outcome):
@@ -1689,11 +1715,14 @@ class ApiProvider:
                         failed = tool_failed(result)
                         # Read before shortening: the worker's usage sits in the full result.
                         worker = worker_usage_event(mcp.original_name(name), args, result)
+                        seen_jobs = job_marks_of(mcp.original_name(name), result)
                         body = self._tool_body(result, name)
                     except _ERRORS as exc:
                         failed = True
                         body = self._public(exc)
-                    yield tool_end_event(name, label, tool_call_note(mcp.original_name(name), args, body), failed)
+                    yield tool_end_event(
+                        name, label, tool_call_note(mcp.original_name(name), args, body), failed, seen_jobs
+                    )
                     if worker is not None:
                         yield worker
                     results.append({"type": "tool_result", "tool_use_id": block.get("id"), "content": body})
@@ -1889,7 +1918,10 @@ class ApiProvider:
                 continue
             if stream and resp.status in {400, 404, 415, 422} and "stream" in low:
                 raise _StreamUnsupported
-            raise ApiError(resp.status, _friendly_api_error(resp.status, text))
+            from .model_lifecycle import with_gone_hint
+
+            # A shut-down model: name its replacement (the agent's repair can switch to it).
+            raise ApiError(resp.status, with_gone_hint(self._model(), resp.status, _friendly_api_error(resp.status, text)))
         raise ApiError(last_status or 429, _friendly_api_error(last_status or 429, last))
 
     async def _post(

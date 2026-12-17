@@ -126,27 +126,39 @@ API_SHORT_LABELS = {
     API_COMPATIBLE: "OpenAI-compatible",
 }
 _API_DEFAULT_MODEL = {
-    API_OPENAI: "gpt-5",
+    API_OPENAI: "gpt-6.2-sol",
     API_ANTHROPIC: "claude-sonnet-5-5",
     API_GEMINI: "gemini-3.8-flash",
     API_DEEPSEEK: "deepseek-flash",
     API_QWEN: "qwen3.7-plus",
     API_XAI: "grok-4.7",
-    API_OPENROUTER: "openai/gpt-5",
+    API_OPENROUTER: "openai/gpt-6.2-sol",
     API_OLLAMA: "llama3.2",
     API_AZURE: "",
-    API_COMPATIBLE: "gpt-5",
+    API_COMPATIBLE: "gpt-6.2-sol",
 }
+# Favourites, in this order at the top of every model list (model_list.rank_models).
 # OpenRouter, Azure, and custom OpenAI-compatible servers stay free-text.
+# Shutdown dates and replacements: model_lifecycle.json (scripts/sync_model_prices.py).
 _API_MODEL_CHOICES = {
-    "cursor": ["composer-2.5"],
-    "claude": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
-    API_OPENAI: ["gpt-5", "gpt-6-astra", "gpt-6.1-sol", "gpt-5-mini", "gpt-4.1"],
-    API_ANTHROPIC: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-sonnet-4-5"],
-    API_GEMINI: ["gemini-3.8-flash", "gemini-2.5-pro", "gemini-2.5-flash"],
-    API_DEEPSEEK: ["deepseek-flash", "deepseek-v4-pro", "deepseek-chat"],
-    API_QWEN: ["qwen3.7-plus", "qwen3.8-max", "qwen3.8-flash", "qwen-plus"],
-    API_XAI: ["grok-4.7", "grok-4.3", "grok-4"],
+    "cursor": ["composer-2.5", "claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.6-sol", "gemini-4-carbon", "grok-4.7"],
+    # Claude Code aliases follow the newest model of each tier; pinned ids below them.
+    "claude": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+    ],
+    API_OPENAI: ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"],
+    API_ANTHROPIC: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
+    API_GEMINI: ["gemini-3.8-flash", "gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+    API_DEEPSEEK: ["deepseek-flash", "deepseek-v4-pro"],
+    API_QWEN: ["qwen3.7-plus", "qwen3.8-max", "qwen3.8-flash"],
+    API_XAI: ["grok-4.7", "grok-4.6", "grok-4.5"],
     API_OLLAMA: ["llama3.2", "llama3.1", "qwen2.5", "mistral", "gemma3"],
 }
 _API_DEFAULT_BASE = {
@@ -171,6 +183,16 @@ CLOUD_ONLY_MODELS = frozenset(
             if kind not in {API_OLLAMA, "cursor"}
             for name in names
         ],
+        # Former defaults and picks, so a saved one still counts as a cloud model.
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-6-astra",
+        "gpt-6.1-sol",
+        "openai/gpt-5",
+        "claude-sonnet-4-5",
+        "deepseek-chat",
+        "grok-4.3",
+        "grok-4",
         "gpt-4.1",
         "gpt-4o",
         "gpt-4o-mini",
@@ -312,6 +334,13 @@ CONF_BUSY_INPUT = "busy_input"
 # New worker approvals while no AI Workspace page is visible: off, notification, push.
 CONF_APPROVAL_NOTIFY = "approval_notify"
 CONF_JOB_FOLLOWUP = "job_followup"
+# Push to the companion app when something happens in a chat nobody looks at (push_notify.py).
+CONF_PUSH_NOTIFY = "push_notify"
+CONF_PUSH_REPLIES = "push_replies"
+CONF_PUSH_JOBS = "push_jobs"
+CONF_PUSH_APPROVALS = "push_approvals"
+# notify services picked by hand; empty = the companion apps of the chat's user.
+CONF_PUSH_TARGETS = "push_targets"
 # The agent may suggest continuing a new topic in its own chat (new_chat.py).
 CONF_NEW_CHAT_SUGGEST = "new_chat_suggest"
 # The "Continue in a new chat" button under every finished reply (new_chat.js, 1.6.4b15).
@@ -378,36 +407,61 @@ CONF_TTS_VOICE = "tts_voice"
 CONF_TTS_SPEED = "tts_speed"
 STT_PROVIDERS = frozenset({API_OPENAI, API_OPENROUTER, API_COMPATIBLE, API_GEMINI})
 TTS_PROVIDERS = frozenset({API_OPENAI, API_OPENROUTER, API_COMPATIBLE, API_GEMINI, API_XAI})
+# Speech models: current ones first (provider docs, checked 2026-12-15).
+# OpenAI: whisper-1 and the gpt-4o transcribe models shut down 2027-02-26 (gpt-transcribe);
+# tts-1, tts-1-hd and gpt-4o-mini-tts 2027-01-06 (gpt-realtime-2.1-mini, Realtime API only).
+# Gemini: gemini-transcribe-1 is the transcription model; 2.5/3.1 preview TTS end 2026-12-18.
+# OpenRouter no longer offers OpenAI TTS; its Gemini TTS answers in wav or pcm only.
+# Models on their way out are not offered for new picks. An agent that still uses one keeps it
+# (marked in the picker) and gets a repair that switches it on confirm (model_lifecycle.py).
 _STT_MODEL = {
-    API_OPENAI: "gpt-4o-mini-transcribe",
-    API_OPENROUTER: "openai/whisper-1",
+    API_OPENAI: "gpt-transcribe",
+    API_OPENROUTER: "openai/gpt-transcribe",
+    # Custom servers (faster-whisper, Speaches, LocalAI) mostly answer to whisper-1.
     API_COMPATIBLE: "whisper-1",
-    API_GEMINI: "gemini-3.8-flash",
+    API_GEMINI: "gemini-transcribe-1",
 }
 _STT_MODEL_CHOICES = {
-    API_OPENAI: ["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
-    API_OPENROUTER: ["openai/whisper-1", "openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe"],
-    API_COMPATIBLE: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
-    API_GEMINI: ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+    API_OPENAI: ["gpt-transcribe"],
+    API_OPENROUTER: [
+        "openai/gpt-transcribe",
+        "elevenlabs/scribe-v2",
+        "mistralai/voxtral-mini-transcribe-3-0",
+        "deepgram/nova-3",
+        "openai/whisper-large-v3-turbo",
+    ],
+    API_COMPATIBLE: ["whisper-1", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+    API_GEMINI: ["gemini-transcribe-1", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-neon"],
 }
+# Tried once when the configured speech-to-text model fails (not on key/quota errors), while it still runs.
+STT_FALLBACK_MODEL = {API_OPENAI: "gpt-4o-mini-transcribe", API_GEMINI: "gemini-3.8-flash"}
 _TTS_MODEL = {
-    API_OPENAI: "gpt-4o-mini-tts",
-    API_OPENROUTER: "openai/gpt-4o-mini-tts",
+    API_OPENAI: "gpt-realtime-2.1-mini",
+    API_OPENROUTER: "google/gemini-3.8-flash-tts",
+    # Custom servers (openedai-speech, Kokoro-FastAPI, LocalAI) keep the /audio/speech names.
     API_COMPATIBLE: "gpt-4o-mini-tts",
     API_GEMINI: "gemini-3.8-flash-tts",
     # xAI /v1/tts takes no model field. The name only labels usage rows.
     API_XAI: "grok-tts",
 }
 _TTS_MODEL_CHOICES = {
-    API_OPENAI: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
-    API_OPENROUTER: ["openai/gpt-4o-mini-tts", "openai/tts-1-hd", "openai/tts-1"],
+    API_OPENAI: ["gpt-realtime-2.1-mini", "gpt-realtime-2.1"],
+    API_OPENROUTER: [
+        "google/gemini-3.8-flash-tts",
+        "google/gemini-3.8-flash-lite-tts",
+        "elevenlabs/eleven-v4-turbo",
+        "x-ai/grok-voice-tts-1.0",
+    ],
     API_COMPATIBLE: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
-    API_GEMINI: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"],
+    API_GEMINI: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"],
 }
+# /v1/audio/speech fallback for a Realtime voice that fails, used until its shutdown date.
+TTS_FALLBACK_MODEL = {API_OPENAI: "gpt-4o-mini-tts"}
+# OpenAI /v1/audio/speech voices (marin and cedar sound best).
 TTS_VOICES = [
-    "coral",
     "marin",
     "cedar",
+    "coral",
     "alloy",
     "ash",
     "ballad",
@@ -419,6 +473,34 @@ TTS_VOICES = [
     "shimmer",
     "verse",
 ]
+# The Realtime API has no fable, nova or onyx.
+REALTIME_TTS_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"]
+DEFAULT_REALTIME_TTS_VOICE = "marin"
+# OpenRouter voices per model family (GET https://openrouter.ai/api/v1/audio/speech/models).
+ELEVENLABS_TTS_VOICES = [
+    "sarah",
+    "george",
+    "adam",
+    "alice",
+    "bella",
+    "bill",
+    "brian",
+    "callum",
+    "charlie",
+    "chris",
+    "daniel",
+    "eric",
+    "harry",
+    "jessica",
+    "laura",
+    "liam",
+    "lily",
+    "matilda",
+    "river",
+    "roger",
+    "will",
+]
+OPENROUTER_XAI_TTS_VOICES = ["eve", "ara", "rex", "sal", "leo"]
 DEFAULT_TTS_VOICE = "coral"
 DEFAULT_GEMINI_TTS_VOICE = "Kore"
 DEFAULT_XAI_TTS_VOICE = "eve"
@@ -490,7 +572,7 @@ GEMINI_TTS_VOICES = [
     "Despina",
     "Erinome",
     "Algenib",
-    "RasAlgethi",
+    "Rasalgethi",
     "Laomedeia",
     "Achernar",
     "Alnilam",
@@ -676,20 +758,77 @@ def provider_supports_tts_speed(kind: str) -> bool:
     return provider_supports_tts(kind)
 
 
-def tts_voices(kind: str) -> list[str]:
-    if str(kind or "") == API_GEMINI:
-        return list(GEMINI_TTS_VOICES)
-    if str(kind or "") == API_XAI:
-        return list(XAI_TTS_VOICES)
-    return list(TTS_VOICES)
+def is_realtime_tts(model: str) -> bool:
+    """True for OpenAI's Realtime voices (gpt-realtime-*): no /audio/speech, a WebSocket session instead."""
+    name = str(model or "").strip().lower().rsplit("/", 1)[-1]
+    return name.startswith("gpt-realtime")
 
 
-def default_tts_voice(kind: str) -> str:
-    if str(kind or "") == API_GEMINI:
-        return DEFAULT_GEMINI_TTS_VOICE
-    if str(kind or "") == API_XAI:
-        return DEFAULT_XAI_TTS_VOICE
-    return DEFAULT_TTS_VOICE
+def _voice_family(kind: str, model: str = "") -> str:
+    """Which voice set a provider/model speaks: openai, realtime, gemini, xai, elevenlabs, xai-or or ""."""
+    kind = str(kind or "")
+    name = str(model or "").strip().lower()
+    if kind == API_GEMINI:
+        return "gemini"
+    if kind == API_XAI:
+        return "xai"
+    if kind == API_OPENROUTER:
+        name = name or default_tts_model(kind).lower()
+        if name.startswith("google/"):
+            return "gemini"
+        if name.startswith("elevenlabs/"):
+            return "elevenlabs"
+        if name.startswith("x-ai/"):
+            return "xai-or"
+        if name.startswith("openai/"):
+            return "realtime" if is_realtime_tts(name) else "openai"
+        # Other OpenRouter speech models name their own voices; the field stays free text.
+        return ""
+    if is_realtime_tts(name or (default_tts_model(kind) if kind == API_OPENAI else "")):
+        return "realtime"
+    return "openai"
+
+
+_VOICES = {
+    "openai": (TTS_VOICES, DEFAULT_TTS_VOICE),
+    "realtime": (REALTIME_TTS_VOICES, DEFAULT_REALTIME_TTS_VOICE),
+    "gemini": (GEMINI_TTS_VOICES, DEFAULT_GEMINI_TTS_VOICE),
+    "xai": (XAI_TTS_VOICES, DEFAULT_XAI_TTS_VOICE),
+    "elevenlabs": (ELEVENLABS_TTS_VOICES, "sarah"),
+    "xai-or": (OPENROUTER_XAI_TTS_VOICES, DEFAULT_XAI_TTS_VOICE),
+}
+
+
+def tts_voices(kind: str, model: str = "") -> list[str]:
+    """Voices the provider's speech model offers (model "" = the provider's default model)."""
+    voices, _default = _VOICES.get(_voice_family(kind, model), ([], ""))
+    return list(voices)
+
+
+def default_tts_voice(kind: str, model: str = "") -> str:
+    _voices, default = _VOICES.get(_voice_family(kind, model), ([], ""))
+    return default
+
+
+def speech_voice(kind: str, model: str, voice: str) -> str:
+    """The voice to send: the stored one in the model's spelling, else the model's default.
+
+    A voice the model does not have (nova on a Realtime voice, coral on Gemini) would fail the
+    request, so it falls back to the default. Models without a known voice list keep any voice.
+    """
+    wanted = str(voice or "").strip()
+    known = tts_voices(kind, model)
+    if not known:
+        return wanted
+    names = {name.casefold(): name for name in known}
+    return names.get(wanted.casefold(), default_tts_voice(kind, model))
+
+
+def tts_audio_format(kind: str, model: str = "") -> str:
+    """File type an OpenAI-style /audio/speech call asks for: OpenRouter's Gemini TTS has no mp3."""
+    if str(kind or "") == API_OPENROUTER and str(model or "").strip().lower().startswith("google/"):
+        return "wav"
+    return "mp3"
 
 
 def gemini_speech_language(language: str) -> str:
@@ -739,14 +878,20 @@ def resolved_tts_model(raw: dict, provider: str = "") -> str:
 
 
 def resolved_tts_voice(raw: dict, provider: str = "") -> str:
+    """The stored voice in the model's spelling; the model's default when empty.
+
+    A stored voice the model does not list is kept here (the form shows it); the TTS entity sends
+    speech_voice() so a request never fails on it.
+    """
     kind = str(provider or raw.get(CONF_API_PROVIDER) or "")
+    model = resolved_tts_model(raw, kind) if provider_has_tts_model(kind) else ""
     stored = str(raw.get(CONF_TTS_VOICE) or "").strip()
-    if kind == API_GEMINI:
-        voices = {name.casefold(): name for name in GEMINI_TTS_VOICES}
-        if stored:
-            return voices.get(stored.casefold(), stored)
-        return DEFAULT_GEMINI_TTS_VOICE
-    return stored.casefold() or default_tts_voice(kind)
+    if not stored:
+        return default_tts_voice(kind, model)
+    names = {name.casefold(): name for name in tts_voices(kind, model)}
+    if names:
+        return names.get(stored.casefold(), stored if _voice_family(kind, model) == "gemini" else stored.casefold())
+    return stored
 
 
 def tts_speed_choice(value: float) -> str:
@@ -943,10 +1088,14 @@ TASK_RULES = (
 WORKER_JOB_RULES = (
     "Background worker jobs: when you start a job with background=true, AI Workspace watches it for this chat. "
     "When it finishes, fails, is cancelled or waits for a new approval, this chat gets an automatic notice "
-    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. Approval cards appear by themselves. "
-    "So do not tell the user to write 'Status' or to ask again; say briefly what the job does and that the result "
-    "will follow here. An automatic notice is not written by the user: answer it briefly in the language of the "
-    "user's earlier messages, fetch the result with the job tools if needed, and never approve anything yourself."
+    "such as [Worker-Job 115cc5e5 abgeschlossen: ...] and you get a turn to report. "
+    "After starting background jobs, do not poll them in a loop (agent_jobs, agent_job) inside your turn: say in "
+    "one or two short sentences what runs and end your turn; AI Workspace posts the job updates here by itself. "
+    "So do not tell the user to write 'Status' or to ask again. Never promise a follow-up that does not exist "
+    "(no reminders, no checking back later on your own) and never describe buttons or options the approval "
+    "cards do not show. Keep status answers short. An automatic notice is not written by the user: answer it "
+    "briefly in the language of the user's earlier messages, fetch the result with the job tools if needed, and "
+    "never approve anything yourself."
 )
 # "Continue in a new chat" (new_chat.py): the suggest_new_chat tool; AI Workspace enforces the limits itself.
 NEW_CHAT_RULES = (
@@ -963,7 +1112,10 @@ NEW_CHAT_RULES = (
     "When the user asks for a new chat, always call it. The call only offers a hint below your answer; nothing "
     "exists until the user clicks it. So in your reply at most one short sentence in the user's language that "
     "points to that hint (for example \"Unten kannst du dafür einen eigenen Chat starten.\"); never say that the "
-    "new chat already exists, was started or already has the information. Before you suggest, you may look with "
+    "new chat already exists, was started or already has the information. The suggestion is additive: always "
+    "first give a real short answer to the user's message here; never reply with only a pointer to the hint. "
+    "Mention the hint only when the tool result says it is shown; when it says no hint will be shown, do not "
+    "mention one and do not call the tool again in this turn. Before you suggest, you may look with "
     "list_chats for another chat where this topic is already handled; pass its id as existing_chat_id only after "
     "read_chat showed that the topic is really handled there (a similar title is not enough), never the current "
     "chat. Then the brief is the message for that chat."
@@ -1103,6 +1255,11 @@ def token_mode_clip_user(mode: str) -> int | None:
 LANGUAGE_INSTRUCTION = (
     "Always answer in the same language the user wrote their latest message in."
 )
+# 1.6.5b2: progress sentences between tool calls came out in English in a German chat.
+LANGUAGE_ALL_TEXT = (
+    "That applies to every text you write, also short progress or status sentences between tool calls "
+    "(for example while a job runs); never switch to English for them."
+)
 _LANGUAGE_NAMES = {
     "ar": "Arabic",
     "bg": "Bulgarian",
@@ -1155,17 +1312,19 @@ def language_name(code: str) -> str:
     return _LANGUAGE_NAMES.get(primary, "")
 
 
-def language_instruction(code: str = "") -> str:
+def language_instruction(code: str = "", tools: bool = True) -> str:
+    """The language rule; ``tools=False`` (low-token mode, no tool calls) leaves out the progress note."""
     name = language_name(code)
+    head = f"{LANGUAGE_INSTRUCTION} {LANGUAGE_ALL_TEXT}" if tools else LANGUAGE_INSTRUCTION
     if not name:
-        return LANGUAGE_INSTRUCTION
+        return head
     fallback = (
         f"If that message does not make the language clear, answer in {name}, "
         "the language set in Home Assistant."
     )
     if name != "English":
         fallback += " Do not assume English."
-    return f"{LANGUAGE_INSTRUCTION} {fallback} {ATTACHMENT_LANGUAGE_NOTE.format(name=name)}"
+    return f"{head} {fallback} {ATTACHMENT_LANGUAGE_NOTE.format(name=name)}"
 
 
 def workspace_system_prompt(settings, *, admin: bool = True) -> str:
@@ -1207,7 +1366,7 @@ def with_language_rule(text: str, language: str = "") -> str:
     body = str(text or "").rstrip()
     if LANGUAGE_INSTRUCTION in body:
         body = body.replace(LANGUAGE_INSTRUCTION, "").rstrip()
-    rule = language_instruction(language)
+    rule = language_instruction(language, tools=not body.startswith(LOW_TOKEN_PROMPT))
     scoped = f"{body}\n\n{_CHAT_SCOPE}".strip() if body else _CHAT_SCOPE
     return f"{scoped}\n\n{rule}".strip()
 

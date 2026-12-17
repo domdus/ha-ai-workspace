@@ -2,15 +2,15 @@
 
 This app runs **Cursor**, the **Claude Agent SDK** and **OpenAI Codex** side by side in your house. Home Assistant OS cannot install `cursor-sdk`, `claude-agent-sdk` or `openai-codex` itself (musllinux). The app is Debian, so the official wheels work. MCP comes from the AI Workspace integration.
 
-The chat UI is the **AI Workspace** HACS integration, not this app page.
+The chat UI is the **AI Workspace** integration (from the Marketplace), not this app page.
 
 ## Install (Home Assistant OS)
 
 1. **Settings → Apps → Install app → ⋮ → Repositories**. Add this GitHub repository.
 2. Install **AI Workspace Runtime**.
-3. In the app **Configuration**, paste the Cursor API key from [Cursor Dashboard → Integrations](https://cursor.com/dashboard/integrations) when you use Cursor agents. It is optional: leave it empty if you only use Claude. **Claude SDK** agents have no fields here: use **Sign in with Claude plan** on the Claude agent in Home Assistant (this app keeps the Plan token in its own data folder), or paste a Plan token or an Anthropic API key on the agent ([Claude SDK agents](../docs/claude-runtime.md)). **Codex** agents have no fields here either: use **Sign in with ChatGPT** on the OpenAI agent with **Use Codex (runtime)** on ([Codex agents](../docs/codex-runtime.md)). Model can stay `composer-2.5` for Cursor. MCP is set on the HACS integration, not here.
+3. In the app **Configuration**, paste the Cursor API key from [Cursor Dashboard → Integrations](https://cursor.com/dashboard/integrations) when you use Cursor agents. It is optional: leave it empty if you only use Claude. **Claude SDK** agents have no fields here: use **Sign in with Claude plan** on the Claude agent in Home Assistant (this app keeps the Plan token in its own data folder), or paste a Plan token or an Anthropic API key on the agent ([Claude SDK agents](../docs/claude-runtime.md)). **Codex** agents have no fields here either: use **Sign in with ChatGPT** on the OpenAI agent with **Use Codex (runtime)** on ([Codex agents](../docs/codex-runtime.md)). Model can stay `composer-2.5` for Cursor. MCP is set on the AI Workspace integration, not here.
 4. Start the app.
-5. Install **AI Workspace** from HACS (Integration), restart Home Assistant, then **Settings → Devices & services → Add integration → AI Workspace**. It finds this app on its own.
+5. Install **AI Workspace** from the Marketplace (**Settings → Marketplace**, Integration), restart Home Assistant, then **Settings → Devices & services → Add integration → AI Workspace**. It finds this app on its own.
 6. Optional UI toggles live on the **integration**, not the app: **Settings → Devices & services → AI Workspace → Configure**.
 
 ### Runtime token

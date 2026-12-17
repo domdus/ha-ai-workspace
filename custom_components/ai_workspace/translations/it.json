@@ -68,6 +68,24 @@
               "keep_chats": "Chat non fissate più recenti conservate per persona. Le più vecchie vengono eliminate così l'elenco non cresce all'infinito. Le chat fissate restano sempre. Predefinito 30."
             }
           },
+          "push": {
+            "name": "Notifiche push",
+            "description": "Push all'app di Home Assistant quando succede qualcosa in una chat mentre AI Workspace non è aperto in primo piano.",
+            "data": {
+              "push_notify": "Notifiche push",
+              "push_replies": "Risposte completate",
+              "push_jobs": "Risultati dei job del worker",
+              "push_approvals": "Approvazioni in attesa",
+              "push_targets": "Destinazioni"
+            },
+            "data_description": {
+              "push_notify": "Attivo per impostazione predefinita. Il push parte solo se nessuna tua scheda del browser o app HA ha AI Workspace aperto e in primo piano (qualsiasi chat o pannello HA; lì bastano i punti non letti); pochi secondi dopo l'evento viene ricontrollato. Una notifica per chat, la successiva la sostituisce; aprire la chat la rimuove. Le attività usano la propria destinazione di notifica.",
+              "push_replies": "Attivo per impostazione predefinita. Una risposta è completata (anche una chat avviata in background e la risposta a un avviso automatico di job). Il push mostra le prime parole della risposta.",
+              "push_jobs": "Attivo per impostazione predefinita. Un job del worker in background della chat è terminato.",
+              "push_approvals": "Attivo per impostazione predefinita. Nella chat attende una scheda di approvazione: strumento, user@host e il comando.",
+              "push_targets": "Vuoto (predefinito): le app registrate dall'utente della chat (notify.mobile_app_…). Scegli qui i servizi notify per inviare invece a questi."
+            }
+          },
           "cost": {
             "name": "Costi e token",
             "description": "Cosa invia ogni messaggio e come viene registrata la spesa.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Disattivato per impostazione predefinita. Fermare una risposta, uno strumento che fallisce, un rifiuto o una richiesta errata non cambiano mai agente.",
               "fallback_agents": "Usato solo con la riserva attiva; finché non salvi con la riserva attiva, l'elenco è solo un suggerimento. Le attività seguono lo stesso elenco. L'ordine conta: il primo agente è quello preferito e le nuove chat iniziano con lui; gli altri subentrano dall'alto in basso. Trascina un agente per cambiare l'ordine. Le attività che richiedono un workspace o una shell vanno solo agli agenti Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Disattivato: la chat resta sull'agente subentrato. A ogni nuovo messaggio: il messaggio successivo riprova l'agente preferito. Dopo il reset o l'attesa: solo quando il suo limite è stato ripristinato o l'attesa (5, 15, 60 minuti) è passata. Mai a metà di una risposta."
+            }
+          },
+          "push": {
+            "name": "Notifiche push",
+            "description": "Push all'app di Home Assistant quando succede qualcosa in una chat mentre AI Workspace non è aperto in primo piano.",
+            "data": {
+              "push_notify": "Notifiche push",
+              "push_replies": "Risposte completate",
+              "push_jobs": "Risultati dei job del worker",
+              "push_approvals": "Approvazioni in attesa",
+              "push_targets": "Destinazioni"
+            },
+            "data_description": {
+              "push_notify": "Attivo per impostazione predefinita. Il push parte solo se nessuna tua scheda del browser o app HA ha AI Workspace aperto e in primo piano (qualsiasi chat o pannello HA; lì bastano i punti non letti); pochi secondi dopo l'evento viene ricontrollato. Una notifica per chat, la successiva la sostituisce; aprire la chat la rimuove. Le attività usano la propria destinazione di notifica.",
+              "push_replies": "Attivo per impostazione predefinita. Una risposta è completata (anche una chat avviata in background e la risposta a un avviso automatico di job). Il push mostra le prime parole della risposta.",
+              "push_jobs": "Attivo per impostazione predefinita. Un job del worker in background della chat è terminato.",
+              "push_approvals": "Attivo per impostazione predefinita. Nella chat attende una scheda di approvazione: strumento, user@host e il comando.",
+              "push_targets": "Vuoto (predefinito): le app registrate dall'utente della chat (notify.mobile_app_…). Scegli qui i servizi notify per inviare invece a questi."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "L'accesso a Claude sul Runtime scade presto",
       "description": "L'accesso con il piano Claude sull'AI Workspace Runtime scade il {date} (tra {days} giorni). Dopo, gli agenti Claude (runtime) non rispondono più.\n\nAccedi di nuovo: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente Claude → Modifica agente → **Accedi con il piano Claude**. Questo avviso poi scompare da solo."
+    },
+    "model_deprecated": {
+      "title": "Agente {agent}: il modello {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+    },
+    "model_deprecated_fix": {
+      "title": "Agente {agent}: il modello {model} sta per essere dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}**. Il fornitore dismette questo modello il {date}; dopo risponde un altro modello o nessuno. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agente {agent}: il modello {model} è stato dismesso",
+      "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+    },
+    "model_retired_fix": {
+      "title": "Agente {agent}: il modello {model} è stato dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}**, dismesso dal fornitore il {date}. Le richieste falliscono. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agente {agent}: il modello voce in testo {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}** come modello voce in testo. Il fornitore dismette questo modello il {date}; dopo, il riconoscimento vocale con questo agente smette di funzionare.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agente {agent}: il modello voce in testo {model} sta per essere dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello voce in testo. Il fornitore dismette questo modello il {date}; dopo, il riconoscimento vocale con questo agente smette di funzionare. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agente {agent}: il modello voce in testo {model} non è più offerto",
+      "description": "L'agente **{agent}** usa **{model}** come modello voce in testo, che il fornitore non offre più (dismissione: {date}). Il riconoscimento vocale con questo agente non riesce.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agente {agent}: il modello voce in testo {model} non è più offerto",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello voce in testo, che il fornitore non offre più (dismissione: {date}). Il riconoscimento vocale con questo agente non riesce. Sostituto consigliato: **{replacement}**.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello voce in testo."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agente {agent}: il modello testo in voce {model} sta per essere dismesso",
+      "description": "L'agente **{agent}** usa **{model}** come modello testo in voce. Il fornitore dismette questo modello il {date}; dopo, la lettura ad alta voce con questo agente smette di funzionare.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agente {agent}: il modello testo in voce {model} sta per essere dismesso",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello testo in voce. Il fornitore dismette questo modello il {date}; dopo, la lettura ad alta voce con questo agente smette di funzionare. Sostituto consigliato: **{replacement}**. Se il nuovo modello non ha la voce attuale, parla la sua voce predefinita.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agente {agent}: il modello testo in voce {model} non è più offerto",
+      "description": "L'agente **{agent}** usa **{model}** come modello testo in voce, che il fornitore non offre più (dismissione: {date}). La lettura ad alta voce con questo agente non riesce.\n\nScegli un modello attuale: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agente {agent}: il modello testo in voce {model} non è più offerto",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Passare a {replacement}?",
+            "description": "L'agente **{agent}** usa **{model}** come modello testo in voce, che il fornitore non offre più (dismissione: {date}). La lettura ad alta voce con questo agente non riesce. Sostituto consigliato: **{replacement}**. Se il nuovo modello non ha la voce attuale, parla la sua voce predefinita.\n\nPassa con **Invia**, oppure scegli un altro modello: Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente → Modifica agente → Modello testo in voce."
+          }
+        },
+        "abort": {
+          "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
     }
   }
 }

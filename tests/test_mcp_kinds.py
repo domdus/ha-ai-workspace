@@ -13,13 +13,14 @@ def _const():
 
 def test_provider_model_defaults_and_dropdown_choices() -> None:
     const = _const()
-    assert const.default_api_model("openai") == "gpt-5"
+    assert const.default_api_model("openai") == "gpt-6.2-sol"
     assert const.default_api_model("anthropic") == "claude-sonnet-5-5"
     assert const.default_api_model("gemini") == "gemini-3.8-flash"
     assert const.default_api_model("deepseek") == "deepseek-flash"
     assert const.default_api_model("qwen") == "qwen3.7-plus"
     assert const.default_api_model("xai") == "grok-4.7"
-    assert const.default_api_model("openrouter") == "openai/gpt-5"
+    assert const.default_api_model("openrouter") == "openai/gpt-6.2-sol"
+    assert const.default_api_model("compatible") == "gpt-6.2-sol"
     assert const.default_api_model("ollama") == "llama3.2"
     assert const.default_api_model("cursor") == "composer-2.5"
     assert const.default_api_model("azure") == ""
@@ -58,10 +59,10 @@ def test_speech_to_text_defaults_on_for_openai_style_agents() -> None:
     assert not const.provider_supports_stt("cursor")
     assert not const.provider_supports_stt("anthropic")
     assert not const.provider_supports_stt("azure")
-    assert const.default_stt_model("openai") == "gpt-4o-mini-transcribe"
-    assert const.default_stt_model("openrouter") == "openai/whisper-1"
+    assert const.default_stt_model("openai") == "gpt-transcribe"
+    assert const.default_stt_model("openrouter") == "openai/gpt-transcribe"
     assert const.default_stt_model("compatible") == "whisper-1"
-    assert const.default_stt_model("gemini") == "gemini-3.8-flash"
+    assert const.default_stt_model("gemini") == "gemini-transcribe-1"
     assert const.assist_stt_enabled({}, "openai") is True
     assert const.assist_stt_enabled({"api_provider": "openai"}) is True
     assert const.assist_stt_enabled({"assist_stt": False}, "openai") is False
@@ -71,12 +72,12 @@ def test_speech_to_text_defaults_on_for_openai_style_agents() -> None:
     assert const.assist_stt_enabled({}, "gemini") is False
     assert const.assist_stt_enabled({}, "gemini", new=True) is True
     assert const.assist_stt_enabled({"assist_stt": True}, "gemini") is True
-    assert const.stt_model_choices("openai")[0] == "gpt-4o-mini-transcribe"
-    assert const.stt_model_choices("gemini")[0] == "gemini-3.8-flash"
-    assert const.resolved_stt_model({}, "openai") == "gpt-4o-mini-transcribe"
+    assert const.stt_model_choices("openai")[0] == "gpt-transcribe"
+    assert const.stt_model_choices("gemini")[0] == "gemini-transcribe-1"
+    assert const.resolved_stt_model({}, "openai") == "gpt-transcribe"
     assert const.resolved_stt_model({"stt_model": "whisper-1"}, "openai") == "whisper-1"
-    assert const.resolved_stt_model({}, "openrouter") == "openai/whisper-1"
-    assert const.resolved_stt_model({}, "gemini") == "gemini-3.8-flash"
+    assert const.resolved_stt_model({}, "openrouter") == "openai/gpt-transcribe"
+    assert const.resolved_stt_model({}, "gemini") == "gemini-transcribe-1"
 
 
 def test_text_to_speech_defaults_on_for_openai_style_agents() -> None:
@@ -100,8 +101,8 @@ def test_text_to_speech_defaults_on_for_openai_style_agents() -> None:
     assert not const.provider_supports_tts("anthropic")
     assert const.provider_supports_tts_speed("gemini")
     assert const.provider_supports_tts_speed("openai")
-    assert const.default_tts_model("openai") == "gpt-4o-mini-tts"
-    assert const.default_tts_model("openrouter") == "openai/gpt-4o-mini-tts"
+    assert const.default_tts_model("openai") == "gpt-realtime-2.1-mini"
+    assert const.default_tts_model("openrouter") == "google/gemini-3.8-flash-tts"
     assert const.default_tts_model("gemini") == "gemini-3.8-flash-tts"
     assert const.assist_tts_enabled({}, "openai") is True
     assert const.assist_tts_enabled({"assist_tts": False}, "openai") is False
@@ -110,6 +111,7 @@ def test_text_to_speech_defaults_on_for_openai_style_agents() -> None:
     assert const.assist_tts_enabled({}, "gemini", new=True) is True
     assert const.assist_tts_enabled({"assist_tts": True}, "gemini") is True
     assert const.resolved_tts_voice({}) == "coral"
+    assert const.resolved_tts_voice({}, "openai") == "marin"
     assert const.resolved_tts_voice({"tts_voice": "nova"}) == "nova"
     assert const.resolved_tts_voice({}, "gemini") == "Kore"
     assert const.resolved_tts_voice({"tts_voice": "puck"}, "gemini") == "Puck"

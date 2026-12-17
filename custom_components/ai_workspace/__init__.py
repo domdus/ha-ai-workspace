@@ -10,7 +10,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -26,6 +26,11 @@ from .const import (
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
+    CONF_PUSH_NOTIFY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_JOBS,
+    CONF_PUSH_APPROVALS,
+    CONF_PUSH_TARGETS,
     CONF_NEW_CHAT_SUGGEST,
     CONF_NEW_CHAT_BUTTON,
     CONF_SWIPE_UNREAD,
@@ -242,6 +247,11 @@ async def _build_settings(hass: HomeAssistant, entry: ConfigEntry) -> Settings:
         busy_input=_busy_input(data.get(CONF_BUSY_INPUT)),
         approval_notify=_approval_notify(data.get(CONF_APPROVAL_NOTIFY)),
         job_followup=bool(data.get(CONF_JOB_FOLLOWUP, True)),
+        push_notify=bool(data.get(CONF_PUSH_NOTIFY, True)),
+        push_replies=bool(data.get(CONF_PUSH_REPLIES, True)),
+        push_jobs=bool(data.get(CONF_PUSH_JOBS, True)),
+        push_approvals=bool(data.get(CONF_PUSH_APPROVALS, True)),
+        push_targets=_push_targets(data.get(CONF_PUSH_TARGETS)),
         new_chat_suggest=bool(data.get(CONF_NEW_CHAT_SUGGEST, True)),
         new_chat_button=bool(data.get(CONF_NEW_CHAT_BUTTON, True)),
         swipe_unread=bool(data.get(CONF_SWIPE_UNREAD, True)),
@@ -269,6 +279,12 @@ def _fallback_agents(value) -> tuple[str, ...]:
         if key and key not in out:
             out.append(key)
     return tuple(out)
+
+
+def _push_targets(value) -> tuple[str, ...]:
+    from .push_notify import explicit_targets
+
+    return tuple(explicit_targets(value))
 
 
 def _approval_notify(value) -> str:
@@ -634,10 +650,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_setup_house_map(hass, store, settings.house_map)
     await _prune_all_chats(hass, store, settings.keep_chats)
     entry.async_on_unload(entry.add_update_listener(_reload))
+    _watch_model_lifecycle(hass, entry)
     from .pending_approvals import start as start_pending_approvals, stop as stop_pending_approvals
 
     start_pending_approvals(hass)
     entry.async_on_unload(lambda: stop_pending_approvals(hass))
+    from .push_notify import start as start_push, stop as stop_push
+
+    start_push(hass)
+    entry.async_on_unload(lambda: stop_push(hass))
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     from .voice import resolved_overlay_tts
 
@@ -646,6 +667,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         settings.speak_replies = False
     _LOGGER.info("AI Workspace agents: %s", ", ".join(bucket["providers"]) or "none yet")
     return True
+
+
+def _watch_model_lifecycle(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A repair per agent on a deprecated or retired model; checked at setup and once a day."""
+    from datetime import timedelta
+
+    from homeassistant.helpers.event import async_track_time_interval
+
+    from .model_lifecycle import update_issues
+
+    @callback
+    def _check(_now=None) -> None:
+        try:
+            update_issues(hass, entry)
+        except Exception:  # noqa: BLE001 - a repair notice must never break setup
+            _LOGGER.debug("model lifecycle check failed", exc_info=True)
+
+    _check()
+    entry.async_on_unload(async_track_time_interval(hass, _check, timedelta(hours=24)))
 
 
 def _heal_ha_mcp_after_start(hass: HomeAssistant, entry: ConfigEntry) -> None:

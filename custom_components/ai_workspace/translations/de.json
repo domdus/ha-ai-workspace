@@ -68,6 +68,24 @@
               "keep_chats": "Neueste nicht angeheftete Chats pro Person. Ältere werden gelöscht, damit die Liste nicht endlos wächst. Angeheftete Chats bleiben immer. Standard 30."
             }
           },
+          "push": {
+            "name": "Push-Benachrichtigungen",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, während AI Workspace nicht im Vordergrund geöffnet ist.",
+            "data": {
+              "push_notify": "Push-Benachrichtigungen",
+              "push_replies": "Fertige Antworten",
+              "push_jobs": "Ergebnisse von Worker-Jobs",
+              "push_approvals": "Wartende Freigaben",
+              "push_targets": "Ziele"
+            },
+            "data_description": {
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn kein Browser-Tab und keine HA-App von dir AI Workspace geöffnet und im Vordergrund hat (egal welcher Chat oder welches HA-Panel; dort reichen die Ungelesen-Punkte); ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
+              "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
+              "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",
+              "push_targets": "Leer (Standard): die Apps, die der Benutzer des Chats registriert hat (notify.mobile_app_…). Wähle hier Notify-Dienste, um stattdessen an diese zu senden."
+            }
+          },
           "cost": {
             "name": "Kosten und Tokens",
             "description": "Was jede Nachricht sendet und wie Ausgaben erfasst werden.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Standardmäßig aus. Eine gestoppte Antwort, ein fehlschlagendes Tool, eine Ablehnung oder eine fehlerhafte Anfrage wechseln nie den Agent.",
               "fallback_agents": "Gilt nur bei aktivem Fallback; bis du mit aktivem Fallback speicherst, ist die Liste nur ein Vorschlag. Aufgaben folgen derselben Liste. Die Reihenfolge zählt: Der erste Agent ist der bevorzugte, neue Chats starten mit ihm; die anderen übernehmen von oben nach unten. Ziehe einen Agenten, um die Reihenfolge zu ändern. Aufgaben, die einen Workspace oder eine Shell brauchen, gehen nur an Runtime-Agenten (Claude SDK, Cursor, Codex).",
               "fallback_return": "Aus: Der Chat bleibt beim Agent, der übernommen hat. Bei neuer Nachricht: Die nächste Nachricht versucht wieder den bevorzugten Agent. Nach Reset oder Wartezeit: erst wenn sein Limit zurückgesetzt ist oder die Wartezeit (5, 15, 60 Minuten) vorbei ist. Nie mitten in einer Antwort."
+            }
+          },
+          "push": {
+            "name": "Push-Benachrichtigungen",
+            "description": "Push an die Home-Assistant-App, wenn in einem Chat etwas passiert, während AI Workspace nicht im Vordergrund geöffnet ist.",
+            "data": {
+              "push_notify": "Push-Benachrichtigungen",
+              "push_replies": "Fertige Antworten",
+              "push_jobs": "Ergebnisse von Worker-Jobs",
+              "push_approvals": "Wartende Freigaben",
+              "push_targets": "Ziele"
+            },
+            "data_description": {
+              "push_notify": "Standardmäßig an. Ein Push geht nur raus, wenn kein Browser-Tab und keine HA-App von dir AI Workspace geöffnet und im Vordergrund hat (egal welcher Chat oder welches HA-Panel; dort reichen die Ungelesen-Punkte); ein paar Sekunden nach dem Ereignis wird erneut geprüft. Eine Benachrichtigung pro Chat, die nächste ersetzt sie; Öffnen des Chats entfernt sie. Aufgaben nutzen ihr eigenes Benachrichtigungsziel.",
+              "push_replies": "Standardmäßig an. Eine Antwort ist fertig (auch ein im Hintergrund gestarteter Chat und die Antwort auf eine automatische Job-Meldung). Der Push zeigt die ersten Worte der Antwort.",
+              "push_jobs": "Standardmäßig an. Ein Hintergrund-Worker-Job des Chats ist beendet.",
+              "push_approvals": "Standardmäßig an. Im Chat wartet eine Freigabekarte: Tool, user@host und der Befehl.",
+              "push_targets": "Leer (Standard): die Apps, die der Benutzer des Chats registriert hat (notify.mobile_app_…). Wähle hier Notify-Dienste, um stattdessen an diese zu senden."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Claude-Anmeldung auf der Runtime läuft bald ab",
       "description": "Die Anmeldung mit dem Claude-Abo auf der AI Workspace Runtime läuft am {date} ab (in {days} Tagen). Danach antworten Claude-Agenten (Runtime) nicht mehr.\n\nErneut anmelden: Einstellungen → Geräte & Dienste → AI Workspace → dein Claude-Agent → Agent bearbeiten → **Mit Claude-Abo anmelden**. Dieser Hinweis verschwindet danach von selbst."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: Modell {model} wird abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}**. Der Anbieter schaltet dieses Modell am {date} ab; danach antwortet ein anderes Modell oder gar keins. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: Modell {model} wurde abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: Modell {model} wurde abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}**, das der Anbieter am {date} abgeschaltet hat. Anfragen daran schlagen fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert die Spracherkennung mit diesem Agenten nicht mehr.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert die Spracherkennung mit diesem Agenten nicht mehr. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird nicht mehr angeboten",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Die Spracherkennung mit diesem Agenten schlägt fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: Sprache-zu-Text-Modell {model} wird nicht mehr angeboten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Sprache-zu-Text-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Die Spracherkennung mit diesem Agenten schlägt fehl. Empfohlener Ersatz: **{replacement}**.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Sprache-zu-Text-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird abgeschaltet",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert das Vorlesen mit diesem Agenten nicht mehr.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird abgeschaltet",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell. Der Anbieter schaltet dieses Modell am {date} ab; danach funktioniert das Vorlesen mit diesem Agenten nicht mehr. Empfohlener Ersatz: **{replacement}**. Hat das neue Modell die bisherige Stimme nicht, spricht seine Standardstimme.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird nicht mehr angeboten",
+      "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Das Vorlesen mit diesem Agenten schlägt fehl.\n\nWähle ein aktuelles Modell: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: Text-zu-Sprache-Modell {model} wird nicht mehr angeboten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Auf {replacement} umstellen?",
+            "description": "Der Agent **{agent}** nutzt **{model}** als Text-zu-Sprache-Modell; der Anbieter bietet es nicht mehr an (Abschaltung: {date}). Das Vorlesen mit diesem Agenten schlägt fehl. Empfohlener Ersatz: **{replacement}**. Hat das neue Modell die bisherige Stimme nicht, spricht seine Standardstimme.\n\nMit **Absenden** umstellen oder ein anderes Modell wählen: Einstellungen → Geräte & Dienste → AI Workspace → dein Agent → Agent bearbeiten → Text-zu-Sprache-Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Der Agent nutzt dieses Modell nicht mehr. Es wurde nichts geändert."
+        }
+      }
     }
   }
 }

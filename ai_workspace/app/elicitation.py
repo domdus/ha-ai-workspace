@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import urlparse, urlunparse
 
-from app.elicitation_form import card_of, check_answer, review_of_approval
+from app.elicitation_form import card_of, check_answer, readonly_reason_of, review_of_approval
 from app.worker_usage import bare_tool_name
 
 logger = logging.getLogger(__name__)
@@ -479,6 +479,8 @@ class ElicitationBroker:
                     "approval_field": "",
                     "confirmation": True,
                     **({"review": review} if (review := review_of_approval(approval)) else {}),
+                    # agent-worker 0.7.9+: why the call is not read-only.
+                    **({"readonly_reason": reason} if (reason := readonly_reason_of(approval.get("readonly_reason"))) else {}),
                 },
                 timeout=WORKER_CARD_SECONDS,
                 target=target,

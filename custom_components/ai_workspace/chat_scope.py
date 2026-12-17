@@ -252,6 +252,14 @@ _FUZZY = 0.85
 _COMPOUND_MIN = 5
 CROSS_MARK = "=== Read-only excerpt from another chat ==="
 CROSS_EVENT = "cross_chat"
+# Messages AI Workspace writes itself: job notices (job_followup.py), the first message of a chat
+# continued in the background (new_chat.py), steered messages (steer.py). They never get an
+# excerpt from another chat, neither a new one nor one carried over from an earlier turn.
+SYSTEM_TURN_EVENTS = frozenset({"job_notice", "source_chat", "steer"})
+# The message the next agent gets when Fallback hands a turn over (fallback.handoff_prompt).
+HANDOFF_HEAD = "[Agent handoff]"
+# Shorter messages without a chat word ("Status?", "weiter", "ja bitte") never get an excerpt.
+CROSS_CHAT_MIN_WORDS = 3
 _HANDOFF_BUDGET = 100000
 HANDOFF_LEAD = (
     "This is the same Home Assistant chat. AI Workspace already shows these turns; "
@@ -866,6 +874,9 @@ def pick_other_chats(store, user_id: str, session_id: str, message: str, cross: 
     if not cross and not named:
         # Most messages name no chat: no database read for them.
         return []
+    if not named and short_message(message):
+        # "Status?", "weiter", "ja bitte": a follow-up in this chat, never about another one.
+        return []
     catalog = _catalog(store, user_id)
     picked = named_chat(message, catalog, session_id)
     if picked:
@@ -883,6 +894,15 @@ def pick_other_chats(store, user_id: str, session_id: str, message: str, cross: 
         current_rows=rows,
         body_of=lambda chat: _recent_rows(store, chat["id"], CROSS_CHAT_BODY_ROWS),
     )
+
+
+def short_message(message: str) -> bool:
+    return len(_TOKEN.findall(fold(message))) < CROSS_CHAT_MIN_WORDS
+
+
+def is_system_row(row) -> bool:
+    """A stored user message AI Workspace wrote itself (job notice, background continue, steer)."""
+    return any(isinstance(item, dict) and item.get("type") in SYSTEM_TURN_EVENTS for item in _events(row))
 
 
 def other_chat_context(
@@ -943,7 +963,8 @@ def prior_excerpt(rows) -> str:
     """The excerpt of an earlier turn, when the message being answered now brought none."""
     rows = list(rows or [])
     if rows and str(getattr(rows[-1], "role", "") or "") == "user":
-        if last_excerpt(rows[-1:]):
+        if last_excerpt(rows[-1:]) or is_system_row(rows[-1]):
+            # A job notice, a background continue or a steered message: no excerpt carried over.
             return ""
         rows = rows[:-1]
     return last_excerpt(rows)
@@ -951,7 +972,7 @@ def prior_excerpt(rows) -> str:
 
 def with_prior_excerpt(messages: list[dict], rows, message: str = "") -> list[dict]:
     """History for a cloud agent: the excerpt from an earlier turn goes with the first turn shown."""
-    if CROSS_MARK in str(message or ""):
+    if CROSS_MARK in str(message or "") or str(message or "").lstrip().startswith(HANDOFF_HEAD):
         return messages
     prior = prior_excerpt(rows)
     if not prior:
@@ -984,10 +1005,12 @@ def handoff_note(
     model: str = "",
     manual_window: int = 0,
     zone=None,
+    excerpt: bool = True,
 ) -> str:
     """Prior turns from this HA chat, used only when Cursor may have lost the thread.
 
     Same budget and digest as cloud agents (context.py). Line breaks stay, so YAML and code survive.
+    ``excerpt=False`` (task runs, agent handoffs, automatic turns): no excerpt from an earlier turn.
     """
     history = history_for(rows, mode=mode, model=model, manual_window=manual_window, zone=zone)
     if not history:
@@ -1007,7 +1030,7 @@ def handoff_note(
     else:
         lead = _HANDOFF_LEAD
     transcript = as_transcript(history)
-    prior = prior_excerpt(rows)
+    prior = prior_excerpt(rows) if excerpt else ""
     if prior:
         transcript = f"{transcript}\n\n{PRIOR_EXCERPT_LEAD}\n{prior}"
     return _fit_handoff(lead, transcript)

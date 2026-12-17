@@ -68,6 +68,24 @@
               "keep_chats": "Nejnovější nepřipnuté chaty uchované na osobu. Starší se mažou, aby seznam nerostl donekonečna. Připnuté chaty zůstanou vždy. Výchozí 30."
             }
           },
+          "push": {
+            "name": "Push oznámení",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, zatímco AI Workspace není otevřený v popředí.",
+            "data": {
+              "push_notify": "Push oznámení",
+              "push_replies": "Dokončené odpovědi",
+              "push_jobs": "Výsledky úloh workeru",
+              "push_approvals": "Čekající schválení",
+              "push_targets": "Cíle"
+            },
+            "data_description": {
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když žádná vaše karta prohlížeče ani aplikace HA nemá AI Workspace otevřený a v popředí (jakýkoli chat či panel HA; tam stačí tečky nepřečtených); pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
+              "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
+              "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",
+              "push_targets": "Prázdné (výchozí): aplikace registrované uživatelem chatu (notify.mobile_app_…). Vyberte zde notify služby, chcete-li posílat místo toho na ně."
+            }
+          },
           "cost": {
             "name": "Náklady a tokeny",
             "description": "Co každá zpráva odesílá a jak se sledují výdaje.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Ve výchozím stavu vypnuto. Zastavená odpověď, selhání nástroje, odmítnutí nebo chybný požadavek nikdy agenta nemění.",
               "fallback_agents": "Platí jen při zapnuté záloze; dokud neuložíte se zapnutou zálohou, je seznam jen návrh. Úlohy se řídí stejným seznamem. Na pořadí záleží: první agent je preferovaný a nové chaty začínají s ním; ostatní přebírají shora dolů. Přetažením agenta změníte pořadí. Úlohy, které potřebují pracovní prostor nebo shell, jdou jen agentům Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Vypnuto: chat zůstane u agenta, který převzal. Při nové zprávě: další zpráva znovu zkusí preferovaného agenta. Po obnovení nebo čekání: až po obnovení jeho limitu nebo uplynutí čekací doby (5, 15, 60 minut). Nikdy uprostřed odpovědi."
+            }
+          },
+          "push": {
+            "name": "Push oznámení",
+            "description": "Push do aplikace Home Assistant, když se něco stane v chatu, zatímco AI Workspace není otevřený v popředí.",
+            "data": {
+              "push_notify": "Push oznámení",
+              "push_replies": "Dokončené odpovědi",
+              "push_jobs": "Výsledky úloh workeru",
+              "push_approvals": "Čekající schválení",
+              "push_targets": "Cíle"
+            },
+            "data_description": {
+              "push_notify": "Ve výchozím stavu zapnuto. Push se odešle jen tehdy, když žádná vaše karta prohlížeče ani aplikace HA nemá AI Workspace otevřený a v popředí (jakýkoli chat či panel HA; tam stačí tečky nepřečtených); pár sekund po události se to ověří znovu. Jedno oznámení na chat, další ho nahradí; otevření chatu ho odstraní. Úlohy mají vlastní cíl oznámení.",
+              "push_replies": "Ve výchozím stavu zapnuto. Odpověď je hotová (i chat spuštěný na pozadí a odpověď na automatické hlášení úlohy). Push ukáže první slova odpovědi.",
+              "push_jobs": "Ve výchozím stavu zapnuto. Úloha workeru na pozadí tohoto chatu skončila.",
+              "push_approvals": "Ve výchozím stavu zapnuto. V chatu čeká karta schválení: nástroj, user@host a příkaz.",
+              "push_targets": "Prázdné (výchozí): aplikace registrované uživatelem chatu (notify.mobile_app_…). Vyberte zde notify služby, chcete-li posílat místo toho na ně."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Přihlášení ke Claude v Runtime brzy vyprší",
       "description": "Přihlášení s plánem Claude v AI Workspace Runtime vyprší {date} (za {days} dní). Poté agenti Claude (runtime) přestanou odpovídat.\n\nPřihlaste se znovu: Nastavení → Zařízení a služby → AI Workspace → váš agent Claude → Upravit agenta → **Přihlásit se předplatným Claude**. Toto upozornění pak samo zmizí."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} bude ukončen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}**. Poskytovatel tento model ukončí {date}; potom odpoví jiný model, nebo žádný. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} byl vypnut",
+      "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} byl vypnut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}**, který poskytovatel vypnul {date}. Požadavky selhávají. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: model řeči na text {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}** jako model řeči na text. Poskytovatel tento model ukončí {date}; potom rozpoznávání řeči s tímto agentem přestane fungovat.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: model řeči na text {model} bude ukončen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model řeči na text. Poskytovatel tento model ukončí {date}; potom rozpoznávání řeči s tímto agentem přestane fungovat. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: model řeči na text {model} už není nabízen",
+      "description": "Agent **{agent}** používá **{model}** jako model řeči na text, který poskytovatel už nenabízí (vypnutí: {date}). Rozpoznávání řeči s tímto agentem selže.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: model řeči na text {model} už není nabízen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model řeči na text, který poskytovatel už nenabízí (vypnutí: {date}). Rozpoznávání řeči s tímto agentem selže. Doporučená náhrada: **{replacement}**.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model řeči na text."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: model textu na řeč {model} bude ukončen",
+      "description": "Agent **{agent}** používá **{model}** jako model textu na řeč. Poskytovatel tento model ukončí {date}; potom předčítání s tímto agentem přestane fungovat.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: model textu na řeč {model} bude ukončen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model textu na řeč. Poskytovatel tento model ukončí {date}; potom předčítání s tímto agentem přestane fungovat. Doporučená náhrada: **{replacement}**. Pokud nový model nemá současný hlas, mluví jeho výchozí hlas.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: model textu na řeč {model} už není nabízen",
+      "description": "Agent **{agent}** používá **{model}** jako model textu na řeč, který poskytovatel už nenabízí (vypnutí: {date}). Předčítání s tímto agentem selže.\n\nZvolte aktuální model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: model textu na řeč {model} už není nabízen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Přepnout na {replacement}?",
+            "description": "Agent **{agent}** používá **{model}** jako model textu na řeč, který poskytovatel už nenabízí (vypnutí: {date}). Předčítání s tímto agentem selže. Doporučená náhrada: **{replacement}**. Pokud nový model nemá současný hlas, mluví jeho výchozí hlas.\n\nPřepněte tlačítkem **Odeslat**, nebo zvolte jiný model: Nastavení → Zařízení a služby → AI Workspace → váš agent → Upravit agenta → Model textu na řeč."
+          }
+        },
+        "abort": {
+          "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
     }
   }
 }

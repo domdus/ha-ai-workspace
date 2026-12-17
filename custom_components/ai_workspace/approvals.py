@@ -31,7 +31,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .callback_keys import caller as callback_caller
 from .const import DOMAIN
-from .elicitation_form import ACTIONS, card_of, check_answer, clean_review
+from .elicitation_form import ACTIONS, card_of, check_answer, clean_review, readonly_reason_of
 from .live_turn import live_turn
 
 logger = logging.getLogger(__name__)
@@ -89,6 +89,11 @@ def card_from_runtime(body: dict[str, Any]) -> dict[str, Any] | None:
         card.pop("review", None)
         if review is not None:
             card["review"] = review
+    # agent-worker 0.7.9+: why the call needs an approval (Runtime 1.6.5b9+ passes it on).
+    reason = readonly_reason_of(body.get("readonly_reason"))
+    card.pop("readonly_reason", None)
+    if reason:
+        card["readonly_reason"] = reason
     card["server"] = _short(body.get("server") or "MCP", 120)
     if worker:
         card["worker"] = worker
@@ -172,6 +177,18 @@ async def _body(request: web.Request) -> dict[str, Any]:
     return body
 
 
+def _agent_saw(hass: HomeAssistant, session_id: str, card: dict[str, Any]) -> None:
+    """No "waits for approval" notice for an approval the chat's agent asked in its turn."""
+    from .job_followup import approval_marks, followups
+
+    try:
+        marks = approval_marks(card)
+        if marks:
+            followups(hass).agent_saw(session_id, marks)
+    except Exception:  # noqa: BLE001 - only a notice more, never a lost card
+        logger.debug("approval mark not recorded", exc_info=True)
+
+
 async def _announce(hass: HomeAssistant, store, item_id: str, user_id: str, session_id: str) -> dict[str, Any]:
     """Show a newly stored card in the chat and tell automations (event ai_workspace_approval)."""
     row = await hass.async_add_executor_job(store.get_approval, item_id)
@@ -189,6 +206,12 @@ async def _announce(hass: HomeAssistant, store, item_id: str, user_id: str, sess
         },
     )
     logger.info("approval card %s (%s) for chat %s", item_id, shown["kind"], session_id)
+    if session_id:
+        # Nobody looks at this chat: a push to the user's companion app (push_notify.py).
+        from .push_notify import KIND_APPROVAL, approval_text, notify_event
+
+        language = str(getattr(getattr(hass, "config", None), "language", "") or "en")
+        await notify_event(hass, session_id, KIND_APPROVAL, approval_text(shown, language), user_id)
     return shown
 
 
@@ -255,6 +278,8 @@ async def ask(
             f"{LOCAL_KEY}{secrets.token_hex(16)}",
             time.time() + seconds,
         )
+        # A cloud agent's own MCP call asks: its agent waits on this very approval.
+        _agent_saw(hass, session_id, card)
         await _announce(hass, store, item_id, user_id, session_id)
         try:
             result = await asyncio.wait_for(future, seconds)
@@ -319,6 +344,9 @@ class ApprovalCallbackView(HomeAssistantView):
                 expires,
             )
             if fresh:
+                if live_turn(hass, who.session_id) is not None:
+                    # Asked inside the chat's running turn: its agent waits on this very approval.
+                    _agent_saw(hass, who.session_id, card)
                 await _announce(hass, store, item_id, who.user_id, who.session_id)
                 # A card for the same approval found by polling agent_jobs: one card only.
                 await _close_twins(hass, store, card, item_id, "merged")
@@ -467,7 +495,12 @@ class ApprovalAnswerView(HomeAssistantView):
         if action not in ACTIONS:
             raise web.HTTPBadRequest(text="Unknown action.")
         card = public(row)
-        result, errors = check_answer(card.get("schema"), action, body.get("content"))
+        content = body.get("content")
+        grant = str(card.get("grant_field") or "")
+        if grant and action == "accept" and str(body.get("scope") or "") == "job_host":
+            # "Allow for this job" on an elicitation card: the worker reads it from its grant field.
+            content = {**(content if isinstance(content, dict) else {}), grant: True}
+        result, errors = check_answer(card.get("schema"), action, content)
         if result is None:
             return self.json({"status": "invalid", "errors": errors}, status_code=400)
         key = str(row.get("answer_key") or "")
@@ -566,8 +599,39 @@ class PendingApprovalsView(HomeAssistantView):
         return response
 
 
+class PresenceView(HomeAssistantView):
+    """Whether a page with AI Workspace loaded is visible (push_notify.py); a heartbeat every 15 s.
+
+    Body: {"client": page id, "session_id": chat on screen ("" = none), "visible": document visible}.
+    """
+
+    url = "/api/ai_workspace/presence"
+    name = "api:ai_workspace:presence"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        from .push_notify import notifier
+
+        hass = _hass(request)
+        user_id = _user_id(request)
+        body = await _body(request)
+        client = _short(body.get("client"), 64)
+        session_id = _short(body.get("session_id"), 80)
+        visible = body.get("visible") is True
+        found = notifier(hass)
+        if found is not None and client:
+            if session_id and visible:
+                store = _data(hass).get("store")
+                owner = await hass.async_add_executor_job(store.session_owner, session_id) if store else ""
+                if owner != user_id:
+                    session_id = ""
+            await found.report(user_id, client, session_id if visible else "", visible)
+        return self.json({"ok": True})
+
+
 def register_approval_views(hass: HomeAssistant) -> None:
     hass.http.register_view(PendingApprovalsView)
+    hass.http.register_view(PresenceView)
     hass.http.register_view(ApprovalCallbackView)
     hass.http.register_view(SessionApprovalsView)
     hass.http.register_view(ApprovalAnswerView)

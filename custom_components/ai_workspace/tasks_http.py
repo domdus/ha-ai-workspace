@@ -105,16 +105,84 @@ def _agents(hass: HomeAssistant) -> list[dict[str, str]]:
     return found
 
 
-def _notify_targets(hass: HomeAssistant) -> list[dict[str, str]]:
-    found = [
-        {"id": f"notify.{name}", "label": f"notify.{name}"}
-        for name in sorted(hass.services.async_services_for_domain("notify"))
-        if name not in {"send_message", "notify", "persistent_notification"}
+_SKIP_NOTIFY = {"send_message", "notify", "persistent_notification"}
+
+
+def notify_options(
+    services: list[str],
+    devices: list[dict[str, str]],
+    entities: list[tuple[str, str]],
+    user_id: str = "",
+) -> list[dict[str, str]]:
+    """Push targets for the task form, labelled by name.
+
+    services: notify service names (without "notify."); devices: one dict per companion app
+    (``service``, ``name``, ``user_id``, ``owner``); entities: (entity_id, name) of notify entities.
+    Order: the current user's phones, other people's phones, other notify services, notify
+    entities, then Home Assistant's persistent notification.
+    """
+    known = set(services)
+    mine: list[dict[str, str]] = []
+    others: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for device in devices:
+        service = str(device.get("service") or "")
+        if not service or service in seen or service not in known:
+            continue
+        seen.add(service)
+        name = str(device.get("name") or service)
+        if user_id and device.get("user_id") == user_id:
+            mine.append({"id": f"notify.{service}", "label": name, "group": "mine"})
+        else:
+            owner = str(device.get("owner") or "")
+            label = f"{name} ({owner})" if owner else name
+            others.append({"id": f"notify.{service}", "label": label, "group": "mobile"})
+    mine.sort(key=lambda row: row["label"].casefold())
+    others.sort(key=lambda row: row["label"].casefold())
+    rest = [
+        {"id": f"notify.{name}", "label": f"notify.{name}", "group": "service"}
+        for name in sorted(known)
+        if name not in _SKIP_NOTIFY and name not in seen
     ]
-    for state in hass.states.async_all("notify"):
-        found.append({"id": state.entity_id, "label": str(state.name or state.entity_id)})
-    found.append({"id": "notify.persistent_notification", "label": "Home Assistant (persistent notification)"})
-    return found
+    found = [
+        {"id": entity_id, "label": str(name or entity_id), "group": "entity"}
+        for entity_id, name in sorted(entities, key=lambda row: str(row[1] or row[0]).casefold())
+    ]
+    persistent = [{"id": "notify.persistent_notification", "label": "Home Assistant (persistent notification)", "group": "other"}]
+    return [*mine, *others, *rest, *found, *persistent]
+
+
+async def _notify_targets(hass: HomeAssistant, user_id: str = "") -> list[dict[str, str]]:
+    from homeassistant.helpers import device_registry as dr
+
+    from .push_notify import _slug
+
+    services = list(hass.services.async_services_for_domain("notify"))
+    devices: list[dict[str, str]] = []
+    try:
+        registry = dr.async_get(hass)
+    except Exception:  # noqa: BLE001 - names are a nicety
+        registry = None
+    owners: dict[str, str] = {}
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        data = getattr(entry, "data", None) or {}
+        raw = str(data.get("device_name") or "").strip()
+        if not raw:
+            continue
+        name = raw
+        if registry is not None:
+            for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+                name = str(device.name_by_user or device.name or raw)
+                break
+        owner_id = str(data.get("user_id") or "")
+        if owner_id and owner_id != user_id and owner_id not in owners:
+            user = await hass.auth.async_get_user(owner_id)
+            owners[owner_id] = str(getattr(user, "name", "") or "")
+        devices.append(
+            {"service": f"mobile_app_{_slug(raw)}", "name": name, "user_id": owner_id, "owner": owners.get(owner_id, "")}
+        )
+    entities = [(state.entity_id, str(state.name or state.entity_id)) for state in hass.states.async_all("notify")]
+    return notify_options(services, devices, entities, user_id)
 
 
 def _admin(request: web.Request) -> HomeAssistant:
@@ -124,6 +192,11 @@ def _admin(request: web.Request) -> HomeAssistant:
     if user is None or not user.is_admin:
         raise web.HTTPUnauthorized()
     return _hass(request)
+
+
+def _user_id(request: web.Request) -> str:
+    user = request.get("hass_user")
+    return str(getattr(user, "id", "") or "")
 
 
 class TasksView(HomeAssistantView):
@@ -137,10 +210,21 @@ class TasksView(HomeAssistantView):
             {
                 "tasks": task_rows(hass),
                 "agents": _agents(hass),
-                "notify": _notify_targets(hass),
+                "notify": await _notify_targets(hass, _user_id(request)),
                 "label": TASK_LABEL,
             }
         )
+
+
+class TaskNotifyView(HomeAssistantView):
+    """Push targets for the task form: the user's phones first, by device name."""
+
+    url = "/api/ai_workspace/tasks/notify_targets"
+    name = "api:ai_workspace:tasks:notify_targets"
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = _admin(request)
+        return self.json({"notify": await _notify_targets(hass, _user_id(request))})
 
 
 class TaskBuildView(HomeAssistantView):
@@ -237,6 +321,6 @@ def track_new_tasks(hass: HomeAssistant) -> None:
 
 
 def register_task_views(hass: HomeAssistant) -> None:
-    for view in (TasksView, TaskBuildView, TaskLabelView):
+    for view in (TasksView, TaskNotifyView, TaskBuildView, TaskLabelView):
         hass.http.register_view(view())
     track_new_tasks(hass)

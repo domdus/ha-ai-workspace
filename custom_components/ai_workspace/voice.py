@@ -57,10 +57,17 @@ def gemini_speech_style(speed: float) -> str:
     return "speaking slightly slowly"
 
 
-def gemini_speech_payload(text: str, voice: str, language: str = "", speed: float = 1.0) -> dict:
+def gemini_speech_payload(
+    text: str, voice: str, language: str = "", speed: float = 1.0, *, plain: bool = False
+) -> dict:
+    """generateContent body for Gemini TTS. plain=True leaves out languageCode and the style hint.
+
+    The 3.8 TTS models detect the language themselves; plain is the retry when a model refuses
+    the extra fields (HTTP 400).
+    """
     from .const import DEFAULT_GEMINI_TTS_VOICE, gemini_speech_language
 
-    spoken = gemini_speech_language(language)
+    spoken = "" if plain else gemini_speech_language(language)
     name = str(voice or DEFAULT_GEMINI_TTS_VOICE).strip() or DEFAULT_GEMINI_TTS_VOICE
     config: dict = {
         "responseModalities": ["AUDIO"],
@@ -73,7 +80,7 @@ def gemini_speech_payload(text: str, voice: str, language: str = "", speed: floa
     if spoken:
         config["speechConfig"]["languageCode"] = spoken
     part: dict = {"text": str(text or "")}
-    style = gemini_speech_style(speed)
+    style = "" if plain else gemini_speech_style(speed)
     if style:
         part["speech_metadata"] = {"style": style}
     return {
@@ -135,6 +142,82 @@ def gemini_transcribe_payload(audio: bytes, mime: str, language: str = "") -> di
             }
         ]
     }
+
+
+def is_gemini_transcribe_model(model: str) -> bool:
+    """gemini-transcribe-1 and gemini-*-transcribe: dedicated speech-to-text, no prompt needed."""
+    name = str(model or "").strip().lower().rsplit("/", 1)[-1]
+    return "transcribe" in name and "live" not in name
+
+
+def gemini_transcription_payload(audio: bytes, mime: str, language: str = "", *, hints: bool = True) -> dict:
+    """generateContent body for gemini-transcribe-1: the audio only, verbatim mode, a language hint.
+
+    aistudio.google.com/docs/transcribe: generationConfig.audioTranscriptionConfig (mode VERBATIM
+    is the default; languageCodes as BCP-47, empty = detect). hints=False sends no config at all.
+    """
+    from .const import gemini_speech_language
+
+    body: dict = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "inlineData": {
+                            "mimeType": str(mime or "audio/wav"),
+                            "data": base64.b64encode(bytes(audio or b"")).decode("ascii"),
+                        }
+                    }
+                ],
+            }
+        ]
+    }
+    spoken = gemini_speech_language(language) if hints and str(language or "").strip() else ""
+    if spoken:
+        body["generationConfig"] = {"audioTranscriptionConfig": {"languageCodes": [spoken]}}
+    return body
+
+
+def gemini_transcript_text(payload: dict) -> str:
+    """Transcript from gemini-transcribe-1: audioTranscription.text per part, joined with spaces."""
+    if not isinstance(payload, dict):
+        return ""
+    bits: list[str] = []
+    for cand in payload.get("candidates") or []:
+        content = cand.get("content") if isinstance(cand, dict) else None
+        if not isinstance(content, dict):
+            continue
+        for part in content.get("parts") or []:
+            if not isinstance(part, dict) or part.get("thought"):
+                continue
+            block = part.get("audioTranscription") or part.get("audio_transcription")
+            text = block.get("text") if isinstance(block, dict) else part.get("text")
+            if isinstance(text, str) and text.strip():
+                bits.append(text.strip())
+    return " ".join(bits).strip()
+
+
+def openai_transcription_fields(
+    model: str, provider: str, language: str = "", *, hints: bool = True
+) -> list[tuple[str, str]]:
+    """Form fields besides the file for POST /audio/transcriptions.
+
+    gpt-transcribe takes `languages` (an array, sent as languages[]) instead of `language`;
+    sending both is an error. OpenRouter and custom servers keep the single `language`.
+    """
+    from .const import API_OPENAI
+
+    fields = [("model", str(model or "")), ("response_format", "json")]
+    lang = str(language or "").split("-", 1)[0].split("_", 1)[0].strip().lower() if hints else ""
+    if not lang:
+        return fields
+    name = str(model or "").strip().lower().rsplit("/", 1)[-1]
+    if provider == API_OPENAI and name.startswith("gpt-transcribe"):
+        fields.append(("languages[]", lang))
+    else:
+        fields.append(("language", lang))
+    return fields
 
 
 def gemini_response_text(payload: dict) -> str:

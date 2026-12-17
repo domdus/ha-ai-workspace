@@ -2,6 +2,171 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5
+
+Everything from 1.6.5b1 to 1.6.5b18. Runtime **1.6.5** (same code as 1.6.5b9, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.5`); recommended, minimum stays 1.6.3.
+
+**New**
+- **Push notifications** to the companion app for replies, job results and approvals in chats you are not looking at (only while AI Workspace is not in the foreground).
+- **Tasks page in Home Assistant's look** (HA form, dropdowns, switches); push target by device name; a task push opens the task chat.
+- **Approval cards say why** a call needs approval (agent-worker 0.7.9) and offer "Allow for this job".
+- **Current models by default** (OpenAI, OpenRouter, Gemini, speech models) with a Repair per agent when a model is deprecated or shut down.
+- **Marketplace ready:** install from **Settings → Marketplace**; integration categories in the manifest.
+
+**Improved**
+- Confirm dialogs get their × back; action buttons in one row, also on phones.
+- Model lists sorted sensibly (configured, favourites, newest first); voice lists follow the model.
+- Replaced job approvals take the old card's place.
+- Agents no longer poll after starting background jobs and answer in your language.
+
+**Fixed**
+- Worker job notices arrive again without `agent_approve`; no extra notice turn for a result the agent already has.
+- No more announced "new chat" hint that never appears.
+- Composer swipe reaches every chat and never dead-ends.
+- Header no longer jumps when the approvals badge appears.
+- Chat search clears when closed.
+- No cross-chat excerpt in automatic turns (job notices, background, tasks, fallback).
+
+## 1.6.5b18
+
+- **No excerpt from another chat in automatic turns**: Worker-Job notices ("[Worker-Job … abgeschlossen: …]") no longer get a "Chatübergreifend" excerpt. Cause: a chat named in the notice text was still picked (named-chat rule ignores the Cross-chat switch), so `notice is None` alone did not stop it.
+- Same for "In background" / continued chats, queued steer messages, task runs (`run_task`) and Fallback handoffs: no new excerpt and none carried over from an earlier turn.
+- Very short messages without a chat word ("Status?", "weiter", "ja bitte", "TV Licht?") never get an automatic excerpt; naming a chat ("Bewässerungschat?") still works.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b17
+
+- **Chat search no longer stays filtered**: closing the search (icon, Escape, closing or collapsing the sidebar, New chat) clears the query and shows all chats at once; a search answer still on its way is aborted and ignored.
+- The search box stays open while it filters (a hidden box never filters); reopening starts empty.
+- New ✕ inside the search field clears the query (all chats right away, also when the text is deleted).
+- Swipe between chats and the chat cache always use the full list.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b16
+
+- **Tasks page in Home Assistant's look**: the task form is HA's own `ha-form` with selectors (as in HA's config dialogs): text fields, HA time input (hours/minutes, no Android clock dialog), weekdays as HA checkboxes, number field, HA dropdowns, `ha-switch` for "Allow changes" with helper text.
+- **Push target by device name**: dropdown with your own phones first, then other people's phones, other notify services and entities, plus "None"; own values can still be typed, unknown existing values stay.
+- New endpoint `/api/ai_workspace/tasks/notify_targets` (admin, user-scoped).
+- Buttons as `ha-button` (Save, Save and open in automation editor, Cancel), footer laid out like an HA dialog.
+- Task rows like HA list items: `ha-switch`, name, schedule, status chips; Run now / Edit / Open in automation editor / Delete in an overflow menu (Delete keeps its confirm dialog).
+- Fields with errors are marked in the form. Without `ha-form` (older HA) the previous controls stay.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b15
+
+- **Home Assistant dropdowns on the Tasks page**: schedule, unit, agent and delivery are HA's own `ha-select` (outlined field, floating label, menu anchored below the field, selected item in the primary colour) instead of the native select, which on Android opened the system radio dialog.
+- Same for choice fields in approval cards (MCP elicitation).
+- Values, change handling, keyboard and themes unchanged; Escape in an open menu closes only the menu. Without `ha-select` (older HA) the native select stays.
+- Time field and notify target stay as they are (native time picker; free text with suggestions).
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b14
+
+- **Task push opens the task**: a run_task push to a companion app (`notify.mobile_app_*`) now carries a deep link: tapping it opens the task chat (delivery "Task chat and push"), or the Tasks page (push only, or no chat yet). Android `clickAction`, iOS `url`.
+- One notification per task: `tag` `ai_workspace_task_<task>`, so a new run replaces the previous push; same group/channel as the chat pushes.
+- Other notify targets (e-mail, persistent_notification, notify entities) still get only title and message.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b13
+
+- **Current speech models** (checked against the providers' deprecation pages and LiteLLM on 2026-12-15):
+  - OpenAI speech-to-text `gpt-transcribe` (was `gpt-4o-mini-transcribe`; `whisper-1` and the gpt-4o transcribe models shut down 2027-02-26). It takes `languages[]` instead of `language`; a 400 retries without the hint, another model error falls back once to `gpt-4o-mini-transcribe` until its shutdown.
+  - OpenAI text-to-speech `gpt-realtime-2.1-mini` (was `gpt-4o-mini-tts`; `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` shut down 2027-01-06). It does not answer on `/audio/speech`, so read-aloud now opens a short Realtime WebSocket session per clip (PCM 24 kHz → WAV, voices marin/cedar/…, no fable/nova/onyx). If the session fails, `/audio/speech` with `gpt-4o-mini-tts` takes over until 2027-01-06. Priced from the reported text/audio tokens.
+  - Gemini speech-to-text `gemini-transcribe-1` (dedicated model, `audioTranscriptionConfig`; falls back to the prompt route on `gemini-3.8-flash`). Gemini TTS `gemini-3.8-flash-tts` / `-lite-tts` (2.5/3.1 preview TTS end 2026-12-18); a 400 retries without `languageCode`. Voice `Rasalgethi` spelled as Google does.
+  - OpenRouter no longer lists any OpenAI voice: TTS default `google/gemini-3.8-flash-tts` (asks for wav, Gemini has no mp3 there), choices ElevenLabs v4 turbo and Grok voice; STT default `openai/gpt-transcribe` plus Scribe v2, Voxtral, Nova-3, Whisper large-v3-turbo.
+- **The voice list follows the model** (Realtime, Gemini, ElevenLabs, Grok voices); a stored voice the model lacks is replaced by its default when speaking.
+- **Repairs for speech models**: one per agent and option (speech-to-text, text-to-speech), confirm to switch, never silent; the pickers mark old models (⚠ / ⛔ → successor). A model OpenRouter no longer lists counts as shut down there. Texts in all languages.
+- Weekly sync covers speech: speech successors, OpenRouter's speech lists in `model_lifecycle.json`, speech defaults in the PR report, Realtime voice prices.
+- OpenAI-compatible servers keep their speech names (`whisper-1`, `tts-1`); Home Assistant's own STT/TTS engines are untouched.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b12
+
+- Fix for 1.6.5b11 (hassfest): the model repairs use separate texts with a fix flow (replacement known) and without one, as Home Assistant requires. Same behaviour otherwise.
+- Integration only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b11
+
+- **Current models by default**: OpenAI `gpt-6.2-sol` (was `gpt-5`, shut down 2026-12-11), OpenRouter `openai/gpt-6.2-sol`, OpenAI-compatible `gpt-6.2-sol`. Favourites: OpenAI gpt-6.2-sol / gpt-6.3-astra / gpt-6.1-terra / gpt-6-luna, Claude 5.5 + fable-5-2, Gemini 3.8-flash / 4-carbon / 4-neon / 4-hydrogen / 3.5-flash-lite, Grok 4.7 / 4.6 / 4.5, DeepSeek flash / v4-pro. Gemini speech-to-text no longer offers 2.5 models.
+- **Model lists sorted sensibly**: configured model first, favourites, then by family and newest version (gpt-6 > gpt-5 > o-series, Claude by generation, Gemini/Grok by version); deprecated models at the end, shut-down models left out. Program-gated ids (rosalind, daybreak, cyber, healthcare, law, mythos), `-latest` aliases, Codex variants, previews/experiments, fine-tunes, deep-research and multi-agent ids stay hidden unless configured. OpenAI's own `shutdown_date` counts.
+- **Claude SDK** agents offer the Claude Code aliases `opus` / `sonnet` / `haiku` / `fable` on top; **Codex** agents get the model list of the Runtime (`/api/models/codex`).
+- **Repair per agent** whose model is deprecated or shut down, with a fix that switches to the replacement on confirm (never silently). The model pickers mark such models (⚠ / "shut down → replacement"); a provider's "model not found" error names the replacement.
+- Weekly LiteLLM sync also refreshes `model_catalog.json` and the new `model_lifecycle.json`; its PR flags defaults/favourites with a shutdown date.
+- Integration and frontend only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b10
+
+- **Composer swipe works again** (regression since 1.6.5b4, Android app): once the carousel had walked to the last chat, "next" found nothing ever again – not even a chat with a new reply – and the page-wide carousel kept that state across remounts, so the swipe looked dead.
+- Now never a dead end: a chat with an unread reply is always ahead (also one visited before), and after a pause with every chat visited the next swipe starts a new round (unread, pinned, by recency). Back still walks back.
+- Gesture listeners moved into `chat_swipe.js` (`bindComposerSwipe`); errors in a swipe step are logged to the console and the drag is cancelled instead of getting stuck. A broken preview card no longer blocks the switch.
+- New end-to-end-ish test `tests/test_swipe_composer_dom.mjs` (real composer markup of both variants, touch drags).
+- Frontend only; Runtime stays **1.6.5b9** (no App update).
+
+## 1.6.5b9
+
+- **Approval cards say why a call needs approval** (agent-worker 0.7.9 `readonly_reason`): a small muted line "Why approval:" under the command/script, e.g. "iptables -t nat -A … is not a listing option … [in: …]" (the command part in monospace, long reasons cut with "more").
+- On every card kind: polled worker jobs (`agent_jobs`), the Runtime's worker fallback and MCP elicitations (`_meta["io.github.domdus/approval"]`). Older workers send no reason: nothing is shown.
+- Label in all languages.
+- Runtime **1.6.5b9** (passes the reason on; App update). An older Runtime still works, its cards just show no reason.
+
+## 1.6.5b8
+
+- **Push only when AI Workspace is not in the foreground** (feedback on 1.6.5b3): a push also came while you were in AI Workspace, just in another chat. Inside the app the blue unread dots are enough.
+- New rule: no push while any browser tab or HA app of yours has the AI Workspace frontend loaded in a visible page – whatever chat or HA panel it shows. App in the background, tab hidden or page closed: push as before (re-checked a few seconds after the event).
+- The page reports its visibility (heartbeat every 15 s while visible, at once when hidden or left); the reporter keeps running on other HA panels after the chat view is closed. One notification per chat (tag) and clearing it when the chat is opened stay.
+- Option texts updated in all languages.
+- Integration and frontend only; Runtime stays **1.6.5b7** (no App update).
+
+## 1.6.5b7
+
+- **No more announced hint that never appears** (field case "Tailscale-Netze verbinden"): the agent called `suggest_new_chat`, the anti-spam limits dropped the call, but the tool answered like a shown hint – so the agent replied only "see the hint below your answer", and there was none.
+- The tool result now tells the truth: shown → "Hint shown below your answer."; dropped → "No hint will be shown. Do not mention a hint and do not call this tool again in this turn; answer normally."
+- The suggestion is additive: prompt and tool description require a real short answer first, never only a pointer to the hint, and the hint is mentioned only when it is shown.
+- When you ask for a new chat yourself ("mach dafür einen neuen Chat auf", "start a new chat for this"), the timing and similar-title limits no longer apply (length check and one per turn remain).
+- Runtime **1.6.5b7** (prompt text; App update).
+
+## 1.6.5b6
+
+- **Header no longer jumps when the pending-approvals badge appears or goes away** ("⚠ 1" pill at the right of the chat title, field case Android app, dark theme): the header grew taller with the badge and shrank after approving, the chat content jumped both times.
+- The badge is now a fixed 24px pill whose box adds no height to the title row; header height is identical with and without it (standard and HA-components composer, light/dark, desktop and phone, swipe preview header). Horizontally only the title's ellipsis moves.
+- New layout test `tests/test_header_badge_layout.mjs`.
+- Frontend only; Runtime stays **1.6.5b2** (no App update).
+
+## 1.6.5b5
+
+- **No extra notice turn for a job result the agent already has** (field case "Tailscale-Netze verbinden"): the agent waited for its worker job with `agent_job` in the same turn and answered with the result; the automatic "Worker job finished" notice then started a turn that only said "already in my last answer" (tokens, noise, push).
+- Job tool results of a turn (`agent_run` / `agent_job` / `agent_jobs` …, also in the Runtime's shortened tool details) and approval cards asked inside the running turn mark that job state / approval digest as seen for the chat; no notice is created for it, a queued one is dropped, and the marks are stored with the reply, so a notice is also skipped when the chat's latest reply already contains the result. Stored across restarts.
+- Events the agent did not see (a job that ends after the turn, a new approval) still get exactly one notice.
+- Integration only; Runtime stays **1.6.5b2** (no App update).
+
+## 1.6.5b4
+
+- **Composer swipe reaches every chat again**, not only the pinned (and unread) ones. Cause: after a minute without a swipe (reading a chat) or a remount of the chat view, the carousel started over at the top of the order – "next" from the first pin went to the second, from the second back to the first, so unpinned chats were never reached.
+- Now the sequence continues where it stands: chats already seen stay behind (swipe back), the rest follows in the order unread → pinned → all other chats by recency; a new unread reply comes next. One carousel per page, so a remount keeps it. Previews stay lazy (only the two neighbours, bounded cache).
+- Frontend only; Runtime stays **1.6.5b2** (no App update).
+
+## 1.6.5b3
+
+- **Push notifications** to the Home Assistant companion app when something happens in a chat you are not looking at: a finished reply (also background and job notice turns), a worker job result, a waiting approval ("Freigabe nötig: ssh root@host …").
+- Only when none of your pages shows that chat (pages report the visible chat every 15 s); checked again 5 s after the event. Tasks keep their own notify target.
+- Goes to the companion apps registered by the chat's user (`notify.mobile_app_…`), or to notify services picked in the options. Tapping opens the chat; one notification per chat (tag), cleared when you open it.
+- New options section **Push notifications**: master switch plus replies / job results / approvals (all on by default) and optional targets. All languages.
+- Integration and frontend only; Runtime stays **1.6.5b2** (no App update).
+
+## 1.6.5b2
+
+- **Worker job notices arrive again** (field case "Totalausfall durch überbuchten Speicherpool"): the poller skipped every MCP connection without `agent_approve` – agent-worker offers it only with `APPROVAL_TOOL=true` (off by default), so its jobs were never watched. Now `agent_jobs` alone is enough; notices go out after the turn ends, also with no page open, once per job and state/approval. Without `agent_approve` the approval notice asks the agent to call `agent_job` once, which brings the approval card.
+- **"Allow for this job"** on approval cards (tooltip: further commands of this job on that host without asking again) – also on elicitation cards of agent-worker 0.7.7 (its `grant` field, which before turned the card into a form). All languages.
+- **Replaced approvals:** when the worker withdraws a job's approval and asks again with a changed command, the new card takes the old one's place with a small "changed" marker.
+- Agents: no polling loop after starting background jobs (end the turn, updates come by themselves), no promised follow-ups or invented card options, short status answers; every text, also progress sentences, in the user's language.
+- Runtime **1.6.5b2** (prompt and approval form); minimum stays 1.6.3.
+
+## 1.6.5b1
+
+- **Confirm dialogs get their close × back, top left in the heading row** (Home Assistant's dialog header, like the original rollback "Restore" confirm), and the separate **Cancel** button is gone. The ×, Escape and tapping the backdrop cancel. Applies to deleting a chat, deleting a task, the rollback confirms and "Continue in a new chat" / "Continue in <chat>". Reverts the 1.6.4b17 "no ×" look.
+- Only the action buttons sit bottom right, in **one row** also on a ~390px phone: new chat "In background" + **Switch**; existing chat "New chat" + "In background" + **Switch**; delete and rollback a red action button. Closing "Continue in a new chat" never dismisses the agent's suggestion.
+- Integration and frontend only; Runtime stays **1.6.4** (no App update).
+
 ## 1.6.4
 
 Everything from 1.6.4b1 to 1.6.4b29. Runtime **1.6.4** (same code as 1.6.4b17, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.4`); recommended, minimum stays 1.6.3.

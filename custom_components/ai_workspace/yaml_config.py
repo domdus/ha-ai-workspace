@@ -50,6 +50,11 @@ from .const import (
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
+    CONF_PUSH_NOTIFY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_JOBS,
+    CONF_PUSH_APPROVALS,
+    CONF_PUSH_TARGETS,
     CONF_NEW_CHAT_SUGGEST,
     CONF_NEW_CHAT_BUTTON,
     CONF_SWIPE_UNREAD,
@@ -152,6 +157,11 @@ YAML_SHARED_KEYS = (
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
+    CONF_PUSH_NOTIFY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_JOBS,
+    CONF_PUSH_APPROVALS,
+    CONF_PUSH_TARGETS,
     CONF_NEW_CHAT_SUGGEST,
     CONF_NEW_CHAT_BUTTON,
     CONF_SWIPE_UNREAD,
@@ -188,6 +198,11 @@ YAML_OPTION_DEFAULTS = {
     CONF_BUSY_INPUT: "queue",
     CONF_APPROVAL_NOTIFY: "off",
     CONF_JOB_FOLLOWUP: True,
+    CONF_PUSH_NOTIFY: True,
+    CONF_PUSH_REPLIES: True,
+    CONF_PUSH_JOBS: True,
+    CONF_PUSH_APPROVALS: True,
+    CONF_PUSH_TARGETS: [],
     CONF_NEW_CHAT_SUGGEST: True,
     CONF_NEW_CHAT_BUTTON: True,
     CONF_SWIPE_UNREAD: True,
@@ -228,7 +243,16 @@ def _normalize_option(key: str, value: Any) -> Any:
         from .pending_approvals import notify_mode_of
 
         return notify_mode_of(value)
+    if key == CONF_PUSH_TARGETS:
+        from .push_notify import explicit_targets
+
+        return explicit_targets(value)
     if key in {
+        CONF_JOB_FOLLOWUP,
+        CONF_PUSH_NOTIFY,
+        CONF_PUSH_REPLIES,
+        CONF_PUSH_JOBS,
+        CONF_PUSH_APPROVALS,
         CONF_ENABLE_OVERLAY,
         CONF_ENABLE_SIDEBAR,
         CONF_ENABLE_DICTATE,
@@ -340,6 +364,11 @@ YAML_SCHEMA = vol.Schema(
         vol.Optional(CONF_BUSY_INPUT): vol.All(cv.string, vol.Lower, vol.In(("queue", "steer"))),
         vol.Optional(CONF_APPROVAL_NOTIFY): vol.All(cv.string, vol.Lower, vol.In(("off", "notification", "push"))),
         vol.Optional(CONF_JOB_FOLLOWUP): cv.boolean,
+        vol.Optional(CONF_PUSH_NOTIFY): cv.boolean,
+        vol.Optional(CONF_PUSH_REPLIES): cv.boolean,
+        vol.Optional(CONF_PUSH_JOBS): cv.boolean,
+        vol.Optional(CONF_PUSH_APPROVALS): cv.boolean,
+        vol.Optional(CONF_PUSH_TARGETS): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional(CONF_NEW_CHAT_SUGGEST): cv.boolean,
         vol.Optional(CONF_NEW_CHAT_BUTTON): cv.boolean,
         vol.Optional(CONF_SWIPE_UNREAD): cv.boolean,

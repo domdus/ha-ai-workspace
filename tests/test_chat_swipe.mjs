@@ -48,6 +48,7 @@ import {
   swipeOrder,
   unreadTargets,
   createSwipeCarousel,
+  sharedSwipeCarousel,
   swipeNudgeFrames,
   wantsSwipeHint,
 } from "../custom_components/ai_workspace/www/chat_swipe.js";
@@ -360,9 +361,84 @@ assert.deepEqual(unreadTargets(chats, "r4"), ["r2", "p2"]);
   list = list.map((chat) => (chat.id === "c" ? { ...chat, unread: false } : chat));
   assert.equal(carousel.step("next", { currentId: "c", build, now: 59_000 }), "b", "within the minute: same order");
   list = list.map((chat) => (chat.id === "b" ? { ...chat, unread: false } : chat));
-  assert.equal(carousel.step("next", { currentId: "b", build, now: 59_000 + SWIPE_SNAPSHOT_TTL_MS }), "a", "after it: new order [b, a, c]");
+  // After it, "back" still walks the way back (the sequence goes on, no restart) …
+  assert.equal(carousel.peek("prev", { currentId: "b", build, now: 59_000 + SWIPE_SNAPSHOT_TTL_MS }), "c", "the way back is kept");
+  // … and with every chat visited "next" starts a new round from b in the fresh order (1.6.5b10:
+  // 1.6.5b4 returned "" here for good – the swipe looked dead).
+  assert.equal(carousel.step("next", { currentId: "b", build, now: 59_000 + SWIPE_SNAPSHOT_TTL_MS }), "a", "all visited: a new round, never a dead end");
   assert.deepEqual(carousel.snapshot.ids, ["b", "a", "c"]);
+  assert.equal(carousel.step("prev", { currentId: "a", build, now: 60_000 + SWIPE_SNAPSHOT_TTL_MS }), "b", "and back again");
   assert.equal(SWIPE_SNAPSHOT_TTL_MS, 60_000);
+}
+
+// --- Regression 1.6.5b4: every chat is reachable (pinned + unpinned + unread, long list, reading pace) ---
+{
+  const makeList = () => {
+    const list = [];
+    for (let i = 1; i <= 4; i += 1) list.push({ id: `p${i}`, pinned: true, updated_at: `2026-11-0${i}T00:00:00Z` });
+    for (let i = 1; i <= 80; i += 1) list.push({ id: `c${i}`, updated_at: Date.UTC(2026, 11, 1) - i * 60_000 });
+    list[1].unread = true; // p2
+    list[4 + 9].unread = true; // c10
+    list[4 + 69].unread = true; // c70
+    list[4 + 69].updated_at = Date.UTC(2026, 11, 2);
+    return list;
+  };
+  const walkAll = ({ gap, start = "p1" }) => {
+    let list = makeList();
+    const build = (current) => swipeOrder(list, current);
+    const carousel = createSwipeCarousel();
+    let current = start;
+    let now = 0;
+    const visited = [current];
+    for (let i = 0; i < 200; i += 1) {
+      const id = carousel.step("next", { currentId: current, build, now });
+      // The end of a round: a new one starts (1.6.5b10), the walk is complete.
+      if (!id || visited.includes(id)) break;
+      current = id;
+      visited.push(id);
+      list = list.map((chat) => (chat.id === id ? { ...chat, unread: false } : chat));
+      now += gap;
+    }
+    return visited;
+  };
+  const all = makeList().map((chat) => chat.id).sort();
+  const fast = walkAll({ gap: 2_000 });
+  assert.deepEqual([...fast].sort(), all, "fast swiping: every chat once");
+  assert.deepEqual(fast.slice(0, 7), ["p1", "c70", "c10", "p2", "p3", "p4", "c1"], "unread newest first, pins, then the rest by recency");
+  const slow = walkAll({ gap: SWIPE_SNAPSHOT_TTL_MS + 5_000 });
+  assert.deepEqual([...slow].sort(), all, "reading each chat > 1 min: still every chat, unpinned ones included");
+  assert.ok(slow.includes("c80"), "the oldest chat at the end of a long list is reached");
+  assert.equal(new Set(slow).size, slow.length, "no ping-pong between pins");
+  const fromRest = walkAll({ gap: SWIPE_SNAPSHOT_TTL_MS * 2, start: "c40" });
+  assert.deepEqual([...fromRest].sort(), all, "starting on an unpinned chat: every chat reachable");
+}
+{
+  // A new unread reply while reading slowly: it comes next, the walk then goes on (no restart).
+  const carousel = createSwipeCarousel();
+  let list = [{ id: "p1", pinned: true }, { id: "p2", pinned: true }, { id: "a" }, { id: "b" }, { id: "c" }];
+  const build = (current) => swipeOrder(list, current);
+  const late = SWIPE_SNAPSHOT_TTL_MS + 1;
+  assert.equal(carousel.step("next", { currentId: "p1", build, now: 0 }), "p2");
+  assert.equal(carousel.step("next", { currentId: "p2", build, now: late }), "a");
+  list = list.map((chat) => (chat.id === "c" ? { ...chat, unread: true, updated_at: 5 } : chat));
+  assert.equal(carousel.peek("next", { currentId: "a", build, now: 2 * late }), "c", "the new reply first");
+  assert.equal(carousel.step("next", { currentId: "a", build, now: 2 * late }), "c");
+  list = list.map((chat) => (chat.id === "c" ? { ...chat, unread: false } : chat));
+  assert.equal(carousel.step("next", { currentId: "c", build, now: 3 * late }), "b", "then on with the rest, never back to p1");
+  assert.equal(carousel.peek("prev", { currentId: "b", build, now: 4 * late }), "c", "all seen: back still goes back");
+  assert.equal(carousel.step("next", { currentId: "b", build, now: 4 * late }), "p1", "all seen: a new round (pins first), no dead end");
+  assert.equal(carousel.step("prev", { currentId: "p1", build, now: 4 * late + 1 }), "b");
+}
+{
+  // One carousel per page: a remount of the chat view keeps the sequence.
+  assert.equal(sharedSwipeCarousel(), sharedSwipeCarousel());
+  const shared = sharedSwipeCarousel();
+  shared.reset();
+  const list = [{ id: "p1", pinned: true }, { id: "p2", pinned: true }, { id: "x" }, { id: "y" }];
+  const build = (current) => swipeOrder(list, current);
+  assert.equal(shared.step("next", { currentId: "p1", build, now: 0 }), "p2");
+  assert.equal(sharedSwipeCarousel().step("next", { currentId: "p2", build, now: 1 }), "x", "after a remount: on to the unpinned chats");
+  shared.reset();
 }
 {
   // A chat opened by other means: the snapshot no longer applies.
@@ -431,6 +507,7 @@ assert.equal(SWIPE_HINT_KEY, "ai_workspace_swipe_hint");
 // --- Wiring in chat.js ---
 const chat = readFileSync(new URL("../custom_components/ai_workspace/www/chat.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../custom_components/ai_workspace/www/chat.css", import.meta.url), "utf8");
+const chatSwipeSrc = readFileSync(new URL("../custom_components/ai_workspace/www/chat_swipe.js", import.meta.url), "utf8");
 assert.ok(chat.includes("./chat_swipe.js${CACHE}"), "module imported with the cache key");
 assert.ok(chat.includes("setSwipeChats(body.swipe_unread !== false)"), "option from /ui, on by default");
 assert.match(chat, /function swipeAllowed\(\) \{\s*return swipeChats && !compact && Boolean\(sessionsEl\);/, "option off / overlay: no gesture");
@@ -438,15 +515,18 @@ assert.match(chat, /if \(!swipeChats\) \{\s*swipeCarousel\.reset\(\);\s*dropSwip
 assert.match(chat, /enabled: swipeAllowed\(\) && chatVisible\(\)/, "option off: no hint");
 assert.ok(chat.includes('unread: row.dataset.unread === "1"'), "the same rows that drive the unread dot");
 assert.match(chat, /build: \(current\) => swipeOrder\(swipeChatsList\(\), current\)/, "order from the sidebar list");
-assert.match(chat, /if \(id !== swipeOpening && id !== sessionId\) swipeCarousel\.reset\(\);/, "a chat opened by other means: fresh order");
-assert.ok(chat.includes("swipeClickBlock = performance.now() + SWIPE_CLICK_BLOCK_MS"), "click suppression after a drag");
+assert.ok(chat.includes("const swipeCarousel = sharedSwipeCarousel();"), "one carousel per page, survives a remount");
+assert.ok(chat.includes("if (id !== swipeOpening && sessionId && id !== sessionId) swipeCarousel.reset();"), "the first chat of a mount keeps the sequence");
+assert.match(chat, /if \(id !== swipeOpening && sessionId && id !== sessionId\) swipeCarousel\.reset\(\);/, "a chat opened by other means: fresh order");
+assert.match(chat, /const composerSwipe = bindComposerSwipe\(form, \{/, "the gesture listeners on the composer form (chat_swipe.js)");
+assert.match(chat, /unread: swipeUnread,/, "the carousel knows the unread dots (a read-again chat with a new reply comes next)");
 assert.equal(SWIPE_CLICK_BLOCK_MS, 300);
 assert.ok(chat.includes("swipeCarousel.step(swipeStepOf(dir), swipeCarouselArgs())"), "finger direction mapped to next / prev on commit");
 assert.ok(chat.includes("targets[swipeStepOf(dir)]"), "the preview on each side is the chat that side commits to");
 // The whole chat view (header, log, composer) moves, GPU transform, one write per frame.
 assert.match(chat, /chatEl\.style\.transform = `translate3d\(\$\{frame\.x\}px, 0, 0\) scale\(\$\{frame\.scale\}\)`/);
 assert.match(chat, /swipeDrag\.raf = requestAnimationFrame\(/, "rAF-throttled");
-assert.ok(chat.includes("if (before !== \"horizontal\") beginSwipeDrag();"), "previews built once, when the drag starts");
+assert.ok(chatSwipeSrc.includes("if (before !== \"horizontal\") hooks.begin?.();") && chat.includes("begin: beginSwipeDrag,"), "previews built once, when the drag starts");
 assert.match(chat, /function beginSwipeDrag\(\) \{[\s\S]*?swipePrefetch\(targets\.next\);\s*swipePrefetch\(targets\.prev\);/, "both neighbours prefetched at drag start");
 assert.match(chat, /peeks\[dir\] = \{ id, el: ensureSwipePeek\(id, rect, host\) \}/, "drag start reuses the prebuilt card");
 assert.match(chat, /finishSwipeCommit\(drag, dir\);[\s\S]*?prefetchSwipeNeighbours\(\);/, "next neighbours prefetched after a switch");
@@ -461,7 +541,7 @@ assert.match(chat, /chatEl\.animate\(frames/, "the hint nudges the whole view");
 assert.ok(chat.includes("swipeSnapMs(reduceMotion)"), "snap respects prefers-reduced-motion");
 assert.match(chat, /swipeToast\(t\("swipe_hint"\), \{ hint: true \}\);\s*swipeNudge\(\);/, "hint: text plus nudge");
 assert.ok(!chat.includes('icon: "mdi:forum-outline", mark'), "no switch toast any more: the preview shows the title");
-assert.ok(chat.includes('cls.contains("composer-row") || cls.contains("composer-field")'), "standard and HA composer rows");
+assert.ok(chatSwipeSrc.includes('cls.contains("composer-row") || cls.contains("composer-field")'), "standard and HA composer rows");
 assert.ok(chat.includes("navigator.vibrate?.(10)"), "light haptic");
 assert.ok(css.includes("touch-action: pan-y pinch-zoom"), "vertical scroll stays with the browser");
 assert.ok(css.includes(".swipe-toast"));

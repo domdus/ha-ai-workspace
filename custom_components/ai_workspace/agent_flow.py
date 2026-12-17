@@ -15,6 +15,7 @@ from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig,
 from homeassistant.util.ulid import ulid
 
 from .agents import borrow_by_id, borrowed_setups, entry_agents
+from .model_lifecycle import option_label
 from .const import (
     API_OPENROUTER,
     CONF_MODELS,
@@ -204,12 +205,16 @@ def _model_field(provider: str, current: dict, *, required: bool = False, choice
     stored = str(current.get(CONF_MODEL) or "").strip()
     fallback = default_api_model(provider)
     if choices is None:
-        choices = api_model_choices(provider)
+        from .model_list import rank_models
+
+        choices = rank_models(provider, stored, []) if api_model_choices(provider) else []
     if choices:
-        options = list(choices)
-        if stored and stored not in options:
-            options.insert(0, stored)
+        names = list(choices)
+        if stored and stored not in names:
+            names.insert(0, stored)
         shown = stored or fallback
+        # A deprecated or shut-down model keeps its id as value; the label marks it and names the replacement.
+        options = [{"value": name, "label": option_label(name)} for name in names]
         selector = SelectSelector(
             SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
         )
@@ -256,6 +261,25 @@ def model_with_list(model: str, models: list[str], stored_model: str, default_mo
     return model, [model, *models]
 
 
+def _speech_options(provider: str, kind: str, choices: list[str], stored: str) -> list[dict[str, str]]:
+    """Current models first; a stored model on its way out stays on top with its mark (⚠ / ⛔ → successor)."""
+    from .model_lifecycle import speech_replacement, speech_status
+
+    names = list(choices)
+    if stored and stored not in names:
+        names.insert(0, stored)
+    options = []
+    for name in names:
+        state = speech_status(provider, kind, name)
+        if not state:
+            options.append({"value": name, "label": name})
+            continue
+        repl = speech_replacement(provider, kind, name)
+        mark = "⛔" if state == "retired" else "⚠"
+        options.append({"value": name, "label": f"{name}  {mark} → {repl}" if repl else f"{name}  {mark}"})
+    return options
+
+
 def _stt_model_field(provider: str, current: dict) -> dict:
     stored = str(current.get(CONF_STT_MODEL) or "").strip()
     fallback = default_stt_model(provider)
@@ -263,12 +287,11 @@ def _stt_model_field(provider: str, current: dict) -> dict:
     shown = stored or fallback
     if not choices:
         return {vol.Optional(CONF_STT_MODEL, default="", description={"suggested_value": shown}): str}
-    options = list(choices)
-    if stored and stored not in options:
-        options.insert(0, stored)
     return {
         vol.Optional(CONF_STT_MODEL, default=shown): SelectSelector(
-            SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
+            SelectSelectorConfig(
+                options=_speech_options(provider, "stt", choices, stored), custom_value=True, mode="dropdown"
+            )
         )
     }
 
@@ -280,19 +303,22 @@ def _tts_model_field(provider: str, current: dict) -> dict:
     shown = stored or fallback
     if not choices:
         return {vol.Optional(CONF_TTS_MODEL, default="", description={"suggested_value": shown}): str}
-    options = list(choices)
-    if stored and stored not in options:
-        options.insert(0, stored)
     return {
         vol.Optional(CONF_TTS_MODEL, default=shown): SelectSelector(
-            SelectSelectorConfig(options=options, custom_value=True, mode="dropdown")
+            SelectSelectorConfig(
+                options=_speech_options(provider, "tts", choices, stored), custom_value=True, mode="dropdown"
+            )
         )
     }
 
 
 def _tts_voice_field(provider: str, current: dict) -> dict:
+    """Voices of the model the form shows; a voice the model lacks is replaced by its default when speaking."""
     shown = resolved_tts_voice(current, provider)
-    options = list(tts_voices(provider))
+    model = ""
+    if provider_has_tts_model(provider):
+        model = str(current.get(CONF_TTS_MODEL) or "").strip() or default_tts_model(provider)
+    options = list(tts_voices(provider, model))
     if shown and shown not in options:
         options.insert(0, shown)
     return {
@@ -590,7 +616,14 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
 
     async def _model_choices(self, provider: str, current: dict) -> list[str] | None:
         """The provider's own model list with the key on this agent; None keeps the bundled list."""
-        from .model_list import async_cursor_models, async_provider_models, merge_models, own_models
+        from .model_list import (
+            async_codex_models,
+            async_cursor_models,
+            async_provider_models,
+            merge_models,
+            own_models,
+            rank_models,
+        )
 
         own = parse_model_list(current.get(CONF_MODELS))
         if own:
@@ -600,10 +633,13 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
         if provider == MODE_CURSOR:
             live = await async_cursor_models(self.hass, str(current.get(CONF_CURSOR_API_KEY) or ""))
         elif provider == API_ANTHROPIC and uses_claude_runtime(current, provider):
-            return api_model_choices(MODE_CLAUDE)
+            # Claude Code aliases (opus, sonnet, haiku, fable) on top, then pinned ids.
+            return rank_models(MODE_CLAUDE, str(current.get(CONF_MODEL) or ""), [])
         elif provider == API_OPENAI and uses_codex_runtime(current, provider):
-            # Codex offers what the signed-in account may use; empty is Codex's own default.
-            return []
+            # Codex offers what the signed-in account may use (Runtime /api/models/codex);
+            # without that list the field stays free text and empty is Codex's own default.
+            live = await async_codex_models(self.hass, str(current.get(CONF_CODEX_API_KEY) or ""))
+            return rank_models(MODE_CODEX, str(current.get(CONF_MODEL) or ""), live) if live else []
         else:
             live = await async_provider_models(
                 self.hass, provider, str(current.get(CONF_API_KEY) or ""), str(current.get(CONF_API_BASE) or "")
@@ -631,14 +667,14 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
     ) -> dict[str, str]:
         """Before saving: offer the server's list, then let the server say whether this key may use the model."""
         from .api_provider import async_check_model
-        from .model_list import async_provider_models
+        from .model_list import async_provider_models, merge_models
 
         untouched = not model or (model == default_api_model(provider) and model != stored_model)
         if untouched and not own_list:
             live = await async_provider_models(self.hass, provider, key, base)
             if live and (model or default_api_model(provider)) not in live:
                 # The form comes back with the server's list in the model dropdown.
-                self._suggested_model = live[0]
+                self._suggested_model = (merge_models(provider, "", live) or live)[0]
                 return {CONF_MODEL: "pick_model"}
         problem = await async_check_model(self.hass, provider, key, base, model or default_api_model(provider))
         if problem:

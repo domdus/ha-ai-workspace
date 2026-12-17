@@ -68,6 +68,24 @@
               "keep_chats": "Newest unpinned chats kept per person. Older ones are deleted so the list does not grow forever. Pinned chats are always kept. Default 30."
             }
           },
+          "push": {
+            "name": "Push notifications",
+            "description": "Push to the Home Assistant companion app when something happens in a chat while AI Workspace is not open in the foreground.",
+            "data": {
+              "push_notify": "Push notifications",
+              "push_replies": "Finished replies",
+              "push_jobs": "Worker job results",
+              "push_approvals": "Waiting approvals",
+              "push_targets": "Targets"
+            },
+            "data_description": {
+              "push_notify": "On by default. A push goes out only when no browser tab or HA app of yours has AI Workspace open and in the foreground (any chat or HA panel; the unread dots are enough there); a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
+              "push_replies": "On by default. A reply finished (also a chat started in the background and the automatic job notice reply). The push shows the first words of the reply.",
+              "push_jobs": "On by default. A background worker job of the chat ended.",
+              "push_approvals": "On by default. An approval card waits in the chat: tool, user@host and the command.",
+              "push_targets": "Empty (default): the companion apps registered by the chat's user (notify.mobile_app_…). Pick notify services here to send to them instead."
+            }
+          },
           "cost": {
             "name": "Cost and tokens",
             "description": "What each message sends and how spending is tracked.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Off by default. Stopping a reply, a failing tool, a refusal or a wrong request never switches the agent.",
               "fallback_agents": "Only used while fallback is on; until you save with fallback on, the list is just a suggestion. Tasks follow the same list. Order counts: the first agent is the preferred one and new chats start with it; the others take over from top to bottom. Drag an agent to change the order. Tasks that need a workspace or shell only go to Runtime agents (Claude SDK, Cursor, Codex).",
               "fallback_return": "Off: the chat stays on the agent that took over. On new message: the next message tries the preferred agent again. After reset or wait time: only once its limit reset or the wait time (5, 15, 60 minutes) has passed. Never in the middle of a reply."
+            }
+          },
+          "push": {
+            "name": "Push notifications",
+            "description": "Push to the Home Assistant companion app when something happens in a chat while AI Workspace is not open in the foreground.",
+            "data": {
+              "push_notify": "Push notifications",
+              "push_replies": "Finished replies",
+              "push_jobs": "Worker job results",
+              "push_approvals": "Waiting approvals",
+              "push_targets": "Targets"
+            },
+            "data_description": {
+              "push_notify": "On by default. A push goes out only when no browser tab or HA app of yours has AI Workspace open and in the foreground (any chat or HA panel; the unread dots are enough there); a few seconds after the event it checks again. One notification per chat, replaced by the next; opening the chat removes it. Tasks use their own notify target.",
+              "push_replies": "On by default. A reply finished (also a chat started in the background and the automatic job notice reply). The push shows the first words of the reply.",
+              "push_jobs": "On by default. A background worker job of the chat ended.",
+              "push_approvals": "On by default. An approval card waits in the chat: tool, user@host and the command.",
+              "push_targets": "Empty (default): the companion apps registered by the chat's user (notify.mobile_app_…). Pick notify services here to send to them instead."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Claude sign-in on the Runtime runs out soon",
       "description": "The Claude plan sign-in on the AI Workspace Runtime runs out on {date} (in {days} days). After that, Claude (runtime) agents stop answering.\n\nSign in again: Settings → Devices & services → AI Workspace → your Claude agent → Edit agent → **Sign in with Claude plan**. This notice goes away by itself afterwards."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: model {model} is being retired",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}**. The provider retires this model on {date}; after that it answers with another model or not at all. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: model {model} was shut down",
+      "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: model {model} was shut down",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}**, which the provider shut down on {date}. Requests to it fail. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: speech-to-text model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}** as its speech-to-text model. The provider retires this model on {date}; after that, speech-to-text with this agent stops working.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: speech-to-text model {model} is being retired",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its speech-to-text model. The provider retires this model on {date}; after that, speech-to-text with this agent stops working. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: speech-to-text model {model} is no longer offered",
+      "description": "The agent **{agent}** uses **{model}** as its speech-to-text model, which the provider no longer offers (shutdown: {date}). Speech-to-text with this agent fails.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: speech-to-text model {model} is no longer offered",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its speech-to-text model, which the provider no longer offers (shutdown: {date}). Speech-to-text with this agent fails. Recommended replacement: **{replacement}**.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Speech-to-text model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: text-to-speech model {model} is being retired",
+      "description": "The agent **{agent}** uses **{model}** as its text-to-speech model. The provider retires this model on {date}; after that, reading aloud with this agent stops working.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: text-to-speech model {model} is being retired",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its text-to-speech model. The provider retires this model on {date}; after that, reading aloud with this agent stops working. Recommended replacement: **{replacement}**. If the new model does not have the current voice, its default voice speaks.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: text-to-speech model {model} is no longer offered",
+      "description": "The agent **{agent}** uses **{model}** as its text-to-speech model, which the provider no longer offers (shutdown: {date}). Reading aloud with this agent fails.\n\nPick a current model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: text-to-speech model {model} is no longer offered",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch to {replacement}?",
+            "description": "The agent **{agent}** uses **{model}** as its text-to-speech model, which the provider no longer offers (shutdown: {date}). Reading aloud with this agent fails. Recommended replacement: **{replacement}**. If the new model does not have the current voice, its default voice speaks.\n\nSwitch with **Submit**, or pick another model: Settings → Devices & services → AI Workspace → your agent → Edit agent → Text-to-speech model."
+          }
+        },
+        "abort": {
+          "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
     }
   }
 }

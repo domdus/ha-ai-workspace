@@ -17,11 +17,23 @@ waits (queued here) until the chat is idle again. At most one notice per (job, s
 
 Only standard fields of the agent_jobs answer are used (job_id, status / legacy_status,
 status_message, conversation_id, background, waiting_for_approval, approval).
+
+What the chat's agent saw itself needs no notice (1.6.5b5). Chat "Tailscale-Netze verbinden":
+the agent waited for its job with agent_job inside its turn and answered with the result; the
+notice "Worker-Job fertig" then started a turn that only said "already in my last answer". Every
+job tool result of a turn (agent_run / agent_job / agent_jobs ...) and every approval card that
+opens while the chat's turn runs is recorded as a mark ("job:<id>:<state>", "digest:<digest>")
+for that chat; a notice with such a mark is not created, a queued one is dropped, and the marks
+are stored with the reply as well, so the chat's latest reply is checked once more before a
+notice turn starts.
 """
 
 from __future__ import annotations
 
+import functools
+import json
 import logging
+import re
 import time
 from typing import Any, Callable
 
@@ -64,6 +76,22 @@ KEEP_SECONDS = 14 * 24 * 3600.0
 NOTICE_TTL = 24 * 3600.0
 MAX_SEEN = 500
 TEXT_CHARS = 300
+# Marks of what a chat's agent saw itself, per chat (see the module text).
+MAX_TOLD = 200
+# Worker tools whose results carry job payloads (cursor_* are the older cursor-worker names).
+JOB_TOOLS = frozenset(
+    {
+        "agent_run",
+        "agent_job",
+        "agent_jobs",
+        "agent_cancel",
+        "agent_approve",
+        "cursor_agent",
+        "cursor_job",
+        "cursor_jobs",
+        "cursor_cancel",
+    }
+)
 
 
 # --- pure helpers ---------------------------------------------------------------------------
@@ -127,18 +155,199 @@ def message_of(job: dict[str, Any], state: str) -> str:
     return text
 
 
+# --- what the chat's agent saw itself ---------------------------------------------------------
+
+
+def bare_tool_name(name: Any) -> str:
+    """agent_job from agent_job, worker__agent_job, mcp__worker__agent_job or worker.agent_job."""
+    text = str(name or "").strip()
+    for sep in ("__", "/", "."):
+        if sep in text:
+            text = text.rsplit(sep, 1)[-1]
+    return text.lower()
+
+
+def is_job_tool(name: Any) -> bool:
+    return bare_tool_name(name) in JOB_TOOLS
+
+
+def _digest_of(job: dict[str, Any]) -> str:
+    return str(_approval(job).get("digest") or job.get("digest") or "").strip().lower()
+
+
+def job_mark(job_id: str, state: str, digest: str = "") -> str:
+    """The mark of one job state: "job:<id>:completed", or "digest:<digest>" for an approval.
+
+    An approval without a digest gets none: which request it was is unknown, and a later one of
+    the same job must still be told.
+    """
+    if state == STATE_APPROVAL:
+        return f"digest:{digest.strip().lower()}" if digest.strip() else ""
+    if not job_id or not state:
+        return ""
+    return f"job:{job_id}:{state}"
+
+
+def notice_mark(notice: dict[str, Any]) -> str:
+    state = str(notice.get("state") or "")
+    digest = ""
+    if state == STATE_APPROVAL:
+        parts = str(notice.get("key") or "").split(":")
+        digest = parts[1] if len(parts) > 1 else ""
+    return job_mark(str(notice.get("job_id") or ""), state, digest)
+
+
+def _marks_of_jobs(jobs: list[Any]) -> list[str]:
+    out: list[str] = []
+    for job in jobs:
+        if not isinstance(job, dict):
+            continue
+        state = status_of(job)
+        if state not in NOTIFY_STATES:
+            continue
+        mark = job_mark(job_id_of(job), state, _digest_of(job) if state == STATE_APPROVAL else "")
+        if mark and mark not in out:
+            out.append(mark)
+    return out
+
+
+def _jobs_in(value: Any, depth: int = 0) -> list[dict[str, Any]]:
+    """Job payloads in a parsed tool result: one job, {"jobs": [...]}, MCP result shapes."""
+    if depth > 4:
+        return []
+    if isinstance(value, list):
+        out: list[dict[str, Any]] = []
+        for item in value:
+            if isinstance(item, dict) and item.get("type") == "text":
+                out.extend(_jobs_in(_loads(item.get("text")), depth + 1))
+            else:
+                out.extend(_jobs_in(item, depth + 1))
+        return out
+    if not isinstance(value, dict):
+        return []
+    if value.get("job_id") or (value.get("id") and ("status" in value or "legacy_status" in value)):
+        return [value]
+    if isinstance(value.get("jobs"), list):
+        return [job for job in value["jobs"] if isinstance(job, dict)]
+    for key in ("structuredContent", "result", "content"):
+        if key in value:
+            found = _jobs_in(value[key], depth + 1)
+            if found:
+                return found
+    return []
+
+
+def _loads(text: Any) -> Any:
+    if not isinstance(text, str):
+        return None
+    body = text.strip()
+    if not body or body[0] not in "{[":
+        return None
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
+_JOB_ID = re.compile(r'"job_id"\s*:\s*"([^"]{1,120})"')
+_FIELD = {
+    name: re.compile(rf'"{name}"\s*:\s*"([^"]{{0,200}})"') for name in ("status", "legacy_status", "digest")
+}
+_WAITING = re.compile(r'"waiting_for_approval"\s*:\s*true')
+
+
+def _jobs_in_cut_text(text: str) -> list[dict[str, Any]]:
+    """Job fields from a JSON text the Runtime shortened (tool event detail, 300 characters)."""
+    # JSON inside a JSON string (an MCP text block dumped whole): its quotes come escaped.
+    text = text.replace('\\"', '"')
+    hits = list(_JOB_ID.finditer(text))
+    out: list[dict[str, Any]] = []
+    for n, hit in enumerate(hits):
+        segment = text[hit.end(): hits[n + 1].start() if n + 1 < len(hits) else len(text)]
+        job: dict[str, Any] = {"job_id": hit.group(1)}
+        for name, pattern in _FIELD.items():
+            found = pattern.search(segment)
+            if found:
+                job[name] = found.group(1)
+        if _WAITING.search(segment):
+            job["waiting_for_approval"] = True
+        if "status" in job or "legacy_status" in job or job.get("waiting_for_approval"):
+            out.append(job)
+    return out
+
+
+def marks_in_result(result: Any) -> list[str]:
+    """Marks of the ended / approval-waiting jobs a job tool result showed to the agent.
+
+    ``result``: the full MCP result (a dict, list or JSON text) or the shortened text of a tool
+    event's detail. A job still working gives no mark; an approval without its digest in view
+    gives none either (its notice then still goes out: nothing seen is never assumed).
+    """
+    if isinstance(result, bytes):
+        result = result.decode("utf-8", "replace")
+    if isinstance(result, str):
+        parsed = _loads(result)
+        if parsed is None:
+            return _marks_of_jobs(_jobs_in_cut_text(result))
+        result = parsed
+    return _marks_of_jobs(_jobs_in(result))
+
+
+def approval_marks(card: Any) -> list[str]:
+    """Marks of an approval card (worker job or elicitation with the worker's review)."""
+    if not isinstance(card, dict):
+        return []
+    worker = card.get("worker") if isinstance(card.get("worker"), dict) else {}
+    review = card.get("review") if isinstance(card.get("review"), dict) else {}
+    digest = str(worker.get("digest") or review.get("digest") or "").strip().lower()
+    mark = job_mark(_text(worker.get("job_id"), 120), STATE_APPROVAL, digest)
+    return [mark] if mark else []
+
+
+def marks_of_events(events: Any) -> set[str]:
+    """Marks stored with a reply (its tool entries carry "jobs")."""
+    if isinstance(events, str):
+        events = _loads(events)
+    out: set[str] = set()
+    for event in events if isinstance(events, list) else []:
+        if isinstance(event, dict) and isinstance(event.get("jobs"), list):
+            out.update(str(mark) for mark in event["jobs"] if mark)
+    return out
+
+
+def told_marks(told: dict[str, dict[str, float]] | None, session: str) -> dict[str, float]:
+    return (told or {}).get(session) or {}
+
+
+def prune_told(told: dict[str, dict[str, float]], now: float | None = None) -> None:
+    stamp = time.time() if now is None else now
+    for session in list(told):
+        marks = {mark: at for mark, at in told[session].items() if stamp - float(at or 0) <= KEEP_SECONDS}
+        if len(marks) > MAX_TOLD:
+            marks = dict(sorted(marks.items(), key=lambda item: item[1])[-MAX_TOLD:])
+        if marks:
+            told[session] = marks
+        else:
+            told.pop(session, None)
+
+
 def observe(
     jobs: list[dict[str, Any]],
     seen: dict[str, dict[str, Any]],
     owner_of: Callable[[str], str],
     server: str = "",
     now: float | None = None,
+    cards: bool = True,
+    told: dict[str, dict[str, float]] | None = None,
 ) -> list[dict[str, Any]]:
     """Notices for background jobs of our chats whose state changed since the last look.
 
     ``seen`` (job -> {key, session, at}) is updated in place. A job seen for the first time only
     gets a notice when it waits for an approval right now: an end we never saw happen (a job from
     before this feature, or one that ended while nothing polled) is not replayed.
+    ``cards``: AI Workspace shows the approval card itself (the server has agent_approve); False
+    means the notice turn has to call agent_job once so the worker asks by elicitation.
+    ``told``: chat -> marks of what its agent saw itself (no notice for those).
     """
     stamp = time.time() if now is None else now
     out: list[dict[str, Any]] = []
@@ -166,6 +375,10 @@ def observe(
             continue
         if before is None and state != STATE_APPROVAL:
             continue
+        digest = _digest_of(job) if state == STATE_APPROVAL else ""
+        if job_mark(job_id, state, digest) in told_marks(told, session):
+            # The agent had this very state in a tool result (or the card in its turn).
+            continue
         out.append(
             {
                 "id": ident,
@@ -175,6 +388,7 @@ def observe(
                 "key": key,
                 "text": message_of(job, state),
                 "target": target_of(job) if state == STATE_APPROVAL else "",
+                "card": bool(cards),
                 "at": stamp,
             }
         )
@@ -205,13 +419,21 @@ def still_current(notice: dict[str, Any], seen: dict[str, dict[str, Any]]) -> bo
 
 
 def ready_notices(
-    rows: list[dict[str, Any]], seen: dict[str, dict[str, Any]], now: float
+    rows: list[dict[str, Any]],
+    seen: dict[str, dict[str, Any]],
+    now: float,
+    told: dict[str, float] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(to send now, to keep waiting) of one chat's queue; stale and outdated ones are dropped."""
+    """(to send now, to keep waiting) of one chat's queue; stale and outdated ones are dropped.
+
+    ``told``: marks of what this chat's agent saw itself; such notices are dropped too.
+    """
     send: list[dict[str, Any]] = []
     keep: list[dict[str, Any]] = []
     for row in rows:
         if now - float(row.get("at") or 0) > NOTICE_TTL or not still_current(row, seen):
+            continue
+        if told and notice_mark(row) in told:
             continue
         if row.get("state") == STATE_APPROVAL and now - float(row.get("at") or 0) < APPROVAL_SETTLE_SECONDS:
             keep.append(row)
@@ -249,12 +471,19 @@ _WORDS = {
         STATE_APPROVAL: "Worker-Job {job} wartet auf Freigabe",
         "tail_done": (
             "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Hole das Ergebnis "
-            "mit den Job-Tools, falls nötig, und berichte dem Benutzer kurz, was herausgekommen ist.)"
+            "mit den Job-Tools, falls nötig, und berichte dem Benutzer kurz, was herausgekommen ist. "
+            "Antworte in der Sprache des Benutzers. Frage den Job nicht in einer Schleife ab.)"
         ),
         "tail_approval": (
             "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Die Freigabekarte "
             "zeigt AI Workspace selbst. Sag dem Benutzer in einem Satz, worauf der Job wartet; entscheide "
-            "nicht selbst und bitte nicht darum, 'Status' zu schreiben.)"
+            "nicht selbst und bitte nicht darum, 'Status' zu schreiben. Antworte in der Sprache des Benutzers.)"
+        ),
+        "tail_ask": (
+            "(Automatische Meldung von AI Workspace, nicht vom Benutzer geschrieben. Rufe agent_job einmal "
+            "mit job_id {jobs} auf, dann erscheint die Freigabekarte in diesem Chat. Sag dem Benutzer in einem "
+            "Satz, worauf der Job wartet; entscheide nicht selbst, rufe agent_approve nicht auf und frage den "
+            "Job nicht in einer Schleife ab. Antworte in der Sprache des Benutzers.)"
         ),
     },
     "en": {
@@ -264,12 +493,19 @@ _WORDS = {
         STATE_APPROVAL: "Worker job {job} is waiting for approval",
         "tail_done": (
             "(Automatic notice from AI Workspace, not written by the user. Fetch the result with the job "
-            "tools if needed and tell the user briefly how it went.)"
+            "tools if needed and tell the user briefly how it went. Answer in the user's language. Do not "
+            "poll the job in a loop.)"
         ),
         "tail_approval": (
             "(Automatic notice from AI Workspace, not written by the user. AI Workspace shows the approval "
             "card itself. Tell the user in one sentence what the job waits for; do not decide yourself and "
-            "do not ask the user to write 'Status'.)"
+            "do not ask the user to write 'Status'. Answer in the user's language.)"
+        ),
+        "tail_ask": (
+            "(Automatic notice from AI Workspace, not written by the user. Call agent_job once with job_id "
+            "{jobs}; the approval card then appears in this chat. Tell the user in one sentence what the job "
+            "waits for; do not decide yourself, do not call agent_approve and do not poll the job in a loop. "
+            "Answer in the user's language.)"
         ),
     },
 }
@@ -293,8 +529,17 @@ def notice_message(notices: list[dict[str, Any]], language: str = "en") -> str:
     """The automatic chat message for one or more notices of the same chat."""
     words = _words(language)
     lines = [notice_line(notice, language) for notice in notices]
-    only_approval = all(notice.get("state") == STATE_APPROVAL for notice in notices)
-    lines.append(words["tail_approval"] if only_approval else words["tail_done"])
+    approvals = [notice for notice in notices if notice.get("state") == STATE_APPROVAL]
+    # No card from the poller (the server has no agent_approve): the agent's agent_job call asks.
+    ask = [str(notice.get("job_id") or "") for notice in approvals if notice.get("card") is False]
+    if ask:
+        lines.append(words["tail_ask"].format(jobs=", ".join(job for job in ask if job)))
+        if len(approvals) != len(notices):
+            lines.append(words["tail_done"])
+    elif approvals and len(approvals) == len(notices):
+        lines.append(words["tail_approval"])
+    else:
+        lines.append(words["tail_done"])
     return "\n".join(lines)
 
 
@@ -323,6 +568,8 @@ class JobFollowups:
         self.hass = hass
         self.seen: dict[str, dict[str, Any]] = {}
         self.pending: dict[str, list[dict[str, Any]]] = {}
+        # chat -> {mark: when}: job states its agent saw itself (tool results, cards in its turn).
+        self.told: dict[str, dict[str, float]] = {}
         self.loaded = False
         self._store = None
         self._ended: dict[str, float] = {}
@@ -337,6 +584,8 @@ class JobFollowups:
             return
         from homeassistant.helpers.storage import Store as HaStore
 
+        early = self.told
+
         self._store = HaStore(self.hass, STORE_VERSION, STORE_KEY)
         try:
             raw = await self._store.async_load() or {}
@@ -345,12 +594,21 @@ class JobFollowups:
             raw = {}
         seen = raw.get("seen") if isinstance(raw, dict) else None
         pending = raw.get("pending") if isinstance(raw, dict) else None
+        told = raw.get("told") if isinstance(raw, dict) else None
+        self.told = {
+            str(k): {str(mark): float(at or 0) for mark, at in v.items()}
+            for k, v in (told or {}).items()
+            if isinstance(v, dict)
+        }
         self.seen = {str(k): dict(v) for k, v in (seen or {}).items() if isinstance(v, dict)}
         self.pending = {
             str(k): [dict(row) for row in v if isinstance(row, dict)]
             for k, v in (pending or {}).items()
             if isinstance(v, list)
         }
+        for session, marks in early.items():
+            # Marks of turns that ran before the first poll loaded the file.
+            self.told.setdefault(session, {}).update(marks)
         self.loaded = True
 
     def has_live(self) -> bool:
@@ -364,19 +622,51 @@ class JobFollowups:
     def _save(self) -> None:
         if self._store is None:
             return
-        self._store.async_delay_save(lambda: {"seen": self.seen, "pending": self.pending}, 2)
+        self._store.async_delay_save(lambda: {"seen": self.seen, "pending": self.pending, "told": self.told}, 2)
 
     def turn_ended(self, session_id: str) -> None:
         if session_id:
             self._ended[session_id] = time.time()
 
-    async def observe(self, server: str, jobs: list[dict[str, Any]], owner_of: Callable[[str], str]) -> int:
+    def agent_saw(self, session_id: str, marks: list[str] | set[str]) -> None:
+        """The chat's agent saw these job states itself: no notice for them, now or later.
+
+        Called from the running turn (job tool results, approval cards). Works before load():
+        the marks are merged with the stored ones then.
+        """
+        marks = [str(mark) for mark in marks or () if mark]
+        if not session_id or not marks:
+            return
+        now = time.time()
+        known = self.told.setdefault(session_id, {})
+        fresh = [mark for mark in marks if mark not in known]
+        for mark in marks:
+            known[mark] = now
+        rows = self.pending.get(session_id) or []
+        left = [row for row in rows if notice_mark(row) not in known]
+        if len(left) != len(rows):
+            if left:
+                self.pending[session_id] = left
+            else:
+                self.pending.pop(session_id, None)
+        prune_told(self.told, now)
+        if fresh:
+            logger.debug("chat %s: its agent saw %s", session_id, ", ".join(fresh))
+        self._save()
+
+    async def observe(
+        self, server: str, jobs: list[dict[str, Any]], owner_of: Callable[[str], str], cards: bool = True
+    ) -> int:
         """Look at one agent_jobs answer; returns how many notices were queued."""
         await self.load()
         before = {key: dict(row) for key, row in self.seen.items()}
-        notices = await self.hass.async_add_executor_job(observe, jobs, self.seen, owner_of, server)
+        notices = await self.hass.async_add_executor_job(
+            functools.partial(observe, jobs, self.seen, owner_of, server, cards=cards, told=self.told)
+        )
         if not self.enabled():
             # Off: states are still remembered, so turning it on does not replay old events.
+            # No notice turn will tell, so an ended job goes straight to the push (push_notify.py).
+            await self._push_ended(notices)
             notices = []
         queue_notices(self.pending, notices)
         prune(self.seen)
@@ -387,6 +677,15 @@ class JobFollowups:
                 "worker job %s of chat %s: %s (notice queued)", notice["job_id"], notice["session"], notice["state"]
             )
         return len(notices)
+
+    async def _push_ended(self, notices: list[dict[str, Any]]) -> None:
+        from .push_notify import KIND_JOB, notify_event, preview
+
+        language = str(getattr(getattr(self.hass, "config", None), "language", "") or "en")
+        for notice in notices:
+            if notice.get("state") in TERMINAL:
+                text = preview(notice_line(notice, language).strip("[]"))
+                await notify_event(self.hass, notice["session"], KIND_JOB, text)
 
     def _busy(self, session_id: str) -> bool:
         from .live_turn import live_turn
@@ -414,7 +713,9 @@ class JobFollowups:
         started: list[str] = []
         changed = False
         for session_id in list(self.pending):
-            send, keep = ready_notices(self.pending.get(session_id) or [], self.seen, now)
+            send, keep = ready_notices(
+                self.pending.get(session_id) or [], self.seen, now, told_marks(self.told, session_id)
+            )
             if len(send) + len(keep) != len(self.pending.get(session_id) or []):
                 changed = True
             if not send:
@@ -433,6 +734,24 @@ class JobFollowups:
             if not allowed:
                 self.pending[session_id] = send + keep
                 continue
+            shown = await self._in_last_reply(session_id)
+            if shown:
+                unseen = [row for row in send if notice_mark(row) not in shown]
+                if len(unseen) != len(send):
+                    changed = True
+                    for row in send:
+                        if row not in unseen:
+                            logger.info(
+                                "worker job %s of chat %s: %s already in the last reply, no notice",
+                                row.get("job_id"), session_id, row.get("state"),
+                            )
+                    send = unseen
+                if not send:
+                    if keep:
+                        self.pending[session_id] = keep
+                    else:
+                        self.pending.pop(session_id, None)
+                    continue
             ok = await self._start(session_id, send)
             if ok is None:
                 # The chat is gone: its notices with it.
@@ -453,6 +772,22 @@ class JobFollowups:
         if changed:
             self._save()
         return started
+
+    async def _in_last_reply(self, session_id: str) -> set[str]:
+        """Marks stored with the chat's latest message, when it is a reply of its agent."""
+        store = (self.hass.data.get(DOMAIN) or {}).get("store")
+        if store is None or not hasattr(store, "list_messages_page"):
+            return set()
+        try:
+            rows, _older = await self.hass.async_add_executor_job(
+                functools.partial(store.list_messages_page, session_id, limit=1)
+            )
+        except Exception:  # noqa: BLE001 - without the check the notice goes out as before
+            logger.debug("last reply of chat %s not read", session_id, exc_info=True)
+            return set()
+        if not rows or getattr(rows[-1], "role", "") != "assistant":
+            return set()
+        return marks_of_events(getattr(rows[-1], "events", None))
 
     async def _start(self, session_id: str, notices: list[dict[str, Any]]) -> bool | None:
         from .http import start_notice_turn

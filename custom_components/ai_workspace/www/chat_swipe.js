@@ -10,7 +10,9 @@
  *   swipePeekPlan / createPeekStore – what the preview shows (cache or skeleton)
  *   swipePeekKey / stripPreviewIds  – reuse of a prebuilt preview card, clean clones of the real view
  *   swipeOrder                      – unread (newest first), then pinned, then the rest
- *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"
+ *   createSwipeCarousel             – frozen order per swipe sequence, "next" / "prev"; continues
+ *                                     after a pause (all chats reachable), never a dead end
+ *   swipeAreaOf / bindComposerSwipe – the touch listeners on the composer (both composer variants)
  *   swipeNudgeFrames                – the first-time hint animation
  */
 
@@ -321,9 +323,23 @@ export function unreadTargets(chats, currentId = "") {
 /**
  * A carousel over all chats with a frozen order. The first swipe of a sequence takes a snapshot:
  * [open chat, ...swipeOrder()]. "next" goes forward, "prev" back to where the sequence began;
- * no wrap-around, the ends bounce. Opening or reading a chat does not reshuffle it while swiping.
- * The snapshot is dropped after `ttl` ms without a swipe, when the open chat is no longer the one
- * the carousel stands on, or by reset() (a chat opened by other means).
+ * no wrap-around while swiping, the ends bounce. Opening or reading a chat does not reshuffle it.
+ *
+ * After `ttl` ms without a swipe the order is refreshed (new unread replies count), and the
+ * sequence CONTINUES where the carousel stands (1.6.5b4): the chats behind stay behind (prev), the
+ * ones not visited yet follow in the fresh order, so swiping at a reading pace gets past the pins.
+ *
+ * Never a dead end (1.6.5b10): 1.6.5b4 kept every visited chat behind for good. Once the walk had
+ * reached the last chat, "next" found nothing ever again – not even a chat with a new unread
+ * reply – and the page-wide carousel (sharedSwipeCarousel) kept that state across remounts, so the
+ * swipe looked dead. Now
+ *   - an unread chat is always ahead: one that got a reply after it was visited is queued again
+ *     (also within the minute, appended at the end, so the frozen part does not reshuffle);
+ *   - after a pause with everything visited, "next" starts a new round from the open chat in the
+ *     fresh order (unread, pinned, by recency), like before 1.6.5b4; "prev" keeps the way back.
+ * `unread(id)` says whether a chat has an unread reply now (the sidebar dot).
+ * A fresh start also when the open chat is no longer the one the carousel stands on, or after
+ * reset() (a chat opened by other means).
  */
 export const SWIPE_SNAPSHOT_TTL_MS = 60_000;
 
@@ -332,29 +348,61 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
   let index = -1;
   let last = 0;
   let live = false;
-  const valid = (currentId, now) =>
-    live && now - last < ttl && String(currentId || "") === (index >= 0 ? ids[index] : "");
+  const standing = (current) => live && current === (index >= 0 ? ids[index] : "");
+  const orderOf = (build, current) =>
+    ((typeof build === "function" ? build(current) : []) || []).map((id) => String(id || "")).filter(Boolean);
+  const isUnread = (unread, id) => {
+    try {
+      return typeof unread === "function" && Boolean(unread(id));
+    } catch (_error) {
+      return false;
+    }
+  };
+  // The snapshot a swipe in `dir` works on: kept (plus new unread), continued, a new round or new.
+  const plan = (current, build, now, dir, unread) => {
+    const order = orderOf(build, current);
+    const others = order.filter((id) => id !== current);
+    if (standing(current)) {
+      if (now - last < ttl) {
+        const queued = new Set(ids.slice(index + 1));
+        const extra = others.filter((id) => !queued.has(id) && isUnread(unread, id));
+        return { list: extra.length ? [...ids, ...extra] : ids, at: index };
+      }
+      const behind = ids.slice(0, index + 1);
+      const seen = new Set(behind);
+      const ahead = others.filter((id) => !seen.has(id) || isUnread(unread, id));
+      if (ahead.length || dir === "prev") return { list: [...behind, ...ahead], at: index };
+      // Every chat visited and nothing new: a new round from here (never a dead end).
+    }
+    return {
+      list: current ? [current, ...others] : order,
+      at: current ? 0 : -1,
+    };
+  };
+  const walk = (list, at, dir, exists) => {
+    const delta = dir === "next" ? 1 : -1;
+    for (let i = at + delta; i >= 0 && i < list.length; i += delta) {
+      if (list[i] && list[i] !== list[at] && exists(list[i])) return i;
+    }
+    return -1;
+  };
   return {
     /**
-     * One swipe (step: "next" | "prev", see swipeStepOf). build(currentId) gives the current order (swipeOrder); exists(id) says the chat
-     * still exists. Returns the chat to open, or "" (an end: bounce).
+     * One swipe (step: "next" | "prev", see swipeStepOf). build(currentId) gives the current order
+     * (swipeOrder); exists(id) says the chat still exists; unread(id) whether it has an unread
+     * reply. Returns the chat to open, or "" (an end: bounce).
      */
-    step(dir, { currentId = "", build, exists = () => true, now = Date.now() } = {}) {
+    step(dir, { currentId = "", build, exists = () => true, unread, now = Date.now() } = {}) {
       const current = String(currentId || "");
-      if (!valid(current, now)) {
-        const order = (typeof build === "function" ? build(current) : []) || [];
-        ids = current ? [current, ...order.filter((id) => id !== current)] : [...order];
-        index = current ? 0 : -1;
-        live = true;
-      }
+      const { list, at } = plan(current, build, now, dir, unread);
+      ids = list;
+      index = at;
+      live = true;
       last = now;
-      const delta = dir === "next" ? 1 : -1;
-      for (let at = index + delta; at >= 0 && at < ids.length; at += delta) {
-        if (!exists(ids[at])) continue;
-        index = at;
-        return ids[at];
-      }
-      return "";
+      const found = walk(ids, index, dir, exists);
+      if (found < 0) return "";
+      index = found;
+      return ids[found];
     },
     reset() {
       ids = [];
@@ -362,23 +410,25 @@ export function createSwipeCarousel(ttl = SWIPE_SNAPSHOT_TTL_MS) {
       live = false;
     },
     /** A swipe in dir would go somewhere right now (no change to the snapshot). */
-    peek(dir, { currentId = "", build, exists = () => true, now = Date.now() } = {}) {
-      const current = String(currentId || "");
-      let list = ids;
-      let at = index;
-      if (!valid(current, now)) {
-        const order = (typeof build === "function" ? build(current) : []) || [];
-        list = current ? [current, ...order.filter((id) => id !== current)] : [...order];
-        at = current ? 0 : -1;
-      }
-      const delta = dir === "next" ? 1 : -1;
-      for (let i = at + delta; i >= 0 && i < list.length; i += delta) if (exists(list[i])) return list[i];
-      return "";
+    peek(dir, { currentId = "", build, exists = () => true, unread, now = Date.now() } = {}) {
+      const { list, at } = plan(String(currentId || ""), build, now, dir, unread);
+      const found = walk(list, at, dir, exists);
+      return found < 0 ? "" : list[found];
     },
     get snapshot() {
       return live ? { ids: [...ids], index, at: last } : null;
     },
   };
+}
+
+/**
+ * One carousel per page (the module is loaded once): a remount of the chat view (settings
+ * change, the app coming back) keeps the swipe sequence instead of starting over at the top.
+ */
+let sharedCarousel = null;
+export function sharedSwipeCarousel() {
+  if (!sharedCarousel) sharedCarousel = createSwipeCarousel();
+  return sharedCarousel;
 }
 
 // First-time hint: the chat view slides ~40px to the right (towards "next") and springs back, twice.
@@ -405,4 +455,153 @@ export function swipeNudgeFrames(reduceMotion = false) {
 /** The one-time hint: option on, touch screen, empty input, another chat to go to, not shown before. */
 export function wantsSwipeHint({ enabled, touch, inputEmpty, hasTarget, seen }) {
   return Boolean(enabled && touch && inputEmpty && hasTarget && !seen);
+}
+
+/**
+ * The touch starts on the input row (standard: .composer-row, HA components: .composer-field),
+ * not on the attach menu, the attachment chips or the "next" row. `path` is event.composedPath()
+ * (from the target up; through the shadow roots of ha-textarea / ha-icon-button).
+ */
+export function swipeAreaOf(path) {
+  let area = false;
+  for (const node of path || []) {
+    const cls = node?.classList;
+    if (!cls) continue;
+    if (cls.contains("attach-menu") || cls.contains("attach-row") || cls.contains("next-row")) return false;
+    if (cls.contains("composer-row") || cls.contains("composer-field")) area = true;
+    if (cls.contains("composer")) break;
+  }
+  return area;
+}
+
+/**
+ * The gesture listeners on the composer form (capture, so ha-textarea / buttons cannot swallow
+ * them). The view side comes in through `hooks`:
+ *   allowed()       option on, not the floating chat, sidebar list there
+ *   busy()          a drag or its snap is still running
+ *   inputEmpty()    nothing typed, no dictation
+ *   viewport()      screen width (edge exclusion)
+ *   begin()         the drag became horizontal: the view starts to follow the finger
+ *   move(dx)        follow
+ *   hasTarget(dir)  a chat to go to on that side ("right" = next, "left" = back)
+ *   width()         the card width for the commit threshold
+ *   commit(dir) / cancel(dir)
+ * A throwing hook never leaves the gesture stuck: it is logged (console.error) and the drag is
+ * cancelled. Returns { state, unbind, clickBlocked }.
+ */
+export function bindComposerSwipe(form, hooks, { now = () => performance.now(), log = console } = {}) {
+  let swipe = null;
+  let clickBlock = 0;
+  const report = (where, error) => {
+    try {
+      log?.error?.(`[ai_workspace] composer swipe (${where}) failed:`, error);
+    } catch (_error) {
+      // never let logging break the composer
+    }
+  };
+  const safe = (where, fn) => (event) => {
+    try {
+      fn(event);
+    } catch (error) {
+      report(where, error);
+      const was = swipe;
+      swipe = null;
+      if (was?.phase === "horizontal") {
+        try {
+          settle("cancel", hooks.cancel?.(""));
+        } catch (inner) {
+          report("cancel", inner);
+        }
+      }
+    }
+  };
+  // commit / cancel are async in the view: a rejection is logged too.
+  const settle = (where, value) => {
+    if (value && typeof value.then === "function") value.then(null, (error) => report(where, error));
+  };
+  const pathOf = (event) => (typeof event.composedPath === "function" ? event.composedPath() : [event.target]);
+  const listeners = [
+    ["pointerdown", safe("pointerdown", (event) => {
+      swipe = null;
+      if (hooks.busy?.()) return;
+      if (!hooks.allowed?.() || !swipeAreaOf(pathOf(event))) return;
+      const started = swipeStart({
+        enabled: true,
+        pointerType: event.pointerType,
+        isPrimary: event.isPrimary,
+        x: event.clientX,
+        y: event.clientY,
+        width: hooks.viewport?.() || 0,
+        inputEmpty: Boolean(hooks.inputEmpty?.()),
+      });
+      if (!started) return;
+      started.pointerId = event.pointerId;
+      started.samples = swipeTrack([], event.timeStamp || now(), event.clientX);
+      swipe = started;
+    }), { capture: true, passive: true }],
+    ["pointermove", safe("pointermove", (event) => {
+      if (!swipe || event.pointerId !== swipe.pointerId) return;
+      const before = swipe.phase;
+      const samples = swipeTrack(swipe.samples, event.timeStamp || now(), event.clientX);
+      swipe = { ...swipeMove(swipe, event.clientX, event.clientY), samples };
+      if (swipe.phase === "cancelled") {
+        swipe = null;
+        if (before === "horizontal") settle("cancel", hooks.cancel?.(""));
+        return;
+      }
+      if (swipe.phase !== "horizontal") return;
+      if (before !== "horizontal") hooks.begin?.();
+      hooks.move?.(swipe.dx);
+    }), { capture: true, passive: true }],
+  ];
+  const endSwipe = (event) => {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const state = swipe;
+    swipe = null;
+    if (state.phase !== "horizontal") return;
+    // A horizontal drag is never a tap on mic, attach or send.
+    clickBlock = now() + SWIPE_CLICK_BLOCK_MS;
+    if (event.type === "pointercancel") {
+      settle("cancel", hooks.cancel?.(""));
+      return;
+    }
+    const moved = swipeMove(state, event.clientX, event.clientY);
+    const samples = swipeTrack(state.samples, event.timeStamp || now(), event.clientX);
+    const release = swipeRelease({
+      dx: moved.dx,
+      dy: moved.dy,
+      width: hooks.width?.() || 0,
+      velocity: swipeVelocity(samples),
+      hasTarget: Boolean(hooks.hasTarget?.(swipeDirOf(moved.dx))),
+    });
+    if (release.commit) settle("commit", hooks.commit?.(release.dir));
+    else settle("cancel", hooks.cancel?.(release.dir));
+  };
+  listeners.push(
+    ["pointerup", safe("pointerup", endSwipe), { capture: true, passive: true }],
+    ["pointercancel", safe("pointercancel", endSwipe), { capture: true, passive: true }],
+    // While the view follows the finger: no text selection, no scroll, no synthetic click/focus.
+    ["touchmove", safe("touchmove", (event) => {
+      if (swipe?.phase === "horizontal" && event.cancelable) event.preventDefault();
+    }), { capture: true, passive: false }],
+    ["touchend", safe("touchend", (event) => {
+      if (now() < clickBlock && event.cancelable) event.preventDefault();
+    }), { capture: true, passive: false }],
+    ["click", safe("click", (event) => {
+      if (now() >= clickBlock) return;
+      clickBlock = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }), { capture: true }],
+  );
+  for (const [type, fn, opts] of listeners) form.addEventListener(type, fn, opts);
+  return {
+    get state() {
+      return swipe;
+    },
+    clickBlocked: () => now() < clickBlock,
+    unbind() {
+      for (const [type, fn, opts] of listeners) form.removeEventListener(type, fn, opts);
+    },
+  };
 }

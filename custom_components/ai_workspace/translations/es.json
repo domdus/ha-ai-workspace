@@ -68,6 +68,24 @@
               "keep_chats": "Chats no fijados más recientes que se conservan por persona. Los más antiguos se eliminan para que la lista no crezca sin fin. Los chats fijados se conservan siempre. Por defecto 30."
             }
           },
+          "push": {
+            "name": "Notificaciones push",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat y AI Workspace no está abierto en primer plano.",
+            "data": {
+              "push_notify": "Notificaciones push",
+              "push_replies": "Respuestas terminadas",
+              "push_jobs": "Resultados de trabajos del worker",
+              "push_approvals": "Aprobaciones pendientes",
+              "push_targets": "Destinos"
+            },
+            "data_description": {
+              "push_notify": "Activado por defecto. Solo se envía si ninguna pestaña del navegador ni app de HA tuya tiene AI Workspace abierto y en primer plano (cualquier chat o panel de HA; allí bastan los puntos de no leído); unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
+              "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
+              "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",
+              "push_targets": "Vacío (por defecto): las apps registradas por el usuario del chat (notify.mobile_app_…). Elige aquí servicios notify para enviar a ellos en su lugar."
+            }
+          },
           "cost": {
             "name": "Coste y tokens",
             "description": "Qué envía cada mensaje y cómo se registra el gasto.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Desactivado por defecto. Detener una respuesta, una herramienta que falla, un rechazo o una petición incorrecta nunca cambian de agente.",
               "fallback_agents": "Solo se usa con el respaldo activado; hasta que guardes con el respaldo activado, la lista es solo una sugerencia. Las tareas siguen la misma lista. El orden cuenta: el primer agente es el preferido y los chats nuevos empiezan con él; los demás toman el relevo de arriba abajo. Arrastra un agente para cambiar el orden. Las tareas que necesitan un espacio de trabajo o un shell solo van a agentes Runtime (Claude SDK, Cursor, Codex).",
               "fallback_return": "Desactivado: el chat se queda con el agente que tomó el relevo. Con un mensaje nuevo: el siguiente mensaje vuelve a probar el agente preferido. Tras el restablecimiento o la espera: solo cuando se haya restablecido su límite o haya pasado la espera (5, 15, 60 minutos). Nunca a mitad de una respuesta."
+            }
+          },
+          "push": {
+            "name": "Notificaciones push",
+            "description": "Push a la app de Home Assistant cuando pasa algo en un chat y AI Workspace no está abierto en primer plano.",
+            "data": {
+              "push_notify": "Notificaciones push",
+              "push_replies": "Respuestas terminadas",
+              "push_jobs": "Resultados de trabajos del worker",
+              "push_approvals": "Aprobaciones pendientes",
+              "push_targets": "Destinos"
+            },
+            "data_description": {
+              "push_notify": "Activado por defecto. Solo se envía si ninguna pestaña del navegador ni app de HA tuya tiene AI Workspace abierto y en primer plano (cualquier chat o panel de HA; allí bastan los puntos de no leído); unos segundos después del evento se vuelve a comprobar. Una notificación por chat, la siguiente la reemplaza; abrir el chat la quita. Las tareas usan su propio destino de notificación.",
+              "push_replies": "Activado por defecto. Terminó una respuesta (también un chat iniciado en segundo plano y la respuesta a un aviso automático de trabajo). El push muestra las primeras palabras de la respuesta.",
+              "push_jobs": "Activado por defecto. Terminó un trabajo del worker en segundo plano del chat.",
+              "push_approvals": "Activado por defecto. Una tarjeta de aprobación espera en el chat: herramienta, user@host y el comando.",
+              "push_targets": "Vacío (por defecto): las apps registradas por el usuario del chat (notify.mobile_app_…). Elige aquí servicios notify para enviar a ellos en su lugar."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "El inicio de sesión de Claude en el Runtime caduca pronto",
       "description": "El inicio de sesión con el plan de Claude en el AI Workspace Runtime caduca el {date} (en {days} días). Después, los agentes Claude (runtime) dejan de responder.\n\nVuelve a iniciar sesión: Ajustes → Dispositivos y servicios → AI Workspace → tu agente Claude → Editar agente → **Iniciar sesión con el plan de Claude**. Este aviso desaparece solo después."
+    },
+    "model_deprecated": {
+      "title": "Agente {agent}: el modelo {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}**. El proveedor retira este modelo el {date}; después responde otro modelo o ninguno.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo."
+    },
+    "model_deprecated_fix": {
+      "title": "Agente {agent}: el modelo {model} se va a retirar",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}**. El proveedor retira este modelo el {date}; después responde otro modelo o ninguno. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agente {agent}: el modelo {model} fue retirado",
+      "description": "El agente **{agent}** usa **{model}**, que el proveedor retiró el {date}. Las solicitudes fallan.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo."
+    },
+    "model_retired_fix": {
+      "title": "Agente {agent}: el modelo {model} fue retirado",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}**, que el proveedor retiró el {date}. Las solicitudes fallan. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto. El proveedor retira este modelo el {date}; después, el reconocimiento de voz con este agente deja de funcionar.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} se va a retirar",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto. El proveedor retira este modelo el {date}; después, el reconocimiento de voz con este agente deja de funcionar. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} ya no se ofrece",
+      "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto, que el proveedor ya no ofrece (retirada: {date}). El reconocimiento de voz con este agente falla.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agente {agent}: el modelo de voz a texto {model} ya no se ofrece",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de voz a texto, que el proveedor ya no ofrece (retirada: {date}). El reconocimiento de voz con este agente falla. Sustituto recomendado: **{replacement}**.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de voz a texto."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} se va a retirar",
+      "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz. El proveedor retira este modelo el {date}; después, la lectura en voz alta con este agente deja de funcionar.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} se va a retirar",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz. El proveedor retira este modelo el {date}; después, la lectura en voz alta con este agente deja de funcionar. Sustituto recomendado: **{replacement}**. Si el nuevo modelo no tiene la voz actual, habla su voz predeterminada.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} ya no se ofrece",
+      "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz, que el proveedor ya no ofrece (retirada: {date}). La lectura en voz alta con este agente falla.\n\nElige un modelo actual: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agente {agent}: el modelo de texto a voz {model} ya no se ofrece",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Cambiar a {replacement}?",
+            "description": "El agente **{agent}** usa **{model}** como modelo de texto a voz, que el proveedor ya no ofrece (retirada: {date}). La lectura en voz alta con este agente falla. Sustituto recomendado: **{replacement}**. Si el nuevo modelo no tiene la voz actual, habla su voz predeterminada.\n\nCambia con **Enviar**, o elige otro modelo: Ajustes → Dispositivos y servicios → AI Workspace → tu agente → Editar agente → Modelo de texto a voz."
+          }
+        },
+        "abort": {
+          "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
     }
   }
 }

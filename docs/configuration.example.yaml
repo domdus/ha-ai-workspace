@@ -50,17 +50,17 @@ ai_workspace:
       title: OpenAI
       provider: openai # cursor | claude | openai | anthropic | gemini | deepseek | qwen | xai | openrouter | ollama | azure | compatible
       api_key: !secret openai_api_key
-      model: gpt-5
+      model: gpt-6.2-sol
       effort: default # default | fast | high | high_fast
       low_token: "off" # "off" | medium (Save tokens) | extreme (chat only); light counts as "off"
       # check_house: false # only to stop the agent from looking at Home Assistant first
       allow_internet: false # web search and page fetch in admin chats (Cursor: also shell)
       assist: true
       assist_stt: true
-      stt_model: gpt-4o-mini-transcribe
+      stt_model: gpt-transcribe
       assist_tts: true
-      tts_model: gpt-4o-mini-tts
-      tts_voice: coral
+      tts_model: gpt-realtime-2.1-mini # Realtime API voice; tts-1 / gpt-4o-mini-tts end 2027-01-06
+      tts_voice: marin
       tts_speed: 1
     - id: gemini
       title: Gemini
@@ -69,7 +69,7 @@ ai_workspace:
       model: gemini-3.8-flash
       assist: false
       assist_stt: true
-      stt_model: gemini-3.8-flash
+      stt_model: gemini-transcribe-1
       assist_tts: true
       tts_model: gemini-3.8-flash-tts
       tts_voice: Kore
@@ -99,7 +99,7 @@ ai_workspace:
       provider: compatible
       api_key: ""
       api_base: http://127.0.0.1:1234/v1
-      model: gpt-5
+      model: gpt-6.2-sol
       assist: false
     - id: cursor
       title: Cursor

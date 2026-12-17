@@ -68,6 +68,24 @@
               "keep_chats": "Nyaste icke-fästa chattar som behålls per person. Äldre tas bort så att listan inte växer i det oändliga. Fästa chattar behålls alltid. Standard 30."
             }
           },
+          "push": {
+            "name": "Pushnotiser",
+            "description": "Push till Home Assistant-appen när något händer i en chatt medan AI Workspace inte är öppet i förgrunden.",
+            "data": {
+              "push_notify": "Pushnotiser",
+              "push_replies": "Färdiga svar",
+              "push_jobs": "Resultat från worker-jobb",
+              "push_approvals": "Väntande godkännanden",
+              "push_targets": "Mål"
+            },
+            "data_description": {
+              "push_notify": "På som standard. En push skickas bara när ingen av dina webbläsarflikar eller HA-appar har AI Workspace öppet och i förgrunden (vilken chatt eller HA-panel som helst; där räcker olästa-prickarna); några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
+              "push_replies": "På som standard. Ett svar är klart (även en chatt som startats i bakgrunden och svaret på ett automatiskt jobbmeddelande). Pushen visar svarets första ord.",
+              "push_jobs": "På som standard. Ett worker-jobb i bakgrunden för chatten har avslutats.",
+              "push_approvals": "På som standard. Ett godkännandekort väntar i chatten: verktyg, user@host och kommandot.",
+              "push_targets": "Tomt (standard): apparna som chattens användare har registrerat (notify.mobile_app_…). Välj notify-tjänster här för att skicka till dem i stället."
+            }
+          },
           "cost": {
             "name": "Kostnad och tokens",
             "description": "Vad varje meddelande skickar och hur kostnader följs upp.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Av som standard. Ett stoppat svar, ett verktyg som fallerar, en vägran eller en felaktig begäran byter aldrig agent.",
               "fallback_agents": "Används bara när reserv är på; tills du sparar med reserv på är listan bara ett förslag. Uppgifter följer samma lista. Ordningen räknas: den första agenten är den föredragna och nya chattar börjar med den; de andra tar över uppifrån och ned. Dra en agent för att ändra ordningen. Uppgifter som behöver en arbetsyta eller ett skal går bara till Runtime-agenter (Claude SDK, Cursor, Codex).",
               "fallback_return": "Av: chatten stannar hos agenten som tog över. Vid nytt meddelande: nästa meddelande provar den föredragna agenten igen. Efter återställning eller väntetid: först när dess gräns har återställts eller väntetiden (5, 15, 60 minuter) har gått. Aldrig mitt i ett svar."
+            }
+          },
+          "push": {
+            "name": "Pushnotiser",
+            "description": "Push till Home Assistant-appen när något händer i en chatt medan AI Workspace inte är öppet i förgrunden.",
+            "data": {
+              "push_notify": "Pushnotiser",
+              "push_replies": "Färdiga svar",
+              "push_jobs": "Resultat från worker-jobb",
+              "push_approvals": "Väntande godkännanden",
+              "push_targets": "Mål"
+            },
+            "data_description": {
+              "push_notify": "På som standard. En push skickas bara när ingen av dina webbläsarflikar eller HA-appar har AI Workspace öppet och i förgrunden (vilken chatt eller HA-panel som helst; där räcker olästa-prickarna); några sekunder efter händelsen kontrolleras det igen. En notis per chatt, nästa ersätter den; att öppna chatten tar bort den. Uppgifter använder sitt eget notismål.",
+              "push_replies": "På som standard. Ett svar är klart (även en chatt som startats i bakgrunden och svaret på ett automatiskt jobbmeddelande). Pushen visar svarets första ord.",
+              "push_jobs": "På som standard. Ett worker-jobb i bakgrunden för chatten har avslutats.",
+              "push_approvals": "På som standard. Ett godkännandekort väntar i chatten: verktyg, user@host och kommandot.",
+              "push_targets": "Tomt (standard): apparna som chattens användare har registrerat (notify.mobile_app_…). Välj notify-tjänster här för att skicka till dem i stället."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "Claude-inloggningen på Runtime går snart ut",
       "description": "Inloggningen med Claude-abonnemanget på AI Workspace Runtime går ut {date} (om {days} dagar). Därefter slutar Claude-agenter (runtime) att svara.\n\nLogga in igen: Inställningar → Enheter och tjänster → AI Workspace → din Claude-agent → Redigera agent → **Logga in med Claude-plan**. Meddelandet försvinner sedan av sig självt."
+    },
+    "model_deprecated": {
+      "title": "Agent {agent}: modellen {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+    },
+    "model_deprecated_fix": {
+      "title": "Agent {agent}: modellen {model} fasas ut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}**. Leverantören stänger av modellen den {date}; därefter svarar en annan modell eller ingen. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agent {agent}: modellen {model} har stängts av",
+      "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+    },
+    "model_retired_fix": {
+      "title": "Agent {agent}: modellen {model} har stängts av",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}**, som leverantören stängde av den {date}. Förfrågningar misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agent {agent}: tal-till-text-modell {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell. Leverantören stänger av modellen den {date}; därefter fungerar taligenkänningen med den här agenten inte längre.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agent {agent}: tal-till-text-modell {model} fasas ut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell. Leverantören stänger av modellen den {date}; därefter fungerar taligenkänningen med den här agenten inte längre. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agent {agent}: tal-till-text-modell {model} erbjuds inte längre",
+      "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell, som leverantören inte längre erbjuder (avstängning: {date}). Taligenkänningen med den här agenten misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agent {agent}: tal-till-text-modell {model} erbjuds inte längre",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som tal-till-text-modell, som leverantören inte längre erbjuder (avstängning: {date}). Taligenkänningen med den här agenten misslyckas. Rekommenderad ersättare: **{replacement}**.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Tal-till-text-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agent {agent}: text-till-tal-modell {model} fasas ut",
+      "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell. Leverantören stänger av modellen den {date}; därefter fungerar uppläsningen med den här agenten inte längre.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agent {agent}: text-till-tal-modell {model} fasas ut",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell. Leverantören stänger av modellen den {date}; därefter fungerar uppläsningen med den här agenten inte längre. Rekommenderad ersättare: **{replacement}**. Om den nya modellen saknar den nuvarande rösten talar dess standardröst.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agent {agent}: text-till-tal-modell {model} erbjuds inte längre",
+      "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell, som leverantören inte längre erbjuder (avstängning: {date}). Uppläsningen med den här agenten misslyckas.\n\nVälj en aktuell modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agent {agent}: text-till-tal-modell {model} erbjuds inte längre",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Byta till {replacement}?",
+            "description": "Agenten **{agent}** använder **{model}** som text-till-tal-modell, som leverantören inte längre erbjuder (avstängning: {date}). Uppläsningen med den här agenten misslyckas. Rekommenderad ersättare: **{replacement}**. Om den nya modellen saknar den nuvarande rösten talar dess standardröst.\n\nByt med **Skicka**, eller välj en annan modell: Inställningar → Enheter och tjänster → AI Workspace → din agent → Redigera agent → Text-till-tal-modell."
+          }
+        },
+        "abort": {
+          "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
     }
   }
 }

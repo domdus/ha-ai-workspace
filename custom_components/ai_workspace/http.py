@@ -26,6 +26,7 @@ from .const import (
     CLOUD_ONLY_MODELS,
     standing_chat_prompt,
     DOMAIN,
+    MODE_CURSOR,
     MCP_COOLVER,
     format_ui_page,
     parse_ui_page,
@@ -56,6 +57,7 @@ from .chat_scope import (
     merge_reply_text,
     other_chat_context,
     public_events,
+    split_cross_note,
     text_after_pause,
     text_after_tools,
 )
@@ -1105,8 +1107,16 @@ class ModelsView(HomeAssistantView):
             return self.json({"agent_id": wanted, "default": "", "models": []})
         models = await async_agent_models(hass, agent)
         info = getattr((data.get("providers") or {}).get(agent.id), "info", None)
+        from .model_lifecycle import labels
+
         return self.json(
-            {"agent_id": agent.id, "default": getattr(info, "model", "") or (models[0] if models else ""), "models": models}
+            {
+                "agent_id": agent.id,
+                "default": getattr(info, "model", "") or (models[0] if models else ""),
+                "models": models,
+                # {model: {"state": "deprecated"|"retired", "date", "replacement"}}: marks in the picker.
+                "lifecycle": labels(models) if agent.mode != MODE_CURSOR else {},
+            }
         )
 
 
@@ -1595,8 +1605,10 @@ async def _fallback_events(
             if session.agent_id:
                 await hass.async_add_executor_job(store.set_agent_id, session.id, "")
                 session.agent_id = None
-            text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
-            earlier = await transcript_for(prov)
+            text = handoff_prompt(
+                split_cross_note(outbound)[0], journal, failed_agent=name, reason=failure.kind, partial="".join(shown)
+            )
+            earlier = await transcript_for(prov, False)
             continue
         book.mark_failed(agent_id, failure)
         tried.append(agent_id)
@@ -1696,8 +1708,11 @@ async def _fallback_events(
         )
         prov = providers[nxt]
         active[0] = prov
-        text = handoff_prompt(outbound, journal, failed_agent=name, reason=failure.kind, partial="".join(shown))
-        earlier = await transcript_for(prov) if _is_runtime_provider(prov) else ""
+        # The excerpt went with the first agent's message; the handoff carries none (no stale context).
+        text = handoff_prompt(
+            split_cross_note(outbound)[0], journal, failed_agent=name, reason=failure.kind, partial="".join(shown)
+        )
+        earlier = await transcript_for(prov, False) if _is_runtime_provider(prov) else ""
 
 
 class ChatView(HomeAssistantView):
@@ -1820,11 +1835,17 @@ class ChatView(HomeAssistantView):
                 body.get("server_origin") or hass.config.external_url or hass.config.internal_url or ""
             ).rstrip("/")
         page_note = format_ui_page(parse_ui_page(body.get("page")))
-        cross = bool(getattr(settings, "cross_chat", False)) and notice is None
-        # In every token mode: the save modes only get a smaller excerpt.
-        note, note_chats = await hass.async_add_executor_job(
-            other_chat_context, store, user_id, session.id, message, cross, cross_chat_budget(token_mode)
-        )
+        # Turns without a page (job notices, "In background", continued chats) and queued steer
+        # messages are AI Workspace's own: never an excerpt from another chat, not even for a chat
+        # name in the notice text, and none carried over from an earlier turn.
+        system_turn = request is None or notice is not None or bool(str(body.get("steer_id") or "").strip())
+        cross = bool(getattr(settings, "cross_chat", False))
+        note, note_chats = "", []
+        if not system_turn:
+            # In every token mode: the save modes only get a smaller excerpt.
+            note, note_chats = await hass.async_add_executor_job(
+                other_chat_context, store, user_id, session.id, message, cross, cross_chat_budget(token_mode)
+            )
         user_events = image_events(images) + file_events(files)
         if notice is not None:
             # Drawn as a small system chip, never as the user's bubble.
@@ -1871,8 +1892,11 @@ class ChatView(HomeAssistantView):
             outbound = f"{outbound}\n\n{note}"
         if source_line:
             outbound = f"{outbound}\n\n{source_line}"
-        async def transcript_for(prov) -> str:
-            """The earlier chat for an agent that keeps no history of its own (Runtime, Assist)."""
+        async def transcript_for(prov, excerpt: bool = True) -> str:
+            """The earlier chat for an agent that keeps no history of its own (Runtime, Assist).
+
+            ``excerpt=False``: a Fallback handoff, without an excerpt from an earlier turn.
+            """
             rows = await hass.async_add_executor_job(store.list_messages, session.id)
             text = handoff_note(
                 rows,
@@ -1881,6 +1905,7 @@ class ChatView(HomeAssistantView):
                 model=str(getattr(session, "model", "") or getattr(prov, "model", "") or ""),
                 manual_window=int(getattr(settings, "context_window", 0) or 0),
                 zone=house_zone(hass),
+                excerpt=excerpt and not system_turn,
             )
             if _is_runtime_provider(prov):
                 logger.info(
@@ -2061,6 +2086,8 @@ class ChatView(HomeAssistantView):
             after_pause = False
             # The turn's one fallback status line (latest state), stored with the reply.
             fallback_line: dict | None = None
+            # Ids of this turn's worker job tool calls (an end event may only say "tool").
+            job_calls: set[str] = set()
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
@@ -2113,9 +2140,10 @@ class ChatView(HomeAssistantView):
                             continue
                         elif kind == "tool":
                             after_tool = True
-                            if "detail" in event:
+                            seen_jobs = _jobs_seen_in(hass, session.id, event, job_calls)
+                            if "detail" in event or "jobs" in event:
                                 # Arguments and results are for the fallback journal, not the page.
-                                event = {key: value for key, value in event.items() if key != "detail"}
+                                event = {key: value for key, value in event.items() if key not in ("detail", "jobs")}
                             tools.append(
                                 {
                                     "name": event.get("name"),
@@ -2124,6 +2152,8 @@ class ChatView(HomeAssistantView):
                                     **({"id": event["id"]} if event.get("id") else {}),
                                     **({"note": event["note"]} if event.get("note") else {}),
                                     **({"failed": True} if event.get("failed") is True else {}),
+                                    # Job states the agent saw here: no notice for them (job_followup.py).
+                                    **({"jobs": seen_jobs} if seen_jobs else {}),
                                 }
                             )
                         elif kind == "fallback":
@@ -2241,6 +2271,17 @@ class ChatView(HomeAssistantView):
                 if bool(getattr(settings, "change_history", True)):
                     await flush_logical_commit(hass, store, user_id, session.id)
                 _release_lock(data, session.id, lock)
+            if not unsent:
+                # Nobody looks at this chat: a push to the user's companion app (push_notify.py).
+                from .push_notify import notice_text, notify_event, preview, reply_kind
+
+                await notify_event(
+                    hass,
+                    session.id,
+                    reply_kind(notice),
+                    preview(answer) or notice_text(notice),
+                    user_id,
+                )
             if error is None and callable(suggest):
                 try:
                     raw = await asyncio.wait_for(suggest(message, ""), timeout=12)
@@ -2261,6 +2302,36 @@ class ChatView(HomeAssistantView):
         jobs.add(task)
         task.add_done_callback(jobs.discard)
         return task
+
+
+def _jobs_seen_in(hass: HomeAssistant, session_id: str, event: dict, job_calls: set[str]) -> list[str]:
+    """Marks of the job states a worker tool result showed the chat's agent (job_followup.py).
+
+    A start event of a job tool remembers its call id; its end event (detail: the shortened
+    result, or "jobs" from an agent in Home Assistant) is read. Never fails the turn.
+    """
+    from .job_followup import followups, is_job_tool, marks_in_result
+
+    try:
+        call_id = str(event.get("id") or "")
+        if event.get("phase") == "start":
+            if call_id and is_job_tool(event.get("name")):
+                job_calls.add(call_id)
+            return []
+        marks = event.get("jobs")
+        if isinstance(marks, list):
+            # An agent in Home Assistant read them from the full result (api_provider.py).
+            marks = [str(mark) for mark in marks if mark][:20]
+        elif is_job_tool(event.get("name")) or (call_id and call_id in job_calls):
+            marks = marks_in_result(event.get("detail")) if event.get("detail") else []
+        else:
+            return []
+        if marks:
+            followups(hass).agent_saw(session_id, marks)
+        return marks
+    except Exception:  # noqa: BLE001 - only a notice more, never a broken turn
+        logger.debug("job states of a tool result not read", exc_info=True)
+        return []
 
 
 async def _store_reply(hass: HomeAssistant, store: Store, session_id: str, answer: str, events: list) -> list[dict]:

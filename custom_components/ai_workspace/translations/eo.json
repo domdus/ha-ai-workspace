@@ -68,6 +68,24 @@
               "keep_chats": "Plej novaj nealpinglitaj babilejoj konservataj po persono. Pli malnovaj estas forigitaj, por ke la listo ne kresku senfine. Alpinglitaj babilejoj ĉiam restas. Defaŭlte 30."
             }
           },
+          "push": {
+            "name": "Puŝaj sciigoj",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo dum AI Workspace ne estas malfermita en la malfono.",
+            "data": {
+              "push_notify": "Puŝaj sciigoj",
+              "push_replies": "Finitaj respondoj",
+              "push_jobs": "Rezultoj de laborist-taskoj",
+              "push_approvals": "Atendantaj aproboj",
+              "push_targets": "Celoj"
+            },
+            "data_description": {
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj retumilaj langetoj aŭ HA-aplikaĵoj havas AI Workspace malfermita kaj en la malfono (ajna babilo aŭ HA-panelo; tie sufiĉas la nelegitaj punktoj); kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
+              "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
+              "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",
+              "push_targets": "Malplena (defaŭlte): la aplikaĵoj registritaj de la uzanto de la babilo (notify.mobile_app_…). Elektu ĉi tie notify-servojn por sendi al ili anstataŭe."
+            }
+          },
           "cost": {
             "name": "Kosto kaj ĵetonoj",
             "description": "Kion ĉiu mesaĝo sendas kaj kiel elspezoj estas registrataj.",
@@ -207,6 +225,24 @@
               "fallback_enabled": "Defaŭlte malŝaltita. Haltigita respondo, fiaskanta ilo, rifuzo aŭ malĝusta peto neniam ŝanĝas la agenton.",
               "fallback_agents": "Uzata nur kiam rezervo estas ŝaltita; ĝis vi konservas kun ŝaltita rezervo, la listo estas nur propono. Taskoj sekvas la saman liston. La ordo gravas: la unua agento estas la preferata kaj novaj babiloj komenciĝas per ĝi; la aliaj transprenas de supre malsupren. Trenu agenton por ŝanĝi la ordon. Taskoj, kiuj bezonas laborspacon aŭ ŝelon, iras nur al Runtime-agentoj (Claude SDK, Cursor, Codex).",
               "fallback_return": "Malŝaltita: la babilo restas ĉe la agento, kiu transprenis. Ĉe nova mesaĝo: la sekva mesaĝo reprovas la preferatan agenton. Post restarigo aŭ atendo: nur kiam ĝia limo restariĝis aŭ la atendotempo (5, 15, 60 minutoj) pasis. Neniam meze de respondo."
+            }
+          },
+          "push": {
+            "name": "Puŝaj sciigoj",
+            "description": "Puŝo al la aplikaĵo de Home Assistant kiam io okazas en babilo dum AI Workspace ne estas malfermita en la malfono.",
+            "data": {
+              "push_notify": "Puŝaj sciigoj",
+              "push_replies": "Finitaj respondoj",
+              "push_jobs": "Rezultoj de laborist-taskoj",
+              "push_approvals": "Atendantaj aproboj",
+              "push_targets": "Celoj"
+            },
+            "data_description": {
+              "push_notify": "Defaŭlte ŝaltita. Puŝo iras nur kiam neniu el viaj retumilaj langetoj aŭ HA-aplikaĵoj havas AI Workspace malfermita kaj en la malfono (ajna babilo aŭ HA-panelo; tie sufiĉas la nelegitaj punktoj); kelkajn sekundojn post la evento ĝi kontrolas denove. Unu sciigo po babilo, la sekva anstataŭas ĝin; malfermi la babilon forigas ĝin. Taskoj uzas sian propran sciigan celon.",
+              "push_replies": "Defaŭlte ŝaltita. Respondo finiĝis (ankaŭ babilo komencita fone kaj la respondo al aŭtomata task-sciigo). La puŝo montras la unuajn vortojn de la respondo.",
+              "push_jobs": "Defaŭlte ŝaltita. Fona laborist-tasko de la babilo finiĝis.",
+              "push_approvals": "Defaŭlte ŝaltita. Aproba karto atendas en la babilo: ilo, user@host kaj la komando.",
+              "push_targets": "Malplena (defaŭlte): la aplikaĵoj registritaj de la uzanto de la babilo (notify.mobile_app_…). Elektu ĉi tie notify-servojn por sendi al ili anstataŭe."
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "La Claude-ensaluto ĉe la rultempo baldaŭ eksvalidiĝos",
       "description": "La ensaluto per la Claude-abono ĉe la AI Workspace Runtime eksvalidiĝos je {date} (post {days} tagoj). Poste Claude-agentoj (runtime) ne plu respondos.\n\nEnsalutu denove: Agordoj → Aparatoj kaj servoj → AI Workspace → via Claude-agento → Redakti agenton → **Ensaluti per Claude-abono**. Ĉi tiu avizo poste malaperos per si mem."
+    },
+    "model_deprecated": {
+      "title": "Agento {agent}: la modelo {model} estos malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}**. La provizanto malŝaltos ĉi tiun modelon je {date}; poste respondas alia modelo aŭ neniu.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+    },
+    "model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo {model} estos malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}**. La provizanto malŝaltos ĉi tiun modelon je {date}; poste respondas alia modelo aŭ neniu. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "model_retired": {
+      "title": "Agento {agent}: la modelo {model} estis malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}**, kiun la provizanto malŝaltis je {date}. Petoj malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+    },
+    "model_retired_fix": {
+      "title": "Agento {agent}: la modelo {model} estis malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}**, kiun la provizanto malŝaltis je {date}. Petoj malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} estos malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto. La provizanto malŝaltos ĉi tiun modelon je {date}; poste parolrekono kun ĉi tiu agento ne plu funkcias.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+    },
+    "stt_model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} estos malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto. La provizanto malŝaltos ĉi tiun modelon je {date}; poste parolrekono kun ĉi tiu agento ne plu funkcias. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} ne plu estas ofertata",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto, kiun la provizanto ne plu ofertas (malŝalto: {date}). Parolrekono kun ĉi tiu agento malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+    },
+    "stt_model_retired_fix": {
+      "title": "Agento {agent}: la modelo de parolo-al-teksto {model} ne plu estas ofertata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de parolo-al-teksto, kiun la provizanto ne plu ofertas (malŝalto: {date}). Parolrekono kun ĉi tiu agento malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de parolo-al-teksto."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} estos malŝaltita",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo. La provizanto malŝaltos ĉi tiun modelon je {date}; poste laŭtlegado kun ĉi tiu agento ne plu funkcias.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+    },
+    "tts_model_deprecated_fix": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} estos malŝaltita",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo. La provizanto malŝaltos ĉi tiun modelon je {date}; poste laŭtlegado kun ĉi tiu agento ne plu funkcias. Rekomendita anstataŭaĵo: **{replacement}**. Se la nova modelo ne havas la nunan voĉon, parolas ĝia defaŭlta voĉo.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} ne plu estas ofertata",
+      "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo, kiun la provizanto ne plu ofertas (malŝalto: {date}). Laŭtlegado kun ĉi tiu agento malsukcesas.\n\nElektu aktualan modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+    },
+    "tts_model_retired_fix": {
+      "title": "Agento {agent}: la modelo de teksto-al-parolo {model} ne plu estas ofertata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ŝanĝi al {replacement}?",
+            "description": "La agento **{agent}** uzas **{model}** kiel modelo de teksto-al-parolo, kiun la provizanto ne plu ofertas (malŝalto: {date}). Laŭtlegado kun ĉi tiu agento malsukcesas. Rekomendita anstataŭaĵo: **{replacement}**. Se la nova modelo ne havas la nunan voĉon, parolas ĝia defaŭlta voĉo.\n\nŜanĝu per **Sendi**, aŭ elektu alian modelon: Agordoj → Aparatoj kaj servoj → AI Workspace → via agento → Redakti agenton → Modelo de teksto-al-parolo."
+          }
+        },
+        "abort": {
+          "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
     }
   }
 }

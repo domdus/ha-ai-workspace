@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.6.5
+
+Everything from 1.6.5b2 to 1.6.5b9; code identical to 1.6.5b9.
+
+- Prompt: no polling loop after starting background worker jobs, a new-chat suggestion always comes with a real answer.
+- Approval cards: optional `grant` field and the worker's `readonly_reason` are passed on.
+
+## 1.6.5b9
+
+- Approval cards: the worker's `readonly_reason` (agent-worker 0.7.9, why a call needs approval) is passed on to Home Assistant for worker-job and elicitation cards.
+
+## 1.6.5b7
+
+- Prompt: a new-chat suggestion is additive – always a real short answer first, never only a pointer to the hint; mention the hint only when the tool result says it is shown.
+
+## 1.6.5b2
+
+- Prompt: after starting background worker jobs, no polling loop in the turn (AI Workspace posts the updates); no promised follow-ups or invented card options; short status answers; progress sentences in the user's language too.
+- MCP elicitation: agent-worker 0.7.7 approvals with the optional `grant` field are an approval card again ("Allow for this job" sends `grant: true`).
+
 ## 1.6.4
 
 Everything from 1.6.4b1 to 1.6.4b17; code identical to 1.6.4b17.

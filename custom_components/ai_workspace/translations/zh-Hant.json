@@ -68,6 +68,24 @@
               "keep_chats": "每人保留的最新未釘選聊天數。較舊的會被刪除，以免清單無限增長。釘選聊天一律保留。預設 30。"
             }
           },
+          "push": {
+            "name": "推播通知",
+            "description": "當 AI Workspace 未在前景開啟而聊天中發生事情時，推播到 Home Assistant 應用程式。",
+            "data": {
+              "push_notify": "推播通知",
+              "push_replies": "已完成的回覆",
+              "push_jobs": "Worker 工作結果",
+              "push_approvals": "等待中的核准",
+              "push_targets": "目標"
+            },
+            "data_description": {
+              "push_notify": "預設開啟。只有當你的瀏覽器分頁或 HA 應用程式都沒有在前景開啟 AI Workspace 時才會推播（無論哪個聊天或 HA 面板；此時未讀圓點就足夠了）；事件發生幾秒後會再次檢查。每個聊天一則通知，下一則會取代它；開啟聊天會將其清除。任務使用自己的通知目標。",
+              "push_replies": "預設開啟。回覆已完成（也包括在背景啟動的聊天和對自動工作通知的回覆）。推播會顯示回覆的前幾個字。",
+              "push_jobs": "預設開啟。該聊天的背景 worker 工作已結束。",
+              "push_approvals": "預設開啟。聊天中有一張核准卡片在等待：工具、user@host 和指令。",
+              "push_targets": "留空（預設）：聊天使用者註冊的應用程式（notify.mobile_app_…）。在此選擇 notify 服務以改為傳送給它們。"
+            }
+          },
           "cost": {
             "name": "費用和權杖",
             "description": "每則訊息傳送的內容以及如何記錄花費。",
@@ -207,6 +225,24 @@
               "fallback_enabled": "預設關閉。停止回覆、工具失敗、拒絕回答或錯誤請求都不會切換代理。",
               "fallback_agents": "僅在啟用備援時使用；在啟用備援並儲存之前，此清單只是建議。任務也遵循同一清單。 順序很重要：第一個是首選代理，新對話從它開始；其餘代理依由上而下的順序接手。拖曳代理即可變更順序。需要工作區或 shell 的任務只交給 Runtime 代理（Claude SDK、Cursor、Codex）。",
               "fallback_return": "關閉：對話留在接手的代理上。收到新訊息時：下一則訊息會再次嘗試首選代理。重設或等待之後：僅在其上限重設或等待時間（5、15、60 分鐘）過去之後。絕不在回覆中途切換。"
+            }
+          },
+          "push": {
+            "name": "推播通知",
+            "description": "當 AI Workspace 未在前景開啟而聊天中發生事情時，推播到 Home Assistant 應用程式。",
+            "data": {
+              "push_notify": "推播通知",
+              "push_replies": "已完成的回覆",
+              "push_jobs": "Worker 工作結果",
+              "push_approvals": "等待中的核准",
+              "push_targets": "目標"
+            },
+            "data_description": {
+              "push_notify": "預設開啟。只有當你的瀏覽器分頁或 HA 應用程式都沒有在前景開啟 AI Workspace 時才會推播（無論哪個聊天或 HA 面板；此時未讀圓點就足夠了）；事件發生幾秒後會再次檢查。每個聊天一則通知，下一則會取代它；開啟聊天會將其清除。任務使用自己的通知目標。",
+              "push_replies": "預設開啟。回覆已完成（也包括在背景啟動的聊天和對自動工作通知的回覆）。推播會顯示回覆的前幾個字。",
+              "push_jobs": "預設開啟。該聊天的背景 worker 工作已結束。",
+              "push_approvals": "預設開啟。聊天中有一張核准卡片在等待：工具、user@host 和指令。",
+              "push_targets": "留空（預設）：聊天使用者註冊的應用程式（notify.mobile_app_…）。在此選擇 notify 服務以改為傳送給它們。"
             }
           },
           "cost": {
@@ -867,6 +903,114 @@
     "claude_signin_expiring": {
       "title": "執行環境上的 Claude 登入即將過期",
       "description": "AI Workspace Runtime 上的 Claude 訂閱登入將於 {date} 過期（還剩 {days} 天）。之後 Claude（runtime）智慧體將不再回覆。\n\n請重新登入：設定 → 裝置與服務 → AI Workspace → 你的 Claude 智慧體 → 編輯智慧體 → **使用 Claude 訂閱登入**。之後此提示會自動消失。"
+    },
+    "model_deprecated": {
+      "title": "代理 {agent}：模型 {model} 即將停用",
+      "description": "代理 **{agent}** 使用 **{model}**。供應商將於 {date} 停用此模型；之後由其他模型回答，或不再回答。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+    },
+    "model_deprecated_fix": {
+      "title": "代理 {agent}：模型 {model} 即將停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}**。供應商將於 {date} 停用此模型；之後由其他模型回答，或不再回答。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "model_retired": {
+      "title": "代理 {agent}：模型 {model} 已停用",
+      "description": "代理 **{agent}** 使用的 **{model}** 已於 {date} 被供應商停用，請求會失敗。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+    },
+    "model_retired_fix": {
+      "title": "代理 {agent}：模型 {model} 已停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用的 **{model}** 已於 {date} 被供應商停用，請求會失敗。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "stt_model_deprecated": {
+      "title": "代理 {agent}：語音轉文字模型 {model} 即將停用",
+      "description": "代理 **{agent}** 使用 **{model}** 作為語音轉文字模型。供應商將於 {date} 停用此模型；之後此代理的語音辨識將無法使用。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 語音轉文字模型。"
+    },
+    "stt_model_deprecated_fix": {
+      "title": "代理 {agent}：語音轉文字模型 {model} 即將停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作為語音轉文字模型。供應商將於 {date} 停用此模型；之後此代理的語音辨識將無法使用。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 語音轉文字模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "stt_model_retired": {
+      "title": "代理 {agent}：語音轉文字模型 {model} 已不再提供",
+      "description": "代理 **{agent}** 使用 **{model}** 作為語音轉文字模型，供應商已不再提供該模型（停用：{date}）。此代理的語音辨識會失敗。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 語音轉文字模型。"
+    },
+    "stt_model_retired_fix": {
+      "title": "代理 {agent}：語音轉文字模型 {model} 已不再提供",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作為語音轉文字模型，供應商已不再提供該模型（停用：{date}）。此代理的語音辨識會失敗。建議替代：**{replacement}**。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 語音轉文字模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "tts_model_deprecated": {
+      "title": "代理 {agent}：文字轉語音模型 {model} 即將停用",
+      "description": "代理 **{agent}** 使用 **{model}** 作為文字轉語音模型。供應商將於 {date} 停用此模型；之後此代理的朗讀將無法使用。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 文字轉語音模型。"
+    },
+    "tts_model_deprecated_fix": {
+      "title": "代理 {agent}：文字轉語音模型 {model} 即將停用",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作為文字轉語音模型。供應商將於 {date} 停用此模型；之後此代理的朗讀將無法使用。建議替代：**{replacement}**。如果新模型沒有目前的聲音，將使用其預設聲音。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 文字轉語音模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "tts_model_retired": {
+      "title": "代理 {agent}：文字轉語音模型 {model} 已不再提供",
+      "description": "代理 **{agent}** 使用 **{model}** 作為文字轉語音模型，供應商已不再提供該模型（停用：{date}）。此代理的朗讀會失敗。\n\n請選擇目前的模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 文字轉語音模型。"
+    },
+    "tts_model_retired_fix": {
+      "title": "代理 {agent}：文字轉語音模型 {model} 已不再提供",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "切換到 {replacement}？",
+            "description": "代理 **{agent}** 使用 **{model}** 作為文字轉語音模型，供應商已不再提供該模型（停用：{date}）。此代理的朗讀會失敗。建議替代：**{replacement}**。如果新模型沒有目前的聲音，將使用其預設聲音。\n\n按 **提交** 切換，或選擇其他模型：設定 → 裝置與服務 → AI Workspace → 你的代理 → 編輯代理 → 文字轉語音模型。"
+          }
+        },
+        "abort": {
+          "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
     }
   }
 }

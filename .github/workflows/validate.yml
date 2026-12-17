@@ -59,6 +59,7 @@ jobs:
           node tests/test_speech.mjs
           node tests/test_dictation.mjs
           node tests/test_chat_cache.mjs
+          node tests/test_chat_search.mjs
           node tests/test_reply_meta.mjs
           node tests/test_ha_composer.mjs
           node tests/test_chat_drafts.mjs
@@ -66,14 +67,18 @@ jobs:
           node tests/test_composer_height.mjs
           node tests/test_plan_header.mjs
           node tests/test_tasks_page.mjs
+          node tests/test_ha_select.mjs
           node tests/test_tool_progress.mjs
           node tests/test_composer_layout.mjs
           node tests/test_approval_layout.mjs
+          node tests/test_header_badge_layout.mjs
           node tests/test_i18n_complete.mjs
           node tests/test_steer_state.mjs
           node tests/test_pending_approvals.mjs
           node tests/test_approval_dismiss.mjs
           node tests/test_approval_rounds.mjs
+          node tests/test_approval_replace.mjs
+          node tests/test_approval_reason.mjs
           node tests/test_job_notice.mjs
           node tests/test_new_chat.mjs
           node tests/test_chat_history.mjs
@@ -82,4 +87,6 @@ jobs:
           node tests/test_scroll_anchor.mjs
           node tests/test_reply_recovery.mjs
           node tests/test_chat_swipe.mjs
+          node tests/test_swipe_composer_dom.mjs
           node tests/test_unread_marks.mjs
+          node tests/test_presence.mjs

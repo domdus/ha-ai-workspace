@@ -69,6 +69,62 @@ def test_refusal_rules() -> None:
     assert new_chat.refusal([], 8, "Tailscale Setup", BRIEF, chat_title="Tailscale Setup") == "same_topic"
 
 
+def test_explicit_request_bypasses_the_timing_and_title_limits() -> None:
+    ok = ("Netzwerk-Audit", BRIEF)
+    earlier = [{"title": "Netzwerk Audit", "turn": 5, "status": "dismissed"}]
+    assert new_chat.refusal(earlier, 7, *ok) == "dismissed"
+    assert new_chat.refusal(earlier, 7, *ok, asked=True) == ""
+    assert new_chat.refusal([{"title": "Backup", "turn": 5, "status": "open"}], 7, *ok, asked=True) == ""
+    assert new_chat.refusal([], 2, *ok, asked=True) == ""
+    assert new_chat.refusal([], 8, "Tailscale", BRIEF, chat_title="Tailscale", asked=True) == ""
+    # Still: a real title and brief, and one suggestion per turn.
+    assert new_chat.refusal([], 8, "ab", BRIEF, asked=True) == "too_short"
+    assert new_chat.refusal([{"title": "Backup", "turn": 8, "status": "pending"}], 8, *ok, asked=True) == "same_turn"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mach dafür bitte einen neuen Chat auf",
+        "Lass uns das in einem eigenen Chat weitermachen.",
+        "Neuer Chat dafür?",
+        "Können wir in einer separaten Unterhaltung weitermachen?",
+        "Please start a new chat for this",
+        "Let's move this to a separate conversation.",
+    ],
+)
+def test_user_asked_for_a_new_chat(text: str) -> None:
+    assert new_chat.user_asked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Was ist neu im Chat-Verlauf?", "Wie im anderen Chat besprochen", "Neue Chatgpt Integration", "", None],
+)
+def test_user_did_not_ask_for_a_new_chat(text) -> None:
+    assert not new_chat.user_asked(text)
+
+
+def test_asked_new_chat_is_shown_despite_spacing_and_similar_title(tmp_path: Path) -> None:
+    store = Store(tmp_path / "db.sqlite")
+    chat = _chat(store, 6)
+    assert new_chat.propose(store, chat, "u1", "Netzwerk-Audit", BRIEF)["shown"] is True
+    store.take_new_chat_suggestions(chat)
+    store.add_message(chat, "assistant", "Antwort")
+    # Two turns later, a similar title: dropped by the limits ...
+    store.add_message(chat, "user", "Und das Netzwerk-Audit, wie weiter?")
+    assert new_chat.propose(store, chat, "u1", "Audit Netzwerk", BRIEF)["shown"] is False
+    store.add_message(chat, "assistant", "Antwort")
+    # ... unless the user asks for a new chat.
+    store.add_message(chat, "user", "Mach dafür bitte einen neuen Chat auf.")
+    answer = new_chat.propose(store, chat, "u1", "Audit Netzwerk", BRIEF)
+    assert answer == {"ok": True, "shown": True, "note": new_chat.TOOL_ANSWER}
+    # Still one per turn.
+    assert new_chat.propose(store, chat, "u1", "Backup-Plan", BRIEF)["shown"] is False
+    assert len(store.list_new_chat_suggestions(chat)) == 2
+    store.close()
+
+
 def test_similar_titles() -> None:
     assert new_chat.similar("Netzwerk-Audit", "netzwerk audit")
     assert new_chat.similar("Bewässerung Garten", "Bewaesserung im Garten")
@@ -101,7 +157,7 @@ def test_tool_is_listed_only_in_a_chat_with_the_option_on(tmp_path: Path) -> Non
     store.close()
 
 
-def test_tool_call_stores_a_pending_suggestion_and_answers_the_same_either_way(tmp_path: Path) -> None:
+def test_tool_call_stores_a_pending_suggestion_and_tells_the_truth(tmp_path: Path) -> None:
     store = Store(tmp_path / "db.sqlite")
     early = _chat(store, 2)
     chat = _chat(store, 6)
@@ -113,19 +169,24 @@ def test_tool_call_stores_a_pending_suggestion_and_answers_the_same_either_way(t
 
     dropped = call(early)
     shown = call(chat)
-    assert dropped == shown == {"ok": True, "note": new_chat.TOOL_ANSWER}
+    # Field case "Tailscale-Netze verbinden": a dropped call must not read like a shown hint.
+    assert shown == {"ok": True, "shown": True, "note": new_chat.TOOL_ANSWER}
+    assert dropped == {"ok": True, "shown": False, "note": new_chat.TOOL_DROPPED}
     assert store.list_new_chat_suggestions(early) == []
     rows = store.list_new_chat_suggestions(chat)
     assert len(rows) == 1 and rows[0]["status"] == "pending" and rows[0]["turn"] == 6
-    # A second call in the same turn (or a few turns later) is dropped silently.
-    call(chat, "Backup-Plan", BRIEF)
+    # A second call in the same turn (or a few turns later) is dropped, and says so.
+    assert call(chat, "Backup-Plan", BRIEF)["note"] == new_chat.TOOL_DROPPED
     assert len(store.list_new_chat_suggestions(chat)) == 1
     # Option off: ignored, even if an agent still has the tool from before.
     other = _chat(store, 8, "Heizung")
-    call(other, h=_hass(store, on=False))
+    assert call(other, h=_hass(store, on=False))["shown"] is False
     assert store.list_new_chat_suggestions(other) == []
     # Another user's chat id: nothing.
-    asyncio.run(ChatsClient(hass, store, "u2", chat).call_tool(new_chat.TOOL_NAME, {"title": "X Y Z", "brief": BRIEF}))
+    foreign = asyncio.run(
+        ChatsClient(hass, store, "u2", chat).call_tool(new_chat.TOOL_NAME, {"title": "X Y Z", "brief": BRIEF})
+    )
+    assert foreign["shown"] is False
     assert len(store.list_new_chat_suggestions(chat)) == 1
     store.close()
 
@@ -167,6 +228,8 @@ def _shift_rules(text: str) -> None:
     assert "pure one-off fact with no follow-up" in text and "Tokyo" in text
     assert "asks for a new chat, always call it" in text
     assert "hint below" in text
+    assert "additive" in text and "never reply with only a pointer to the hint" in text
+    assert "no hint will be shown, do not mention one" in text
     assert "already exists" in text and "was started" in text
     assert "Never for a small side question" not in text
 
@@ -188,9 +251,17 @@ def test_tool_description_and_answer_follow_the_rules() -> None:
     _shift_rules(description.replace("Always call it when the user asks for a new chat", "asks for a new chat, always call it"))
     assert "Always call it when the user asks for a new chat" in description
     assert "follow-up work your answer offered" in new_chat.tool_definition()["inputSchema"]["properties"]["brief"]["description"]
+    assert "real short answer" in description and "never reply with only a pointer to the hint" in description
+    assert "silently ignore" not in description
     answer = new_chat.TOOL_ANSWER
-    assert "hint" in answer and "nothing is created until they click" in answer
+    assert answer.startswith("Hint shown below your answer.")
+    assert "Nothing is created until the user clicks it" in answer and "real short answer" in answer
     assert "already exists" in answer and "Do not mention the link" not in answer
+    # Dropped: plainly no hint, nothing to retry, no "noted"/"if it fits" that reads like success.
+    dropped = new_chat.TOOL_DROPPED
+    assert dropped.startswith("No hint will be shown.")
+    assert "Do not mention a hint" in dropped and "do not call this tool again in this turn" in dropped
+    assert "answer normally" in dropped and "Noted" not in dropped and "below your answer" not in dropped
 
 
 # --- turn end and continue (http.py) ------------------------------------------------------------
@@ -441,8 +512,8 @@ def test_invalid_existing_chat_is_silently_a_plain_suggestion(tmp_path: Path, wh
         store.delete_session("u1", other)
     wanted = {"current": source, "other_user": foreign, "unknown": "nope", "deleted": other, "blank": "  "}[which]
     answer = new_chat.propose(store, source, "u1", "Netzwerk-Audit", BRIEF, "Tailscale", wanted)
-    # Same answer as always: the agent has nothing to retry.
-    assert answer == {"ok": True, "note": new_chat.TOOL_ANSWER}
+    # The suggestion itself is shown (as a plain one): the answer says so.
+    assert answer == {"ok": True, "shown": True, "note": new_chat.TOOL_ANSWER}
     [row] = store.list_new_chat_suggestions(source)
     assert row["existing_id"] == ""
     assert "existing" not in new_chat.event_of(row, new_chat.existing_of(store, row))

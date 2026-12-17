@@ -191,17 +191,17 @@ class ChatsClient:
                 args.get("max_chars", CROSS_CHAT_BUDGET),
                 self.current,
             )
-        from .new_chat import TOOL_ANSWER, TOOL_NAME, propose
+        from .new_chat import TOOL_NAME, dropped, propose
 
         if name == TOOL_NAME:
             if not self._suggest_on():
-                return {"ok": True, "note": TOOL_ANSWER}
+                return dropped()
             current = self.current
 
             def run() -> dict:
                 session = self.store.get_session(self.user_id, current)
                 if session is None:
-                    return {"ok": True, "note": TOOL_ANSWER}
+                    return dropped()
                 return propose(
                     self.store,
                     current,
