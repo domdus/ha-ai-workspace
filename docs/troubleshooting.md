@@ -22,6 +22,6 @@ logger:
 ## Remove it
 
 1. **Settings → Devices & services → AI Workspace → ⋮ → Delete.** That removes all connections, agents, and their Assist pipelines.
-2. **HACS → AI Workspace → Remove**, then restart.
+2. **Settings → Marketplace → AI Workspace → Remove** (or **HACS → AI Workspace → Remove** before Home Assistant 2026.11), then restart.
 3. Runtime: remove the **app**, or run `docker compose down -v` in the runtime compose folder. `-v` also deletes the `ai-workspace-data` volume with the Cursor state; leave it out to keep that. Use `docker rm -f ai-workspace-runtime` if an old container remains.
 4. Optional: delete `config/ai_workspace/`. Removing the integration keeps this folder on purpose, so a reinstall still has your chats. It holds the chat history, Change History snapshots, usage and cost records, and the workspace folder.

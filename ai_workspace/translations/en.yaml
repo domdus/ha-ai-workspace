@@ -4,7 +4,7 @@ configuration:
     description: Optional. User API key from Cursor Dashboard → Integrations, for Cursor agents. Leave it empty if you only use Claude; Claude agents sign in on the agent in Home Assistant.
   model:
     name: Model
-    description: Default Cursor model id, for example composer-2.5. The HACS form can override this.
+    description: Default Cursor model id, for example composer-2.5. The integration's agent form can override this.
   runtime_token:
     name: Runtime token
     description: Filled in by the AI Workspace integration. Leave it alone unless you pair the integration by hand.
@@ -12,4 +12,4 @@ configuration:
     name: Home Assistant URL
     description: How the runtime reaches Home Assistant. Leave it empty; the App uses http://homeassistant:8123.
 network:
-  8090/TCP: Used by the HACS integration. Leave unpublished on the host.
+  8090/TCP: Used by the AI Workspace integration. Leave unpublished on the host.

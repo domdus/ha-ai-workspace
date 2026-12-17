@@ -2,6 +2,31 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.5
+
+Everything from 1.6.5b1 to 1.6.5b18. Runtime **1.6.5** (same code as 1.6.5b9, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.5`); recommended, minimum stays 1.6.3.
+
+**New**
+- **Push notifications** to the companion app for replies, job results and approvals in chats you are not looking at (only while AI Workspace is not in the foreground).
+- **Tasks page in Home Assistant's look** (HA form, dropdowns, switches); push target by device name; a task push opens the task chat.
+- **Approval cards say why** a call needs approval (agent-worker 0.7.9) and offer "Allow for this job".
+- **Current models by default** (OpenAI, OpenRouter, Gemini, speech models) with a Repair per agent when a model is deprecated or shut down.
+- **Marketplace ready:** install from **Settings → Marketplace**; integration categories in the manifest.
+
+**Improved**
+- Confirm dialogs get their × back; action buttons in one row, also on phones.
+- Model lists sorted sensibly (configured, favourites, newest first); voice lists follow the model.
+- Replaced job approvals take the old card's place.
+- Agents no longer poll after starting background jobs and answer in your language.
+
+**Fixed**
+- Worker job notices arrive again without `agent_approve`; no extra notice turn for a result the agent already has.
+- No more announced "new chat" hint that never appears.
+- Composer swipe reaches every chat and never dead-ends.
+- Header no longer jumps when the approvals badge appears.
+- Chat search clears when closed.
+- No cross-chat excerpt in automatic turns (job notices, background, tasks, fallback).
+
 ## 1.6.5b18
 
 - **No excerpt from another chat in automatic turns**: Worker-Job notices ("[Worker-Job … abgeschlossen: …]") no longer get a "Chatübergreifend" excerpt. Cause: a chat named in the notice text was still picked (named-chat rule ignores the Cross-chat switch), so `notice is None` alone did not stop it.

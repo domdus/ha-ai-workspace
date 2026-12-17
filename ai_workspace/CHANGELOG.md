@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.5
+
+Everything from 1.6.5b2 to 1.6.5b9; code identical to 1.6.5b9.
+
+- Prompt: no polling loop after starting background worker jobs, a new-chat suggestion always comes with a real answer.
+- Approval cards: optional `grant` field and the worker's `readonly_reason` are passed on.
+
 ## 1.6.5b9
 
 - Approval cards: the worker's `readonly_reason` (agent-worker 0.7.9, why a call needs approval) is passed on to Home Assistant for worker-job and elicitation cards.

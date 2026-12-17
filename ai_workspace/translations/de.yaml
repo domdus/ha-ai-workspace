@@ -4,7 +4,7 @@ configuration:
     description: Optional. User-API-Schlüssel aus dem Cursor Dashboard → Integrations, für Cursor-Agents. Leer lassen, wenn du nur Claude nutzt; Claude-Agents melden sich am Agenten in Home Assistant an.
   model:
     name: Modell
-    description: Standard-Modell von Cursor, zum Beispiel composer-2.5. Das HACS-Formular kann es überschreiben.
+    description: Standard-Modell von Cursor, zum Beispiel composer-2.5. Das Agenten-Formular der Integration kann es überschreiben.
   runtime_token:
     name: Runtime-Token
     description: Wird von der AI-Workspace-Integration eingetragen. Nur ändern, wenn du die Integration von Hand koppelst.
@@ -12,4 +12,4 @@ configuration:
     name: Home-Assistant-URL
     description: Wie die Runtime Home Assistant erreicht. Leer lassen; die App nutzt http://homeassistant:8123.
 network:
-  8090/TCP: Wird von der HACS-Integration genutzt. Nicht auf dem Host veröffentlichen.
+  8090/TCP: Wird von der AI-Workspace-Integration genutzt. Nicht auf dem Host veröffentlichen.
