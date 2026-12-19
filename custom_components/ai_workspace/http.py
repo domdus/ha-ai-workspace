@@ -516,9 +516,12 @@ async def _runtime_chat(
     if tool_policy:
         # Agent task run: no shell or file tools, only the MCP servers Home Assistant sends (all behind
         # the Runtime's proxy, which refuses calls by task_guard), and always with tools attached.
+        # web_tools: the engine's own web search and page fetch (read-only, no shell) when the task
+        # allows web search and the agent's Allow internet is on. Runtimes before 1.6.6b1 ignore it.
         payload["tool_policy"] = dict(tool_policy)
         payload["full_tools"] = False
         payload["allow_internet"] = False
+        payload["web_tools"] = bool(tool_policy.get("web", True)) and bool(allow_internet)
         payload["fresh"] = True
         if isinstance(payload.get("mcp"), dict):
             payload["mcp"] = {**payload["mcp"], "exclusive": True}

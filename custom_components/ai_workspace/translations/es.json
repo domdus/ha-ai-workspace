@@ -813,6 +813,10 @@
           "name": "Permitir cambios",
           "description": "Desactivado: el agente solo lee Home Assistant. Activado: puede controlar dispositivos. Automatizaciones, scripts y otras tareas siguen prohibidos en ambos casos."
         },
+        "allow_web": {
+          "name": "Permitir búsqueda web",
+          "description": "Activado (predeterminado): el agente puede buscar en la web y abrir páginas. Ambas cosas solo leen, así que también funcionan en tareas de solo lectura. Desactivado: sin acceso web. «Permitir internet» del agente debe estar activado."
+        },
         "timeout": {
           "name": "Tiempo límite",
           "description": "Segundos hasta que se detiene la ejecución."

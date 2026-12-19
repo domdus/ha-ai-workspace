@@ -11,6 +11,7 @@ const KEYS = [
   "last_run", "never_run", "status_ok", "status_error", "status_timeout", "status_busy", "status_running",
   "not_parsable", "run_started", "saved", "every_min", "every_h", "daily_at", "days_at", "load_failed",
   "task_edit_title", "delete_title", "task_unit", "notify_none", "field_required", "task_actions",
+  "task_allow_web", "task_allow_web_hint", "task_allow_web_off",
 ];
 
 const VALUES = {
@@ -29,6 +30,8 @@ const VALUES = {
     "Every {n} min", "Every {n} h", "Daily at {time}", "{days} at {time}", "Could not load the tasks.",
     "Edit task", "Delete task",
     "Unit", "None", "Required", "Task actions",
+    "Allow web search", "Web search and page fetch only read: they need no Allow changes. No shell, no files.",
+    "Off for this agent: turn on Allow internet in the agent's options.",
   ],
   de: [
     "Aufgaben", "Prompts, die Agenten nach Zeitplan ausführen. Jede Aufgabe ist eine Home-Assistant-Automation mit dem Label AI Workspace.",
@@ -45,6 +48,8 @@ const VALUES = {
     "Alle {n} Min.", "Alle {n} Std.", "Täglich um {time}", "{days} um {time}", "Aufgaben konnten nicht geladen werden.",
     "Aufgabe bearbeiten", "Aufgabe löschen",
     "Einheit", "Keine", "Pflichtfeld", "Aufgabenaktionen",
+    "Websuche erlauben", "Websuche und Seitenabruf lesen nur: dafür braucht es kein „Änderungen erlauben“. Keine Shell, keine Dateien.",
+    "Für diesen Agenten aus: „Internet erlauben“ in den Optionen des Agenten einschalten.",
   ],
   fr: [
     "Tâches", "Des prompts que les agents exécutent selon un horaire. Chaque tâche est une automatisation Home Assistant avec l'étiquette AI Workspace.",
@@ -61,6 +66,8 @@ const VALUES = {
     "Toutes les {n} min", "Toutes les {n} h", "Chaque jour à {time}", "{days} à {time}", "Impossible de charger les tâches.",
     "Modifier la tâche", "Supprimer la tâche",
     "Unité", "Aucune", "Obligatoire", "Actions de la tâche",
+    "Autoriser la recherche web", "La recherche web et la lecture de pages ne font que lire : pas besoin d'autoriser les modifications. Ni shell, ni fichiers.",
+    "Désactivé pour cet agent : activez « Autoriser internet » dans les options de l'agent.",
   ],
   es: [
     "Tareas", "Prompts que los agentes ejecutan según un horario. Cada tarea es una automatización de Home Assistant con la etiqueta AI Workspace.",
@@ -77,6 +84,8 @@ const VALUES = {
     "Cada {n} min", "Cada {n} h", "Cada día a las {time}", "{days} a las {time}", "No se pudieron cargar las tareas.",
     "Editar tarea", "Eliminar tarea",
     "Unidad", "Ninguno", "Obligatorio", "Acciones de la tarea",
+    "Permitir búsqueda web", "La búsqueda web y la lectura de páginas solo leen: no necesitan «Permitir cambios». Sin shell ni archivos.",
+    "Desactivado para este agente: activa «Permitir internet» en las opciones del agente.",
   ],
   it: [
     "Attività", "Prompt che gli agenti eseguono a orari prestabiliti. Ogni attività è un'automazione di Home Assistant con l'etichetta AI Workspace.",
@@ -93,6 +102,8 @@ const VALUES = {
     "Ogni {n} min", "Ogni {n} h", "Ogni giorno alle {time}", "{days} alle {time}", "Impossibile caricare le attività.",
     "Modifica attività", "Elimina attività",
     "Unità", "Nessuno", "Obbligatorio", "Azioni dell'attività",
+    "Consenti ricerca web", "Ricerca web e lettura delle pagine leggono soltanto: non serve «Consenti modifiche». Niente shell né file.",
+    "Disattivato per questo agente: attiva «Consenti internet» nelle opzioni dell'agente.",
   ],
   nl: [
     "Taken", "Prompts die agents volgens schema uitvoeren. Elke taak is een Home Assistant-automatisering met het label AI Workspace.",
@@ -109,6 +120,8 @@ const VALUES = {
     "Elke {n} min", "Elke {n} u", "Dagelijks om {time}", "{days} om {time}", "Taken konden niet worden geladen.",
     "Taak bewerken", "Taak verwijderen",
     "Eenheid", "Geen", "Verplicht", "Taakacties",
+    "Zoeken op het web toestaan", "Zoeken op het web en pagina's ophalen lezen alleen: daarvoor is \"Wijzigingen toestaan\" niet nodig. Geen shell, geen bestanden.",
+    "Uit voor deze agent: zet \"Internet toestaan\" aan in de opties van de agent.",
   ],
   pl: [
     "Zadania", "Prompty, które agenci wykonują według harmonogramu. Każde zadanie to automatyzacja Home Assistant z etykietą AI Workspace.",
@@ -125,6 +138,8 @@ const VALUES = {
     "Co {n} min", "Co {n} godz.", "Codziennie o {time}", "{days} o {time}", "Nie udało się wczytać zadań.",
     "Edytuj zadanie", "Usuń zadanie",
     "Jednostka", "Brak", "Wymagane", "Akcje zadania",
+    "Zezwól na wyszukiwanie w sieci", "Wyszukiwanie w sieci i pobieranie stron tylko czytają: nie wymagają „Zezwól na zmiany”. Bez powłoki i plików.",
+    "Wyłączone dla tego agenta: włącz „Zezwól na internet” w opcjach agenta.",
   ],
   cs: [
     "Úlohy", "Prompty, které agenti spouštějí podle plánu. Každá úloha je automatizace Home Assistant se štítkem AI Workspace.",
@@ -141,6 +156,8 @@ const VALUES = {
     "Každých {n} min", "Každých {n} h", "Denně v {time}", "{days} v {time}", "Úlohy se nepodařilo načíst.",
     "Upravit úlohu", "Smazat úlohu",
     "Jednotka", "Žádný", "Povinné", "Akce úlohy",
+    "Povolit vyhledávání na webu", "Vyhledávání na webu a načítání stránek jen čtou: nepotřebují „Povolit změny“. Žádný shell, žádné soubory.",
+    "Pro tohoto agenta vypnuto: zapněte „Povolit internet“ v možnostech agenta.",
   ],
   sv: [
     "Uppgifter", "Prompter som agenter kör enligt schema. Varje uppgift är en Home Assistant-automation med etiketten AI Workspace.",
@@ -157,6 +174,8 @@ const VALUES = {
     "Var {n}:e min", "Var {n}:e tim", "Dagligen kl. {time}", "{days} kl. {time}", "Kunde inte läsa in uppgifterna.",
     "Redigera uppgift", "Ta bort uppgift",
     "Enhet", "Ingen", "Obligatoriskt", "Uppgiftsåtgärder",
+    "Tillåt webbsökning", "Webbsökning och sidhämtning läser bara: de kräver inte \"Tillåt ändringar\". Inget skal, inga filer.",
+    "Av för den här agenten: slå på \"Tillåt internet\" i agentens alternativ.",
   ],
   ru: [
     "Задачи", "Промпты, которые агенты выполняют по расписанию. Каждая задача — автоматизация Home Assistant с меткой AI Workspace.",
@@ -173,6 +192,8 @@ const VALUES = {
     "Каждые {n} мин", "Каждые {n} ч", "Ежедневно в {time}", "{days} в {time}", "Не удалось загрузить задачи.",
     "Изменить задачу", "Удалить задачу",
     "Единица", "Нет", "Обязательно", "Действия задачи",
+    "Разрешить веб-поиск", "Веб-поиск и загрузка страниц только читают: «Разрешить изменения» для них не нужно. Без оболочки и файлов.",
+    "Выключено для этого агента: включите «Разрешить интернет» в настройках агента.",
   ],
   ko: [
     "작업", "에이전트가 일정에 따라 실행하는 프롬프트입니다. 각 작업은 AI Workspace 라벨이 붙은 Home Assistant 자동화입니다.",
@@ -189,6 +210,8 @@ const VALUES = {
     "{n}분마다", "{n}시간마다", "매일 {time}", "{days} {time}", "작업을 불러오지 못했습니다.",
     "작업 편집", "작업 삭제",
     "단위", "없음", "필수", "작업 동작",
+    "웹 검색 허용", "웹 검색과 페이지 가져오기는 읽기만 합니다: '변경 허용'이 필요 없습니다. 셸과 파일은 없습니다.",
+    "이 에이전트에서는 꺼져 있습니다: 에이전트 옵션에서 '인터넷 허용'을 켜세요.",
   ],
   "zh-Hans": [
     "任务", "代理按计划运行的提示词。每个任务都是带有 AI Workspace 标签的 Home Assistant 自动化。",
@@ -205,6 +228,8 @@ const VALUES = {
     "每 {n} 分钟", "每 {n} 小时", "每天 {time}", "{days} {time}", "无法加载任务。",
     "编辑任务", "删除任务",
     "单位", "无", "必填", "任务操作",
+    "允许网页搜索", "网页搜索和获取页面只读取：不需要“允许更改”。没有 shell，没有文件。",
+    "此智能体已关闭：请在智能体选项中开启“允许互联网”。",
   ],
   "zh-Hant": [
     "任務", "代理依排程執行的提示詞。每個任務都是帶有 AI Workspace 標籤的 Home Assistant 自動化。",
@@ -221,6 +246,8 @@ const VALUES = {
     "每 {n} 分鐘", "每 {n} 小時", "每天 {time}", "{days} {time}", "無法載入任務。",
     "編輯任務", "刪除任務",
     "單位", "無", "必填", "任務操作",
+    "允許網頁搜尋", "網頁搜尋與擷取頁面只讀取：不需要「允許變更」。沒有 shell，沒有檔案。",
+    "此代理已關閉：請在代理選項中開啟「允許網際網路」。",
   ],
   az: [
     "Tapşırıqlar", "Agentlərin cədvəl üzrə icra etdiyi promptlar. Hər tapşırıq AI Workspace etiketli Home Assistant avtomatlaşdırmasıdır.",
@@ -237,6 +264,8 @@ const VALUES = {
     "Hər {n} dəq", "Hər {n} saat", "Hər gün {time}", "{days} {time}", "Tapşırıqları yükləmək olmadı.",
     "Tapşırığı redaktə et", "Tapşırığı sil",
     "Vahid", "Heç biri", "Mütləqdir", "Tapşırıq əməliyyatları",
+    "Veb axtarışına icazə ver", "Veb axtarışı və səhifə oxuma yalnız oxuyur: \"Dəyişikliklərə icazə ver\" lazım deyil. Shell və fayl yoxdur.",
+    "Bu agent üçün bağlıdır: agentin seçimlərində \"İnternetə icazə ver\"i açın.",
   ],
   eo: [
     "Taskoj", "Promptiloj, kiujn agentoj rulas laŭ horaro. Ĉiu tasko estas aŭtomatigo de Home Assistant kun la etikedo AI Workspace.",
@@ -253,6 +282,8 @@ const VALUES = {
     "Ĉiujn {n} min", "Ĉiujn {n} h", "Ĉiutage je {time}", "{days} je {time}", "Ne eblis ŝargi la taskojn.",
     "Redakti taskon", "Forigi taskon",
     "Unuo", "Neniu", "Deviga", "Taskaj agoj",
+    "Permesi retserĉon", "Retserĉo kaj paĝopreno nur legas: ili ne bezonas \"Permesi ŝanĝojn\". Neniu ŝelo, neniuj dosieroj.",
+    "Malŝaltita por ĉi tiu agento: ŝaltu \"Permesi interreton\" en la agentaj opcioj.",
   ],
 };
 

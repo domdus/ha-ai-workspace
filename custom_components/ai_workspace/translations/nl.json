@@ -813,6 +813,10 @@
           "name": "Wijzigingen toestaan",
           "description": "Uit: de agent leest Home Assistant alleen. Aan: hij mag apparaten bedienen. Automatiseringen, scripts en andere taken blijven in beide gevallen verboden."
         },
+        "allow_web": {
+          "name": "Zoeken op het web toestaan",
+          "description": "Aan (standaard): de agent mag op het web zoeken en pagina's ophalen. Beide lezen alleen en werken dus ook in alleen-lezen taken. Uit: geen webtoegang. \"Internet toestaan\" van de agent moet aan staan."
+        },
         "timeout": {
           "name": "Time-out",
           "description": "Seconden voordat de run stopt."

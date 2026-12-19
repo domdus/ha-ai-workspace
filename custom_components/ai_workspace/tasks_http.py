@@ -22,6 +22,7 @@ from .tasks import (
     TASK_LABEL,
     TASK_LABEL_ICON,
     STATUS_RUNNING,
+    agent_web_allowed,
     build_automation,
     has_task_step,
     new_automation_id,
@@ -94,15 +95,32 @@ def task_rows(hass: HomeAssistant) -> list[dict[str, Any]]:
     return rows
 
 
-def _agents(hass: HomeAssistant) -> list[dict[str, str]]:
+def _agents(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Agents for the form. web: the agent's Allow internet (off disables the task's web search)."""
     data = hass.data.get(DOMAIN) or {}
     found = []
     for provider in (data.get("providers") or {}).values():
         info = getattr(provider, "info", None)
         if info is None:
             continue
-        found.append({"id": str(info.id), "label": str(info.title or info.label or info.id)})
+        found.append(
+            {"id": str(info.id), "label": str(info.title or info.label or info.id), "web": agent_web_allowed(provider)}
+        )
     return found
+
+
+def _default_web(hass: HomeAssistant) -> bool:
+    """Whether the agent a task without `agent` starts with has Allow internet on."""
+    from .tasks import task_default_agent
+
+    data = hass.data.get(DOMAIN)
+    if not isinstance(data, dict):
+        return False
+    try:
+        agent = task_default_agent(hass, data)
+    except Exception:  # noqa: BLE001 - only a hint for the form
+        return True
+    return agent_web_allowed(agent) if agent is not None else True
 
 
 _SKIP_NOTIFY = {"send_message", "notify", "persistent_notification"}
@@ -210,6 +228,7 @@ class TasksView(HomeAssistantView):
             {
                 "tasks": task_rows(hass),
                 "agents": _agents(hass),
+                "default_web": _default_web(hass),
                 "notify": await _notify_targets(hass, _user_id(request)),
                 "label": TASK_LABEL,
             }

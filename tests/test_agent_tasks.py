@@ -55,6 +55,7 @@ def test_schema_defaults() -> None:
         "chat": "none",
         "notify": "",
         "allow_changes": False,
+        "allow_web": True,
         "timeout": 600,
     }
 
@@ -83,7 +84,7 @@ def test_schema_task_chat_needs_name() -> None:
 def test_services_yaml_matches_schema_and_translations() -> None:
     services = yaml.safe_load((BASE / "services.yaml").read_text())
     fields = set(services["run_task"]["fields"])
-    assert fields == {"prompt", "task_name", "agent", "chat", "notify", "allow_changes", "timeout"}
+    assert fields == {"prompt", "task_name", "agent", "chat", "notify", "allow_changes", "allow_web", "timeout"}
     assert services["run_task"]["fields"]["prompt"]["required"] is True
     options = services["run_task"]["fields"]["chat"]["selector"]["select"]["options"]
     for path in sorted((BASE / "translations").glob("*.json")):
@@ -437,7 +438,9 @@ def test_run_returns_payload_and_keeps_task_chat(run_env) -> None:
     assert first["usage"] == {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120, "cost_usd": 0.001}
     assert set(first) == {"status", "response", "agent", "chat_id", "duration", "usage"}
     sent = run_env.turns[0]
-    assert sent["policy"] == {"task": True, "read_only": True}
+    assert sent["policy"] == {"task": True, "read_only": True, "web": True}
+    # Read-only tasks can still search the web; research never needs Allow changes.
+    assert "web search" in sent["outbound"] and "Never suggest turning on “Allow changes”" in sent["outbound"]
     assert "Read-only" in sent["outbound"] and sent["outbound"].endswith("Anything open?")
     assert sent["question"] == "Anything open?"
     assert run_env.store.deleted == []
@@ -455,7 +458,7 @@ def test_run_without_chat_starts_fresh_and_cleans_up(run_env) -> None:
     params = RUN_TASK_SCHEMA({"prompt": "Turn off the lights", "allow_changes": True})
     result = asyncio.run(tasks.async_run_task(run_env.hass, params)).payload()
     assert result["status"] == "ok" and result["chat_id"] is None
-    assert run_env.turns[0]["policy"] == {"task": True, "read_only": False}
+    assert run_env.turns[0]["policy"] == {"task": True, "read_only": False, "web": True}
     assert "no memory of earlier runs" in run_env.turns[0]["outbound"]
     assert run_env.store.deleted == ["s0"]
 
@@ -539,6 +542,7 @@ def test_build_daily_task() -> None:
                 "prompt": "Weather, calendar, open windows.",
                 "chat": "task",
                 "allow_changes": False,
+                "allow_web": True,
             },
         }
     ]

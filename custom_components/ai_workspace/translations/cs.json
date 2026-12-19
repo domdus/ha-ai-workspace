@@ -813,6 +813,10 @@
           "name": "Povolit změny",
           "description": "Vypnuto: agent Home Assistant jen čte. Zapnuto: smí ovládat zařízení. Automatizace, skripty a další úlohy jsou vždy zakázány."
         },
+        "allow_web": {
+          "name": "Povolit vyhledávání na webu",
+          "description": "Zapnuto (výchozí): agent smí hledat na webu a načítat stránky. Obojí jen čte, a proto funguje i v úlohách jen pro čtení. Vypnuto: žádný přístup na web. Volba agenta „Povolit internet“ musí být zapnutá."
+        },
         "timeout": {
           "name": "Časový limit",
           "description": "Sekundy do zastavení spuštění."

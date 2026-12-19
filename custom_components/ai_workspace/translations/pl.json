@@ -813,6 +813,10 @@
           "name": "Zezwól na zmiany",
           "description": "Wyłączone: agent tylko odczytuje Home Assistant. Włączone: może sterować urządzeniami. Automatyzacje, skrypty i inne zadania są zawsze zablokowane."
         },
+        "allow_web": {
+          "name": "Zezwól na wyszukiwanie w sieci",
+          "description": "Włączone (domyślnie): agent może szukać w sieci i pobierać strony. Oba tylko czytają, więc działają też w zadaniach tylko do odczytu. Wyłączone: brak dostępu do sieci. Opcja „Zezwól na internet” agenta musi być włączona."
+        },
         "timeout": {
           "name": "Limit czasu",
           "description": "Sekundy do zatrzymania uruchomienia."

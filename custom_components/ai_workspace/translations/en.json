@@ -811,7 +811,11 @@
         },
         "allow_changes": {
           "name": "Allow changes",
-          "description": "Off: the agent only reads Home Assistant. On: it may control devices. Automations, scripts and other tasks stay off-limits either way."
+          "description": "Off: the agent only reads Home Assistant. On: it may control devices. Automations, scripts and other tasks stay off-limits either way. Web search is a separate option (Allow web search) and needs no changes."
+        },
+        "allow_web": {
+          "name": "Allow web search",
+          "description": "On (default): the agent may search the web and fetch pages. Both only read, so they also work in read-only tasks. Off: no web access. The agent's own Allow internet must be on."
         },
         "timeout": {
           "name": "Timeout",

@@ -813,6 +813,10 @@
           "name": "Tillåt ändringar",
           "description": "Av: agenten läser bara Home Assistant. På: den får styra enheter. Automationer, skript och andra uppgifter är alltid spärrade."
         },
+        "allow_web": {
+          "name": "Tillåt webbsökning",
+          "description": "På (standard): agenten får söka på webben och hämta sidor. Båda läser bara och fungerar därför även i skrivskyddade uppgifter. Av: ingen webbåtkomst. Agentens \"Tillåt internet\" måste vara på."
+        },
         "timeout": {
           "name": "Tidsgräns",
           "description": "Sekunder innan körningen stoppas."

@@ -93,6 +93,9 @@ _WORKSPACE_TOOLS = (
 )
 # Without Allow internet the shell goes too: curl or python would reach the web anyway (same as Cursor).
 _ONLINE_TOOLS = ("WebSearch", "WebFetch", "Bash", "BashOutput", "KillShell", "KillBash")
+# Task runs with Allow web search: only these, they read the web and change nothing.
+_WEB_TOOLS = ("WebSearch", "WebFetch")
+_SHELL_TOOLS = tuple(name for name in _ONLINE_TOOLS if name not in _WEB_TOOLS)
 # Never offered: subagents would start their own model runs outside this chat's tool rules.
 _NEVER = ("Task", "Agent")
 
@@ -221,17 +224,25 @@ def tool_policy(
     full_tools: bool,
     allow_internet: bool,
     mcp_servers: dict,
+    web_tools: bool = False,
 ) -> dict[str, Any]:
     """ClaudeAgentOptions fields for one turn.
 
     ``tools`` decides which built-in tools exist at all, ``allowed_tools`` which run without
     asking, and permission mode ``dontAsk`` denies everything else (nobody can answer a prompt).
+    ``web_tools`` (task runs): WebSearch and WebFetch without the shell or file tools.
     """
     if no_tools:
         return {"tools": [], "allowed_tools": [], "disallowed_tools": list(_NEVER), "permission_mode": "dontAsk"}
     allowed = [f"mcp__{name}__*" for name in sorted((mcp_servers or {}).keys())]
     if not full_tools:
-        return {"tools": [], "allowed_tools": allowed, "disallowed_tools": list(_NEVER), "permission_mode": "dontAsk"}
+        web = list(_WEB_TOOLS) if web_tools else []
+        return {
+            "tools": web,
+            "allowed_tools": allowed + web,
+            "disallowed_tools": list(_NEVER) + list(_SHELL_TOOLS) + ([] if web_tools else list(_WEB_TOOLS)),
+            "permission_mode": "dontAsk",
+        }
     builtins = list(_WORKSPACE_TOOLS) + (list(_ONLINE_TOOLS) if allow_internet else [])
     blocked = list(_NEVER) + ([] if allow_internet else list(_ONLINE_TOOLS))
     return {
@@ -516,6 +527,7 @@ class ClaudeProvider:
         fresh: bool = False,
         no_tools: bool = False,
         steer: bool = False,
+        web_tools: bool = False,
         **_kwargs,
     ) -> AsyncIterator[dict]:
         credential = resolve_credential(self.settings, api_key)
@@ -573,6 +585,7 @@ class ClaudeProvider:
                 full_tools=full_tools,
                 allow_internet=allow_internet,
                 mcp_servers=run_servers,
+                web_tools=web_tools,
             ),
         }
         level = sdk_effort(effort)

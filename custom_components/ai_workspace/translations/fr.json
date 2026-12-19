@@ -813,6 +813,10 @@
           "name": "Autoriser les modifications",
           "description": "Désactivé : l'agent lit seulement Home Assistant. Activé : il peut piloter des appareils. Automatisations, scripts et autres tâches restent interdits dans les deux cas."
         },
+        "allow_web": {
+          "name": "Autoriser la recherche web",
+          "description": "Activé (par défaut) : l'agent peut chercher sur le web et lire des pages. Les deux ne font que lire et fonctionnent aussi dans les tâches en lecture seule. Désactivé : pas d'accès web. L'option « Autoriser internet » de l'agent doit être activée."
+        },
         "timeout": {
           "name": "Délai",
           "description": "Secondes avant l'arrêt de l'exécution."

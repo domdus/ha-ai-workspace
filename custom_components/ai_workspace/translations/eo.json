@@ -813,6 +813,10 @@
           "name": "Permesi ŝanĝojn",
           "description": "Malŝaltita: la agento nur legas Home Assistant. Ŝaltita: ĝi rajtas regi aparatojn. Aŭtomatigoj, skriptoj kaj aliaj taskoj ĉiam restas malpermesitaj."
         },
+        "allow_web": {
+          "name": "Permesi retserĉon",
+          "description": "Ŝaltita (defaŭlte): la agento rajtas serĉi en la reto kaj preni paĝojn. Ambaŭ nur legas, do ili funkcias ankaŭ en nur-legaj taskoj. Malŝaltita: neniu retaliro. La agenta opcio \"Permesi interreton\" devas esti ŝaltita."
+        },
         "timeout": {
           "name": "Tempolimo",
           "description": "Sekundoj ĝis la rulo ĉesas."

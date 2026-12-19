@@ -811,7 +811,11 @@
         },
         "allow_changes": {
           "name": "Änderungen erlauben",
-          "description": "Aus: Der Agent liest Home Assistant nur. An: Er darf Geräte steuern. Automationen, Skripte und andere Aufgaben bleiben in beiden Fällen gesperrt."
+          "description": "Aus: Der Agent liest Home Assistant nur. An: Er darf Geräte steuern. Automationen, Skripte und andere Aufgaben bleiben in beiden Fällen gesperrt. Websuche ist eine eigene Option (Websuche erlauben) und braucht keine Änderungen."
+        },
+        "allow_web": {
+          "name": "Websuche erlauben",
+          "description": "An (Standard): Der Agent darf im Web suchen und Seiten abrufen. Beides liest nur und geht daher auch in schreibgeschützten Aufgaben. Aus: kein Webzugriff. \"Internet erlauben\" des Agenten muss an sein."
         },
         "timeout": {
           "name": "Zeitlimit",

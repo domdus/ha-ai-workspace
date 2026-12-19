@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b1
+
+- **Web search in read-only tasks**: web search and page fetch only read, so tasks without "Allow changes" can use them (e.g. a news summary). Cause of empty news runs: task runs sent the Runtime no web tools at all (Claude Code got neither WebSearch nor WebFetch); the agent then tried a worker job, was refused, and suggested turning on "Allow changes".
+- New task option **Allow web search** (`allow_web`, default on, also for existing tasks), independent of Allow changes: switch on the Tasks page and field of `ai_workspace.run_task`. Off removes the web tools. The agent's **Allow internet** stays the kill switch (switch greyed out with a hint).
+- Runtime agents get only the engine's web search and page fetch in tasks (Claude `WebSearch`/`WebFetch`, Cursor `webSearch`/`webFetch`, Codex live web search), never shell or file tools.
+- Task guard sorts tools by effect: HA writes, config/script/automation edits, files, shell, remote commands and worker jobs (`agent_run`, whatever the server's hints say) are changes; web, HA reads and chat reads are not. Read-only tasks still cannot start worker jobs.
+- Task guidance: without a web tool the agent says so in one sentence and never recommends "Allow changes" for research; refusal texts no longer point there.
+- Runtime **1.6.6b1** (needed for web search in tasks on Claude, Cursor and Codex; older Runtimes run tasks as before, without web). Minimum stays 1.6.3.
+
 ## 1.6.5
 
 Everything from 1.6.5b1 to 1.6.5b18. Runtime **1.6.5** (same code as 1.6.5b9, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.5`); recommended, minimum stays 1.6.3.

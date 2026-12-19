@@ -813,6 +813,10 @@
           "name": "Consenti modifiche",
           "description": "Disattivato: l'agente legge solo Home Assistant. Attivato: può controllare i dispositivi. Automazioni, script e altre attività restano vietati in ogni caso."
         },
+        "allow_web": {
+          "name": "Consenti ricerca web",
+          "description": "Attivo (predefinito): l'agente può cercare sul web e leggere pagine. Entrambe le cose leggono soltanto, quindi funzionano anche nelle attività in sola lettura. Disattivo: nessun accesso al web. \"Consenti internet\" dell'agente deve essere attivo."
+        },
         "timeout": {
           "name": "Timeout",
           "description": "Secondi prima che l'esecuzione si fermi."

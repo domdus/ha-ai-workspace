@@ -106,7 +106,20 @@ export function taskFormData(row) {
     target: row?.target || "chat",
     notify: toHaValue(row?.notify || ""),
     allow_changes: Boolean(row?.allow_changes),
+    // On unless the task switched it off (tasks from before the option have none: on).
+    allow_web: row?.allow_web !== false,
   };
+}
+
+/**
+ * Whether the task's agent may use the web at all (its own Allow internet). ctx: { agents, default_web }.
+ * Unknown agents count as allowed; the backend checks again on every run.
+ */
+export function agentWebAllowed(agent, ctx = {}) {
+  const id = fromHaValue(agent) || "";
+  if (!id) return ctx.default_web !== false;
+  const found = (ctx.agents || []).find((item) => String(item.id) === String(id));
+  return found ? found.web !== false : true;
 }
 
 /** ha-form data -> the form the build endpoint takes (same shape as the native form's readForm). */
@@ -125,6 +138,7 @@ export function formFromData(data, editing) {
     target: data.target || "chat",
     notify: String(fromHaValue(data.notify) || "").trim(),
     allow_changes: Boolean(data.allow_changes),
+    allow_web: data.allow_web !== false,
   };
 }
 
@@ -157,7 +171,8 @@ export function taskFormErrors(data, s) {
 /**
  * The ha-form schema for the current data: schedule fields follow the schedule kind, the push target
  * shows only when the result goes out as a push.
- * ctx: { agents: [{id,label}], notify: [{id,label}], days: {mon: "Monday", ...} }
+ * ctx: { agents: [{id,label,web}], default_web, notify: [{id,label}], days: {mon: "Monday", ...} }
+ * Allow web search is disabled (with its own hint) when the agent's Allow internet is off.
  */
 export function taskFormSchema(data, s, ctx = {}) {
   const select = (options, extra = {}) => ({ select: { mode: "dropdown", options, ...extra } });
@@ -213,6 +228,7 @@ export function taskFormSchema(data, s, ctx = {}) {
   if (data.target && data.target !== "chat") {
     schema.push({ name: "notify", required: true, selector: select(notifyOptions(ctx.notify, data.notify, s), { custom_value: true }) });
   }
+  schema.push({ name: "allow_web", selector: { boolean: {} }, disabled: !agentWebAllowed(data.agent, ctx) });
   schema.push({ name: "allow_changes", selector: { boolean: {} } });
   return schema;
 }
@@ -229,8 +245,15 @@ const FIELD_LABELS = {
   target: "task_target",
   notify: "task_notify",
   allow_changes: "task_allow_changes",
+  allow_web: "task_allow_web",
 };
-const FIELD_HELPERS = { prompt: "task_prompt_hint", allow_changes: "task_allow_changes_hint" };
+const FIELD_HELPERS = { prompt: "task_prompt_hint", allow_changes: "task_allow_changes_hint", allow_web: "task_allow_web_hint" };
+
+/** Helper text key of a form field; a disabled web switch says why. */
+export function fieldHelperKey(schema) {
+  if (schema?.name === "allow_web" && schema.disabled) return "task_allow_web_off";
+  return FIELD_HELPERS[schema?.name];
+}
 
 /** Menu entries of a task row: [action, label key, danger]. */
 export function taskMenuItems(row) {
@@ -533,7 +556,7 @@ export function mountTasksPage(el, options) {
     form.className = "task-ha-form";
     form.hass = hass();
     form.computeLabel = (schema) => (FIELD_LABELS[schema.name] ? s[FIELD_LABELS[schema.name]] : "");
-    form.computeHelper = (schema) => (FIELD_HELPERS[schema.name] ? s[FIELD_HELPERS[schema.name]] : undefined);
+    form.computeHelper = (schema) => (fieldHelperKey(schema) ? s[fieldHelperKey(schema)] : undefined);
     form.computeError = (error) => error;
     form.addEventListener("value-changed", (event) => {
       if (event.target !== form) return;
@@ -543,7 +566,7 @@ export function mountTasksPage(el, options) {
       haData = { ...haData, ...(event.detail?.value || {}) };
       if (form.error && Object.keys(form.error).length) form.error = pickErrors(taskFormErrors(haData, s), form.error);
       form.data = haData;
-      if (before.kind !== haData.kind || before.target !== haData.target) form.schema = schemaFor(haData);
+      if (before.kind !== haData.kind || before.target !== haData.target || before.agent !== haData.agent) form.schema = schemaFor(haData);
     });
     form.schema = schemaFor(haData);
     form.data = haData;
@@ -558,7 +581,7 @@ export function mountTasksPage(el, options) {
   }
 
   function schemaFor(data) {
-    return taskFormSchema(data, s, { agents: state.agents, notify: state.notify, days: longDays });
+    return taskFormSchema(data, s, { agents: state.agents, default_web: state.default_web, notify: state.notify, days: longDays });
   }
 
   // --- native body (no ha-form: older HA or its chunk did not load) ---
@@ -585,6 +608,8 @@ export function mountTasksPage(el, options) {
       <div class="task-field task-select"><label for="ai-task-target">${esc(s.task_target)}</label><select name="target" id="ai-task-target">${option("chat", s.target_chat, target)}${option("push", s.target_push, target)}${option("both", s.target_both, target)}</select></div>
       <label class="task-notify">${esc(s.task_notify)}<input name="notify" list="ai-task-notify" value="${esc(row?.notify || "")}">
         <datalist id="ai-task-notify">${state.notify.map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("")}</datalist></label>
+      <label class="task-check"><input type="checkbox" name="allow_web" ${row?.allow_web !== false ? "checked" : ""}>${esc(s.task_allow_web)}</label>
+      <small class="task-web-hint">${esc(s.task_allow_web_hint)}</small>
       <label class="task-check"><input type="checkbox" name="allow_changes" ${row?.allow_changes ? "checked" : ""}>${esc(s.task_allow_changes)}</label>
       <small>${esc(s.task_allow_changes_hint)}</small>`;
     syncForm();
@@ -623,13 +648,16 @@ export function mountTasksPage(el, options) {
     part(".sched-days").hidden = kind !== "weekly";
     part(".sched-every").hidden = kind !== "interval";
     part(".task-notify").hidden = formEl.querySelector("select[name=target]")?.value === "chat";
+    const webOk = agentWebAllowed(formEl.querySelector("select[name=agent]")?.value || "", state);
+    part("input[name=allow_web]").disabled = !webOk;
+    part(".task-web-hint").textContent = webOk ? s.task_allow_web_hint : s.task_allow_web_off;
   }
 
   // The native form's values in ha-form shape (to carry typed text over when ha-form arrives late).
   function nativeData() {
     const form = readNative();
     const sched = form.schedule;
-    return taskFormData({ ...editing, task_name: form.name, name: form.name, prompt: form.prompt, schedule: sched.kind === "custom" ? editing?.schedule : sched, agent: form.agent, target: form.target, notify: form.notify, allow_changes: form.allow_changes });
+    return taskFormData({ ...editing, task_name: form.name, name: form.name, prompt: form.prompt, schedule: sched.kind === "custom" ? editing?.schedule : sched, agent: form.agent, target: form.target, notify: form.notify, allow_changes: form.allow_changes, allow_web: form.allow_web });
   }
 
   function readNative() {
@@ -648,6 +676,7 @@ export function mountTasksPage(el, options) {
       target: value("target"),
       notify: value("notify").trim(),
       allow_changes: Boolean(formEl.querySelector("input[name=allow_changes]")?.checked),
+      allow_web: formEl.querySelector("input[name=allow_web]")?.checked !== false,
     };
   }
 

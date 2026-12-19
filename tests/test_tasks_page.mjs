@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   EMPTY_FORM_VALUE,
+  agentWebAllowed,
+  fieldHelperKey,
   clockValue,
   deleteText,
   formFromData,
@@ -115,7 +117,7 @@ assert.equal(fresh.agent, EMPTY_FORM_VALUE, "default agent is HA select's empty 
 const names = (schema) => schema.flatMap((item) => (item.type === "grid" ? item.schema.map((sub) => sub.name) : [item.name]));
 const ctx = { agents: [{ id: "claude", label: "Claude" }], notify: [{ id: "notify.mobile_app_pixel", label: "Pixel 8" }], days: { mon: "Montag" } };
 let schema = taskFormSchema(fresh, de, ctx);
-assert.deepEqual(names(schema), ["name", "prompt", "kind", "time", "agent", "target", "allow_changes"], "daily: time, no push target");
+assert.deepEqual(names(schema), ["name", "prompt", "kind", "time", "agent", "target", "allow_web", "allow_changes"], "daily: time, no push target");
 const field = (schema, name) => schema.flatMap((item) => (item.type === "grid" ? item.schema : [item])).find((item) => item.name === name);
 assert.deepEqual(field(schema, "time").selector, { time: { no_second: true } }, "HA time input, no clock dialog");
 assert.deepEqual(field(schema, "prompt").selector, { text: { multiline: true } });
@@ -124,14 +126,14 @@ assert.deepEqual(field(schema, "kind").selector.select.options.map((o) => o.labe
 assert.deepEqual(field(schema, "agent").selector.select.options.map((o) => o.label), ["Standard-Agent", "Claude"]);
 assert.deepEqual(field(schema, "target").selector.select.options.map((o) => o.label), ["Aufgaben-Chat", "Push-Nachricht", "Aufgaben-Chat und Push"]);
 schema = taskFormSchema({ ...fresh, kind: "weekly", target: "both" }, de, ctx);
-assert.deepEqual(names(schema), ["name", "prompt", "kind", "weekdays", "time", "agent", "target", "notify", "allow_changes"]);
+assert.deepEqual(names(schema), ["name", "prompt", "kind", "weekdays", "time", "agent", "target", "notify", "allow_web", "allow_changes"]);
 assert.equal(field(schema, "weekdays").selector.select.multiple, true);
 assert.equal(field(schema, "weekdays").selector.select.options[0].label, "Montag");
 assert.equal(field(schema, "notify").selector.select.custom_value, true, "push target: own value allowed");
 schema = taskFormSchema({ ...fresh, kind: "interval" }, de, ctx);
-assert.deepEqual(names(schema), ["name", "prompt", "kind", "every", "unit", "agent", "target", "allow_changes"]);
+assert.deepEqual(names(schema), ["name", "prompt", "kind", "every", "unit", "agent", "target", "allow_web", "allow_changes"]);
 assert.equal(field(schema, "every").selector.number.mode, "box");
-assert.deepEqual(names(taskFormSchema({ ...fresh, kind: "custom" }, de, ctx)), ["name", "prompt", "kind", "agent", "target", "allow_changes"]);
+assert.deepEqual(names(taskFormSchema({ ...fresh, kind: "custom" }, de, ctx)), ["name", "prompt", "kind", "agent", "target", "allow_web", "allow_changes"]);
 
 // push targets: "None" first, then the backend's order; an unknown current value stays as it is
 assert.deepEqual(notifyOptions(ctx.notify, EMPTY_FORM_VALUE, de), [
@@ -148,8 +150,28 @@ const row = {
 const data = taskFormData(row);
 assert.deepEqual(formFromData({ ...data, time: "06:30:00" }, row), {
   name: "News", prompt: "Was gibt es Neues?", schedule: { kind: "weekly", time: "06:30", weekdays: ["mon", "fri"] },
-  agent: "claude", target: "push", notify: "notify.mobile_app_pixel", allow_changes: true,
+  agent: "claude", target: "push", notify: "notify.mobile_app_pixel", allow_changes: true, allow_web: true,
 });
+assert.equal(formFromData({ ...data, allow_web: false }, row).allow_web, false, "web search can be switched off");
+
+// Allow web search: on for new and old tasks, independent of Allow changes, disabled when the agent has no internet
+assert.equal(fresh.allow_web, true, "new task: web search on");
+assert.equal(taskFormData({ task_name: "Old", prompt: "x" }).allow_web, true, "task saved before the option: on");
+assert.equal(taskFormData({ task_name: "Off", prompt: "x", allow_web: false }).allow_web, false);
+assert.equal(fresh.allow_changes, false, "web search does not need Allow changes");
+const webCtx = { agents: [{ id: "claude", label: "Claude", web: true }, { id: "local", label: "Local", web: false }], default_web: false };
+assert.equal(agentWebAllowed("claude", webCtx), true);
+assert.equal(agentWebAllowed("local", webCtx), false, "agent kill switch");
+assert.equal(agentWebAllowed(EMPTY_FORM_VALUE, webCtx), false, "default agent follows default_web");
+assert.equal(agentWebAllowed("unknown", webCtx), true, "unknown agent: backend decides");
+let webField = field(taskFormSchema({ ...fresh, agent: "local" }, de, webCtx), "allow_web");
+assert.equal(webField.disabled, true, "disabled when the agent's Allow internet is off");
+assert.equal(fieldHelperKey(webField), "task_allow_web_off", "disabled switch says why");
+webField = field(taskFormSchema({ ...fresh, agent: "claude" }, de, webCtx), "allow_web");
+assert.equal(webField.disabled, false);
+assert.deepEqual(webField.selector, { boolean: {} }, "HA switch");
+assert.equal(fieldHelperKey(webField), "task_allow_web_hint");
+assert.equal(de.task_allow_web, "Websuche erlauben");
 assert.deepEqual(formFromData({ ...fresh, name: "x", prompt: "y" }, null).agent, "", "default agent sends empty");
 assert.deepEqual(formFromData({ ...fresh, kind: "custom" }, null).schedule, { kind: "daily", time: "07:00" }, "new task cannot start custom");
 assert.deepEqual(formFromData({ ...fresh, kind: "interval", every: 15, unit: "minutes" }, null).schedule, { kind: "interval", every: 15, unit: "minutes" });

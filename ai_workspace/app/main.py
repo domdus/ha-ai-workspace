@@ -124,6 +124,8 @@ class ChatRequest(BaseModel):
     mcp: ChatMcp | None = None
     full_tools: bool = False
     allow_internet: bool = False
+    # Agent task runs: the engine's web search and page fetch only (no shell, no files). They only read.
+    web_tools: bool = False
     # Reduce token usage on the agent: new agent under Medium/Extreme (Claude once the session grew, Cursor every 4 turns),
     # chat only (Extreme), auto titles (Off).
     fresh: bool = False
@@ -694,6 +696,7 @@ async def chat(request: Request, session_id: str, body: ChatRequest) -> Streamin
                     no_tools=body.no_tools,
                     # Only when asked: providers in tests and older ones do not know the keyword.
                     **({"steer": True} if body.steer else {}),
+                    **({"web_tools": True} if body.web_tools else {}),
                 ):
                     if event.get("type") == "text":
                         parts.append(str(event.get("delta") or ""))

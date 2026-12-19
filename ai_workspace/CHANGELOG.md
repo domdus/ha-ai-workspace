@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.6b1
+
+- Agent tasks: new `web_tools` turn field. Task runs with Allow web search get the engine's web search and page fetch only (Claude WebSearch/WebFetch, Cursor webSearch/webFetch, Codex live web search), no shell or file tools.
+- Task guard: worker jobs (`agent_run`) always count as changes in read-only tasks; web tools can be switched off per task; refusal texts no longer suggest Allow changes.
+
 ## 1.6.5
 
 Everything from 1.6.5b2 to 1.6.5b9; code identical to 1.6.5b9.
