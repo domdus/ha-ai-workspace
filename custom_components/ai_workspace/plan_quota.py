@@ -119,7 +119,7 @@ def _epoch(value: object) -> int | None:
 
 
 def _percent(value: object, *, fraction: bool | None = None) -> int | None:
-    """0..100. ``fraction`` True: 0.0-1.0 (the CLI's headers); False: already percent (/api/oauth/usage)."""
+    """0..100. ``fraction`` True: 0.0-1.0 (the CLI's headers); False: already percent (Codex)."""
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -187,28 +187,6 @@ def parse_rate_limit_event(payload: dict[str, Any]) -> dict[str, Any] | None:
     if not info:
         return None
     return normalize_rate_limit_info(info)
-
-
-def normalize_oauth_usage(body: dict[str, Any]) -> dict[str, Any] | None:
-    """Snapshot from Anthropic's ``GET /api/oauth/usage`` (what Claude Code's ``/usage`` shows).
-
-    Percent values (0-100) and ISO reset times; reading it costs no tokens. ``status`` stays empty:
-    the endpoint has no allowed/warning/rejected verdict, the in-chat rate_limit_event does.
-    """
-    if not isinstance(body, dict):
-        return None
-    five = body.get("five_hour") if isinstance(body.get("five_hour"), dict) else {}
-    seven = body.get("seven_day") if isinstance(body.get("seven_day"), dict) else {}
-    if not five and not seven:
-        return None
-    return {
-        "session_percent": _percent(five.get("utilization"), fraction=False),
-        "week_percent": _percent(seven.get("utilization"), fraction=False),
-        "session_reset_at": _epoch(five.get("resets_at")),
-        "week_reset_at": _epoch(seven.get("resets_at")),
-        "source": "usage_api",
-        "updated_at": _utc_now(),
-    }
 
 
 def parse_claude_sdk_message(message: Any) -> dict[str, Any] | None:

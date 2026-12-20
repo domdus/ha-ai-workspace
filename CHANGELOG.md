@@ -2,6 +2,10 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b3
+
+- Fix for 1.6.6b2 (hassfest failed; sign-in step links moved into description placeholders); removed the unused `/api/oauth/usage` parser. Install this instead of 1.6.6b2. Runtime stays **1.6.6b2**.
+
 ## 1.6.6b2
 
 - **Claude plan sign-in now runs through Claude Code's own login** (`claude auth login` of the unmodified, bundled Claude Code CLI on the Runtime). Reason: Anthropic's rules forbid third-party apps to collect, store or pass on Claude.ai tokens ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Claude Code keeps and refreshes the login itself; AI Workspace only shows Anthropic's link and passes the pasted code to Claude Code's prompt. Status (account e-mail, plan) comes from `claude auth status`.
