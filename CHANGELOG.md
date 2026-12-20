@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b6
+
+- **Dictation via a Home Assistant speech engine records with an AudioWorklet** instead of the deprecated ScriptProcessorNode (no more deprecation warning in Brave/Chrome). Browsers without AudioWorklet still use the old path.
+- Audio always goes out as 16 kHz mono PCM (resampled in the browser when the microphone runs at another rate).
+- The mic button shows the input level while recording; a recording with only silence is not sent to the engine.
+- Runtime unchanged (stays **1.6.6b2**).
+
 ## 1.6.6b5
 
 - Fix for 1.6.6b4 (hassfest failed: `ffmpeg` added to after_dependencies for converting webm/ogg recordings). Same features as 1.6.6b4; install this instead. Runtime stays **1.6.6b2**.

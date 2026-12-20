@@ -7,6 +7,10 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
 const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
+const { startPcmCapture, encodeWav, worthSending } = await import(`./mic_capture.js${CACHE}`);
+// AudioWorklet module for HA-engine dictation: same origin, next to chat.js (works behind
+// ingress and with HA's CSP; no Blob URL).
+const PCM_WORKLET_URL = new URL(`./pcm_worklet.js${CACHE}`, import.meta.url).href;
 const {
   MAX_ATTACH,
   MAX_QUEUE,
@@ -7421,7 +7425,9 @@ export async function mountAiWorkspace(root, options = {}) {
     captureTicket += 1;
     const active = capture;
     capture = null;
-    active?.stop().catch(() => {});
+    // Sent, switched chat or cancelled: the recording is dropped, never transcribed.
+    active?.cancel();
+    setMicLevel(0);
   }
 
   function clearMicHelp() {
@@ -7601,35 +7607,9 @@ export async function mountAiWorkspace(root, options = {}) {
     if (String(replyAudio.src || "").startsWith("data:")) releaseAudio(replyAudio);
   }
 
-  function encodeWav(chunks, sampleRate) {
-    const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const buffer = new ArrayBuffer(44 + length * 2);
-    const view = new DataView(buffer);
-    const write = (offset, text) => {
-      for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
-    };
-    write(0, "RIFF");
-    view.setUint32(4, 36 + length * 2, true);
-    write(8, "WAVE");
-    write(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    write(36, "data");
-    view.setUint32(40, length * 2, true);
-    let offset = 44;
-    for (const chunk of chunks) {
-      for (let i = 0; i < chunk.length; i += 1) {
-        const sample = Math.max(-1, Math.min(1, chunk[i]));
-        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-        offset += 2;
-      }
-    }
-    return new Blob([buffer], { type: "audio/wav" });
+  function setMicLevel(level) {
+    const value = String(Math.round(Math.max(0, Math.min(1, level)) * 100) / 100);
+    for (const btn of composerControls(".mic")) btn.style.setProperty("--mic-level", value);
   }
 
   async function startEngineSpeech() {
@@ -7649,8 +7629,8 @@ export async function mountAiWorkspace(root, options = {}) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      // 16 kHz is what HA speech engines (Wyoming faster-whisper) take; the server converts
-      // anything else, and browsers that cannot record at 16 kHz use their own rate.
+      // 16 kHz is what HA speech engines (Wyoming faster-whisper) take; browsers that cannot
+      // record at 16 kHz use their own rate and mic_capture.js resamples to 16 kHz.
       let source;
       try {
         ctx = new AudioContext({ sampleRate: 16000 });
@@ -7660,23 +7640,38 @@ export async function mountAiWorkspace(root, options = {}) {
         ctx = new AudioContext();
         source = ctx.createMediaStreamSource(stream);
       }
-      const proc = ctx.createScriptProcessor(4096, 1, 1);
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const chunks = [];
-      proc.onaudioprocess = (event) => {
-        chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      // AudioWorklet (pcm_worklet.js); ScriptProcessorNode only where that is unavailable.
+      const recorder = await startPcmCapture({
+        ctx,
+        source,
+        workletUrl: PCM_WORKLET_URL,
+        onLevel: setMicLevel,
+      });
+      if (ticket !== captureTicket) {
+        // Stopped or sent while the worklet module was loading.
+        recorder.cancel();
+        stream.getTracks().forEach((track) => track.stop());
+        ctx.close().catch(() => {});
+        return;
+      }
+      const audioCtx = ctx;
+      const stopInput = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        audioCtx.close().catch(() => {});
       };
-      source.connect(proc);
-      proc.connect(gain);
-      gain.connect(ctx.destination);
       capture = {
+        // 16 kHz mono WAV, or null when nothing but silence was recorded.
         async stop() {
-          proc.disconnect();
-          source.disconnect();
-          stream.getTracks().forEach((track) => track.stop());
-          await ctx.close();
-          return encodeWav(chunks, ctx.sampleRate || 16000);
+          try {
+            const result = await recorder.stop();
+            return worthSending(result) ? new Blob([encodeWav(result.samples, result.sampleRate)], { type: "audio/wav" }) : null;
+          } finally {
+            stopInput();
+          }
+        },
+        cancel() {
+          recorder.cancel();
+          stopInput();
         },
       };
       listening = true;
@@ -7703,6 +7698,8 @@ export async function mountAiWorkspace(root, options = {}) {
       showMicHelp();
       return;
     }
+    // Only silence: nothing to recognize, no request.
+    if (!wav) return;
     let response = null;
     try {
       response = await apiFetch(`${API}/stt`, {
