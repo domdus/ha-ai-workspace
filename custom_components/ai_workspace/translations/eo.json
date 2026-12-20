@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Ensaluti per Claude-abono (eksperimenta)",
-          "description": "**Eksperimenta.** Ĉi tio uzas vian propran Claude Code-ensaluton: la nemodifita Claude Code-CLI de Anthropic ensalutas ĉe la rultempo kaj mem konservas la ensaluton; Home Assistant kaj AI Workspace neniam vidas aŭ konservas ĝin. Babiloj kalkuliĝas al la limoj de via Claude-abono, inkluzive de la reguloj de Anthropic por la Agent SDK ([detaloj](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic povas ŝanĝi tiujn kondiĉojn. Se vi ne volas kromkostojn, malŝaltu **extra usage** en via Claude-konto.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la Claude-konto kun via Pro- aŭ Max-abono: [Ensaluti per Claude]({url})\n2. Anthropic poste montras kodon. Kopiu ĝin tute kaj algluu ĝin sube; ĝi iras rekte al la ensaluta invito de Claude Code.\n\nLa ligilo validas 15 minutojn.",
+          "description": "**Eksperimenta.** Ĉi tio uzas vian propran Claude Code-ensaluton: la nemodifita Claude Code-CLI de Anthropic ensalutas ĉe la rultempo kaj mem konservas la ensaluton; Home Assistant kaj AI Workspace neniam vidas aŭ konservas ĝin. Babiloj kalkuliĝas al la limoj de via Claude-abono, inkluzive de la reguloj de Anthropic por la Agent SDK ([detaloj]({sdk_terms_url})); Anthropic povas ŝanĝi tiujn kondiĉojn. Se vi ne volas kromkostojn, malŝaltu **extra usage** en via Claude-konto.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la Claude-konto kun via Pro- aŭ Max-abono: [Ensaluti per Claude]({url})\n2. Anthropic poste montras kodon. Kopiu ĝin tute kaj algluu ĝin sube; ĝi iras rekte al la ensaluta invito de Claude Code.\n\nLa ligilo validas 15 minutojn.",
           "data": {
             "code": "Kodo de Anthropic"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "Agent ĝisdatigita."
       },
       "progress": {
-        "codex_login": "**Eksperimenta.** Ĉi tio uzas vian propran ChatGPT-ensaluton per la Codex-CLI de OpenAI ĉe la rultempo. Babiloj kalkuliĝas al la limoj de via ChatGPT-abono, kaj validas la [kondiĉoj de Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) de OpenAI; OpenAI povas ŝanĝi ilin.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la ChatGPT-konto kun via abono: [Ensaluti per ChatGPT]({url})\n2. Tie entajpu ĉi tiun unufojan kodon: **{code}**\n3. Jen ĉio: ĉi tiu fenestro daŭrigas per si mem, tuj kiam OpenAI konfirmas la kodon.\n\nLa kodo validas 15 minutojn. Via ChatGPT-pasvorto neniam trairas Home Assistant. Se OpenAI rifuzas la kodon, ŝaltu unufoje ensaluton per aparata kodo en ChatGPT sub **Agordoj → Sekureco** (por laborspaca konto, la administranto permesas ĝin)."
+        "codex_login": "**Eksperimenta.** Ĉi tio uzas vian propran ChatGPT-ensaluton per la Codex-CLI de OpenAI ĉe la rultempo. Babiloj kalkuliĝas al la limoj de via ChatGPT-abono, kaj validas la [kondiĉoj de Sign in with ChatGPT]({chatgpt_terms_url}) de OpenAI; OpenAI povas ŝanĝi ilin.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la ChatGPT-konto kun via abono: [Ensaluti per ChatGPT]({url})\n2. Tie entajpu ĉi tiun unufojan kodon: **{code}**\n3. Jen ĉio: ĉi tiu fenestro daŭrigas per si mem, tuj kiam OpenAI konfirmas la kodon.\n\nLa kodo validas 15 minutojn. Via ChatGPT-pasvorto neniam trairas Home Assistant. Se OpenAI rifuzas la kodon, ŝaltu unufoje ensaluton per aparata kodo en ChatGPT sub **Agordoj → Sekureco** (por laborspaca konto, la administranto permesas ĝin)."
       }
     }
   },

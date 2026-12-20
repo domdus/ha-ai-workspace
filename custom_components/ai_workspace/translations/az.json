@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Claude planı ilə daxil ol (eksperimental)",
-          "description": "**Eksperimental.** Bu, öz Claude Code girişinizdən istifadə edir: Anthropic-in dəyişdirilməmiş Claude Code CLI-ı Runtime-da daxil olur və girişi özü saxlayır; Home Assistant və AI Workspace onu heç vaxt görmür və saxlamır. Söhbətlər Claude planınızın limitlərinə, o cümlədən Anthropic-in Agent SDK qaydalarına daxildir ([ətraflı](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic bu şərtləri dəyişə bilər. Əlavə ödəniş istəmirsinizsə, Claude hesabınızda **extra usage**-i söndürün.\n\n1. Bu linki açın və Pro və ya Max planı olan Claude hesabı ilə daxil olun: [Claude ilə daxil ol]({url})\n2. Sonra Anthropic kod göstərir. Onu tam kopyalayıb aşağıya yapışdırın; kod birbaşa Claude Code-un giriş sorğusuna gedir.\n\nLink 15 dəqiqə etibarlıdır.",
+          "description": "**Eksperimental.** Bu, öz Claude Code girişinizdən istifadə edir: Anthropic-in dəyişdirilməmiş Claude Code CLI-ı Runtime-da daxil olur və girişi özü saxlayır; Home Assistant və AI Workspace onu heç vaxt görmür və saxlamır. Söhbətlər Claude planınızın limitlərinə, o cümlədən Anthropic-in Agent SDK qaydalarına daxildir ([ətraflı]({sdk_terms_url})); Anthropic bu şərtləri dəyişə bilər. Əlavə ödəniş istəmirsinizsə, Claude hesabınızda **extra usage**-i söndürün.\n\n1. Bu linki açın və Pro və ya Max planı olan Claude hesabı ilə daxil olun: [Claude ilə daxil ol]({url})\n2. Sonra Anthropic kod göstərir. Onu tam kopyalayıb aşağıya yapışdırın; kod birbaşa Claude Code-un giriş sorğusuna gedir.\n\nLink 15 dəqiqə etibarlıdır.",
           "data": {
             "code": "Anthropic kodu"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "Agent yeniləndi."
       },
       "progress": {
-        "codex_login": "**Eksperimental.** Bu, Runtime-dakı OpenAI Codex CLI vasitəsilə öz ChatGPT girişinizdən istifadə edir. Söhbətlər ChatGPT planınızın limitlərinə daxildir və OpenAI-ın [Sign in with ChatGPT şərtləri](https://openai.com/policies/sign-in-with-chatgpt-terms/) tətbiq olunur; OpenAI onları dəyişə bilər.\n\n1. Bu linki açın və planınız olan ChatGPT hesabı ilə daxil olun: [ChatGPT ilə daxil ol]({url})\n2. Orada bu birdəfəlik kodu daxil edin: **{code}**\n3. Bu qədər: OpenAI kodu təsdiqlədikdən sonra bu pəncərə özü davam edəcək.\n\nKod 15 dəqiqə etibarlıdır. ChatGPT parolunuz heç vaxt Home Assistant-dan keçmir. OpenAI kodu rədd edərsə, ChatGPT-də **Ayarlar → Təhlükəsizlik** bölməsində cihaz kodu ilə girişi bir dəfə aktiv edin (iş sahəsi hesabında admin icazə verir)."
+        "codex_login": "**Eksperimental.** Bu, Runtime-dakı OpenAI Codex CLI vasitəsilə öz ChatGPT girişinizdən istifadə edir. Söhbətlər ChatGPT planınızın limitlərinə daxildir və OpenAI-ın [Sign in with ChatGPT şərtləri]({chatgpt_terms_url}) tətbiq olunur; OpenAI onları dəyişə bilər.\n\n1. Bu linki açın və planınız olan ChatGPT hesabı ilə daxil olun: [ChatGPT ilə daxil ol]({url})\n2. Orada bu birdəfəlik kodu daxil edin: **{code}**\n3. Bu qədər: OpenAI kodu təsdiqlədikdən sonra bu pəncərə özü davam edəcək.\n\nKod 15 dəqiqə etibarlıdır. ChatGPT parolunuz heç vaxt Home Assistant-dan keçmir. OpenAI kodu rədd edərsə, ChatGPT-də **Ayarlar → Təhlükəsizlik** bölməsində cihaz kodu ilə girişi bir dəfə aktiv edin (iş sahəsi hesabında admin icazə verir)."
       }
     }
   },

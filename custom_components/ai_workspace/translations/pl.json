@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Zaloguj się planem Claude (eksperymentalne)",
-          "description": "**Eksperymentalne.** Używa Twojego własnego logowania Claude Code: niezmodyfikowane CLI Claude Code od Anthropic loguje się w Runtime i samo przechowuje logowanie; Home Assistant i AI Workspace nigdy go nie widzą ani nie zapisują. Czaty liczą się do limitów Twojego planu Claude, łącznie z zasadami Anthropic dla Agent SDK ([szczegóły](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic może zmienić te warunki. Jeśli nie chcesz dodatkowych opłat, wyłącz **extra usage** na swoim koncie Claude.\n\n1. Otwórz ten link i zaloguj się kontem Claude z planem Pro lub Max: [Zaloguj się przez Claude]({url})\n2. Anthropic pokaże potem kod. Skopiuj go w całości i wklej poniżej; trafia prosto do monitu logowania Claude Code.\n\nLink jest ważny 15 minut.",
+          "description": "**Eksperymentalne.** Używa Twojego własnego logowania Claude Code: niezmodyfikowane CLI Claude Code od Anthropic loguje się w Runtime i samo przechowuje logowanie; Home Assistant i AI Workspace nigdy go nie widzą ani nie zapisują. Czaty liczą się do limitów Twojego planu Claude, łącznie z zasadami Anthropic dla Agent SDK ([szczegóły]({sdk_terms_url})); Anthropic może zmienić te warunki. Jeśli nie chcesz dodatkowych opłat, wyłącz **extra usage** na swoim koncie Claude.\n\n1. Otwórz ten link i zaloguj się kontem Claude z planem Pro lub Max: [Zaloguj się przez Claude]({url})\n2. Anthropic pokaże potem kod. Skopiuj go w całości i wklej poniżej; trafia prosto do monitu logowania Claude Code.\n\nLink jest ważny 15 minut.",
           "data": {
             "code": "Kod od Anthropic"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "Agent zaktualizowany."
       },
       "progress": {
-        "codex_login": "**Eksperymentalne.** Używa Twojego własnego logowania ChatGPT przez CLI Codex od OpenAI w Runtime. Czaty liczą się do limitów Twojego planu ChatGPT i obowiązują [warunki Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) OpenAI; OpenAI może je zmienić.\n\n1. Otwórz ten link i zaloguj się kontem ChatGPT z Twoim planem: [Zaloguj się przez ChatGPT]({url})\n2. Wpisz tam ten jednorazowy kod: **{code}**\n3. To wszystko: to okno przejdzie dalej samo, gdy OpenAI potwierdzi kod.\n\nKod jest ważny 15 minut. Twoje hasło ChatGPT nigdy nie przechodzi przez Home Assistant. Jeśli OpenAI odrzuci kod, włącz raz logowanie kodem urządzenia w ChatGPT w **Ustawienia → Bezpieczeństwo** (dla konta workspace zezwala na to administrator)."
+        "codex_login": "**Eksperymentalne.** Używa Twojego własnego logowania ChatGPT przez CLI Codex od OpenAI w Runtime. Czaty liczą się do limitów Twojego planu ChatGPT i obowiązują [warunki Sign in with ChatGPT]({chatgpt_terms_url}) OpenAI; OpenAI może je zmienić.\n\n1. Otwórz ten link i zaloguj się kontem ChatGPT z Twoim planem: [Zaloguj się przez ChatGPT]({url})\n2. Wpisz tam ten jednorazowy kod: **{code}**\n3. To wszystko: to okno przejdzie dalej samo, gdy OpenAI potwierdzi kod.\n\nKod jest ważny 15 minut. Twoje hasło ChatGPT nigdy nie przechodzi przez Home Assistant. Jeśli OpenAI odrzuci kod, włącz raz logowanie kodem urządzenia w ChatGPT w **Ustawienia → Bezpieczeństwo** (dla konta workspace zezwala na to administrator)."
       }
     }
   },

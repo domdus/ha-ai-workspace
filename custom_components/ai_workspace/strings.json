@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Sign in with Claude plan (experimental)",
-          "description": "**Experimental.** This uses your own Claude Code login: Anthropic's unmodified Claude Code CLI on the Runtime signs in and keeps the login itself; Home Assistant and AI Workspace never see or store it. Chats count against your Claude plan's limits, including Anthropic's rules for the Agent SDK ([details](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic may change these terms. If you don't want overage charges, turn off **extra usage** in your Claude account.\n\n1. Open this link and sign in with the Claude account that has your Pro or Max plan: [Sign in with Claude]({url})\n2. Anthropic then shows a code. Copy all of it and paste it below; it goes straight into Claude Code's sign-in prompt.\n\nThe link works for 15 minutes.",
+          "description": "**Experimental.** This uses your own Claude Code login: Anthropic's unmodified Claude Code CLI on the Runtime signs in and keeps the login itself; Home Assistant and AI Workspace never see or store it. Chats count against your Claude plan's limits, including Anthropic's rules for the Agent SDK ([details]({sdk_terms_url})); Anthropic may change these terms. If you don't want overage charges, turn off **extra usage** in your Claude account.\n\n1. Open this link and sign in with the Claude account that has your Pro or Max plan: [Sign in with Claude]({url})\n2. Anthropic then shows a code. Copy all of it and paste it below; it goes straight into Claude Code's sign-in prompt.\n\nThe link works for 15 minutes.",
           "data": {
             "code": "Code from Anthropic"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "Agent updated."
       },
       "progress": {
-        "codex_login": "**Experimental.** This uses your own ChatGPT sign-in through OpenAI's Codex CLI on the Runtime. Chats count against your ChatGPT plan's limits, and OpenAI's [Sign in with ChatGPT terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) apply; OpenAI may change them.\n\n1. Open this link and sign in with the ChatGPT account that has your plan: [Sign in with ChatGPT]({url})\n2. Enter this one-time code there: **{code}**\n3. That's it: this window goes on by itself as soon as OpenAI confirms the code.\n\nThe code works for 15 minutes. Your ChatGPT password never passes through Home Assistant. If OpenAI refuses the code, turn on device code sign-in once in ChatGPT under **Settings → Security** (for a workspace account, the admin allows it)."
+        "codex_login": "**Experimental.** This uses your own ChatGPT sign-in through OpenAI's Codex CLI on the Runtime. Chats count against your ChatGPT plan's limits, and OpenAI's [Sign in with ChatGPT terms]({chatgpt_terms_url}) apply; OpenAI may change them.\n\n1. Open this link and sign in with the ChatGPT account that has your plan: [Sign in with ChatGPT]({url})\n2. Enter this one-time code there: **{code}**\n3. That's it: this window goes on by itself as soon as OpenAI confirms the code.\n\nThe code works for 15 minutes. Your ChatGPT password never passes through Home Assistant. If OpenAI refuses the code, turn on device code sign-in once in ChatGPT under **Settings → Security** (for a workspace account, the admin allows it)."
       }
     }
   },

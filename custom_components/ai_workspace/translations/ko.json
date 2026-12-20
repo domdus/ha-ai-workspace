@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Claude 요금제로 로그인 (실험적)",
-          "description": "**실험적 기능.** 사용자 본인의 Claude Code 로그인을 사용합니다. 런타임에서 Anthropic의 수정되지 않은 Claude Code CLI가 로그인하고 로그인 정보를 직접 보관하며, Home Assistant와 AI Workspace는 이를 보거나 저장하지 않습니다. 채팅은 Agent SDK에 대한 Anthropic 규칙을 포함해 Claude 요금제 한도에 포함됩니다([자세히](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). Anthropic은 이 조건을 변경할 수 있습니다. 추가 요금을 원하지 않으면 Claude 계정에서 **extra usage**를 끄세요.\n\n1. 이 링크를 열고 Pro 또는 Max 요금제가 있는 Claude 계정으로 로그인하세요: [Claude로 로그인]({url})\n2. 그러면 Anthropic이 코드를 보여 줍니다. 전체를 복사해 아래에 붙여 넣으세요. 코드는 Claude Code의 로그인 프롬프트로 바로 전달됩니다.\n\n링크는 15분 동안 유효합니다.",
+          "description": "**실험적 기능.** 사용자 본인의 Claude Code 로그인을 사용합니다. 런타임에서 Anthropic의 수정되지 않은 Claude Code CLI가 로그인하고 로그인 정보를 직접 보관하며, Home Assistant와 AI Workspace는 이를 보거나 저장하지 않습니다. 채팅은 Agent SDK에 대한 Anthropic 규칙을 포함해 Claude 요금제 한도에 포함됩니다([자세히]({sdk_terms_url})). Anthropic은 이 조건을 변경할 수 있습니다. 추가 요금을 원하지 않으면 Claude 계정에서 **extra usage**를 끄세요.\n\n1. 이 링크를 열고 Pro 또는 Max 요금제가 있는 Claude 계정으로 로그인하세요: [Claude로 로그인]({url})\n2. 그러면 Anthropic이 코드를 보여 줍니다. 전체를 복사해 아래에 붙여 넣으세요. 코드는 Claude Code의 로그인 프롬프트로 바로 전달됩니다.\n\n링크는 15분 동안 유효합니다.",
           "data": {
             "code": "Anthropic 코드"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "에이전트가 업데이트되었습니다."
       },
       "progress": {
-        "codex_login": "**실험적 기능.** 런타임의 OpenAI Codex CLI를 통해 사용자 본인의 ChatGPT 로그인을 사용합니다. 채팅은 ChatGPT 요금제 한도에 포함되며 OpenAI의 [Sign in with ChatGPT 약관](https://openai.com/policies/sign-in-with-chatgpt-terms/)이 적용됩니다. OpenAI는 이를 변경할 수 있습니다.\n\n1. 이 링크를 열고 요금제가 있는 ChatGPT 계정으로 로그인하세요: [ChatGPT로 로그인]({url})\n2. 그곳에 이 일회용 코드를 입력하세요: **{code}**\n3. 끝입니다. OpenAI가 코드를 확인하면 이 창이 자동으로 다음 단계로 넘어갑니다.\n\n코드는 15분 동안 유효합니다. ChatGPT 비밀번호는 Home Assistant를 거치지 않습니다. OpenAI가 코드를 거부하면 ChatGPT의 **설정 → 보안**에서 기기 코드 로그인을 한 번 켜세요(워크스페이스 계정은 관리자가 허용)."
+        "codex_login": "**실험적 기능.** 런타임의 OpenAI Codex CLI를 통해 사용자 본인의 ChatGPT 로그인을 사용합니다. 채팅은 ChatGPT 요금제 한도에 포함되며 OpenAI의 [Sign in with ChatGPT 약관]({chatgpt_terms_url})이 적용됩니다. OpenAI는 이를 변경할 수 있습니다.\n\n1. 이 링크를 열고 요금제가 있는 ChatGPT 계정으로 로그인하세요: [ChatGPT로 로그인]({url})\n2. 그곳에 이 일회용 코드를 입력하세요: **{code}**\n3. 끝입니다. OpenAI가 코드를 확인하면 이 창이 자동으로 다음 단계로 넘어갑니다.\n\n코드는 15분 동안 유효합니다. ChatGPT 비밀번호는 Home Assistant를 거치지 않습니다. OpenAI가 코드를 거부하면 ChatGPT의 **설정 → 보안**에서 기기 코드 로그인을 한 번 켜세요(워크스페이스 계정은 관리자가 허용)."
       }
     }
   },

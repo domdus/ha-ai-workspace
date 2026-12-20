@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "使用 Claude 订阅登录（实验性）",
-          "description": "**实验性功能。** 这会使用你自己的 Claude Code 登录：运行时上未经修改的 Anthropic Claude Code CLI 负责登录并自行保存登录信息；Home Assistant 和 AI Workspace 永远不会看到或保存它。对话会计入你的 Claude 订阅额度，并遵守 Anthropic 关于 Agent SDK 的规则（[详情](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)）；Anthropic 可能更改这些条款。如果你不想产生额外费用，请在 Claude 账户中关闭 **extra usage**。\n\n1. 打开此链接，用拥有 Pro 或 Max 订阅的 Claude 账户登录：[使用 Claude 登录]({url})\n2. 之后 Anthropic 会显示一个代码。完整复制并粘贴到下方；它会直接进入 Claude Code 的登录提示。\n\n链接 15 分钟内有效。",
+          "description": "**实验性功能。** 这会使用你自己的 Claude Code 登录：运行时上未经修改的 Anthropic Claude Code CLI 负责登录并自行保存登录信息；Home Assistant 和 AI Workspace 永远不会看到或保存它。对话会计入你的 Claude 订阅额度，并遵守 Anthropic 关于 Agent SDK 的规则（[详情]({sdk_terms_url})）；Anthropic 可能更改这些条款。如果你不想产生额外费用，请在 Claude 账户中关闭 **extra usage**。\n\n1. 打开此链接，用拥有 Pro 或 Max 订阅的 Claude 账户登录：[使用 Claude 登录]({url})\n2. 之后 Anthropic 会显示一个代码。完整复制并粘贴到下方；它会直接进入 Claude Code 的登录提示。\n\n链接 15 分钟内有效。",
           "data": {
             "code": "Anthropic 代码"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "智能体已更新。"
       },
       "progress": {
-        "codex_login": "**实验性功能。** 这会通过运行时上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登录。对话会计入你的 ChatGPT 订阅额度，并适用 OpenAI 的 [Sign in with ChatGPT 条款](https://openai.com/policies/sign-in-with-chatgpt-terms/)；OpenAI 可能更改它们。\n\n1. 打开此链接，用拥有订阅的 ChatGPT 账户登录：[用 ChatGPT 登录]({url})\n2. 在那里输入此一次性代码：**{code}**\n3. 就这样：OpenAI 确认代码后，此窗口会自动继续。\n\n代码 15 分钟内有效。你的 ChatGPT 密码不会经过 Home Assistant。如果 OpenAI 拒绝该代码，请在 ChatGPT 的 **设置 → 安全** 中启用一次设备代码登录（工作区账户由管理员允许）。"
+        "codex_login": "**实验性功能。** 这会通过运行时上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登录。对话会计入你的 ChatGPT 订阅额度，并适用 OpenAI 的 [Sign in with ChatGPT 条款]({chatgpt_terms_url})；OpenAI 可能更改它们。\n\n1. 打开此链接，用拥有订阅的 ChatGPT 账户登录：[用 ChatGPT 登录]({url})\n2. 在那里输入此一次性代码：**{code}**\n3. 就这样：OpenAI 确认代码后，此窗口会自动继续。\n\n代码 15 分钟内有效。你的 ChatGPT 密码不会经过 Home Assistant。如果 OpenAI 拒绝该代码，请在 ChatGPT 的 **设置 → 安全** 中启用一次设备代码登录（工作区账户由管理员允许）。"
       }
     }
   },

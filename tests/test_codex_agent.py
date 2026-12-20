@@ -136,7 +136,11 @@ def test_sign_in_with_chatgpt_by_device_code(monkeypatch) -> None:
         shown = await flow.async_step_codex_login()
         # Link and code on a progress step: nothing to type back, nothing to submit.
         assert shown["type"] == "progress" and shown["progress_action"] == "codex_login"
-        assert shown["description_placeholders"] == {"url": DEVICE_URL, "code": "ABCD-1234"}
+        assert shown["description_placeholders"] == {
+            "url": DEVICE_URL,
+            "code": "ABCD-1234",
+            "chatgpt_terms_url": flow_mod.CHATGPT_TERMS_URL,
+        }
         await asyncio.sleep(0)
         assert not shown["progress_task"].done() and runtime.waits[0] == flow_mod._DEVICE_WAIT
         # Home Assistant asks again while the wait runs: still the same code.

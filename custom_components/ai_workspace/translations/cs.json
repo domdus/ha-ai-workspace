@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "Přihlásit se předplatným Claude (experimentální)",
-          "description": "**Experimentální.** Používá vaše vlastní přihlášení Claude Code: neupravené CLI Claude Code od Anthropicu se přihlásí v Runtime a přihlášení si uchovává samo; Home Assistant ani AI Workspace ho nikdy nevidí ani neukládají. Chaty se počítají do limitů vašeho předplatného Claude, včetně pravidel Anthropicu pro Agent SDK ([podrobnosti](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic může tyto podmínky změnit. Pokud nechcete platit navíc, vypněte **extra usage** ve svém účtu Claude.\n\n1. Otevřete tento odkaz a přihlaste se účtem Claude s předplatným Pro nebo Max: [Přihlásit se přes Claude]({url})\n2. Anthropic pak zobrazí kód. Zkopírujte ho celý a vložte níže; jde přímo do výzvy k přihlášení Claude Code.\n\nOdkaz platí 15 minut.",
+          "description": "**Experimentální.** Používá vaše vlastní přihlášení Claude Code: neupravené CLI Claude Code od Anthropicu se přihlásí v Runtime a přihlášení si uchovává samo; Home Assistant ani AI Workspace ho nikdy nevidí ani neukládají. Chaty se počítají do limitů vašeho předplatného Claude, včetně pravidel Anthropicu pro Agent SDK ([podrobnosti]({sdk_terms_url})); Anthropic může tyto podmínky změnit. Pokud nechcete platit navíc, vypněte **extra usage** ve svém účtu Claude.\n\n1. Otevřete tento odkaz a přihlaste se účtem Claude s předplatným Pro nebo Max: [Přihlásit se přes Claude]({url})\n2. Anthropic pak zobrazí kód. Zkopírujte ho celý a vložte níže; jde přímo do výzvy k přihlášení Claude Code.\n\nOdkaz platí 15 minut.",
           "data": {
             "code": "Kód od Anthropic"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "Agent aktualizován."
       },
       "progress": {
-        "codex_login": "**Experimentální.** Používá vaše vlastní přihlášení ChatGPT přes CLI Codex od OpenAI v Runtime. Chaty se počítají do limitů vašeho předplatného ChatGPT a platí [podmínky Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) od OpenAI; OpenAI je může změnit.\n\n1. Otevřete tento odkaz a přihlaste se účtem ChatGPT s vaším plánem: [Přihlásit se přes ChatGPT]({url})\n2. Zadejte tam tento jednorázový kód: **{code}**\n3. To je vše: toto okno pokračuje samo, jakmile OpenAI kód potvrdí.\n\nKód platí 15 minut. Vaše heslo k ChatGPT nikdy neprochází přes Home Assistant. Pokud OpenAI kód odmítne, zapněte jednou v ChatGPT přihlášení kódem zařízení v **Nastavení → Zabezpečení** (u účtu workspace to povolí správce)."
+        "codex_login": "**Experimentální.** Používá vaše vlastní přihlášení ChatGPT přes CLI Codex od OpenAI v Runtime. Chaty se počítají do limitů vašeho předplatného ChatGPT a platí [podmínky Sign in with ChatGPT]({chatgpt_terms_url}) od OpenAI; OpenAI je může změnit.\n\n1. Otevřete tento odkaz a přihlaste se účtem ChatGPT s vaším plánem: [Přihlásit se přes ChatGPT]({url})\n2. Zadejte tam tento jednorázový kód: **{code}**\n3. To je vše: toto okno pokračuje samo, jakmile OpenAI kód potvrdí.\n\nKód platí 15 minut. Vaše heslo k ChatGPT nikdy neprochází přes Home Assistant. Pokud OpenAI kód odmítne, zapněte jednou v ChatGPT přihlášení kódem zařízení v **Nastavení → Zabezpečení** (u účtu workspace to povolí správce)."
       }
     }
   },

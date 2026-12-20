@@ -663,7 +663,7 @@
         },
         "claude_login": {
           "title": "使用 Claude 訂閱登入（實驗性）",
-          "description": "**實驗性功能。** 這會使用你自己的 Claude Code 登入：執行環境上未經修改的 Anthropic Claude Code CLI 負責登入並自行保存登入資訊；Home Assistant 和 AI Workspace 永遠不會看到或保存它。對話會計入你的 Claude 訂閱額度，並遵守 Anthropic 關於 Agent SDK 的規則（[詳情](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)）；Anthropic 可能變更這些條款。如果你不想產生額外費用，請在 Claude 帳戶中關閉 **extra usage**。\n\n1. 開啟此連結，用擁有 Pro 或 Max 訂閱的 Claude 帳戶登入：[使用 Claude 登入]({url})\n2. 之後 Anthropic 會顯示一組代碼。完整複製並貼到下方；它會直接進入 Claude Code 的登入提示。\n\n連結 15 分鐘內有效。",
+          "description": "**實驗性功能。** 這會使用你自己的 Claude Code 登入：執行環境上未經修改的 Anthropic Claude Code CLI 負責登入並自行保存登入資訊；Home Assistant 和 AI Workspace 永遠不會看到或保存它。對話會計入你的 Claude 訂閱額度，並遵守 Anthropic 關於 Agent SDK 的規則（[詳情]({sdk_terms_url})）；Anthropic 可能變更這些條款。如果你不想產生額外費用，請在 Claude 帳戶中關閉 **extra usage**。\n\n1. 開啟此連結，用擁有 Pro 或 Max 訂閱的 Claude 帳戶登入：[使用 Claude 登入]({url})\n2. 之後 Anthropic 會顯示一組代碼。完整複製並貼到下方；它會直接進入 Claude Code 的登入提示。\n\n連結 15 分鐘內有效。",
           "data": {
             "code": "Anthropic 代碼"
           },
@@ -717,7 +717,7 @@
         "reconfigure_successful": "智慧體已更新。"
       },
       "progress": {
-        "codex_login": "**實驗性功能。** 這會透過執行環境上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登入。對話會計入你的 ChatGPT 訂閱額度，並適用 OpenAI 的 [Sign in with ChatGPT 條款](https://openai.com/policies/sign-in-with-chatgpt-terms/)；OpenAI 可能變更它們。\n\n1. 開啟此連結，用擁有方案的 ChatGPT 帳戶登入：[用 ChatGPT 登入]({url})\n2. 在那裡輸入此一次性代碼：**{code}**\n3. 就這樣：OpenAI 確認代碼後，此視窗會自動繼續。\n\n代碼 15 分鐘內有效。你的 ChatGPT 密碼不會經過 Home Assistant。若 OpenAI 拒絕該代碼，請在 ChatGPT 的 **設定 → 安全性** 中啟用一次裝置代碼登入（工作區帳戶由管理員允許）。"
+        "codex_login": "**實驗性功能。** 這會透過執行環境上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登入。對話會計入你的 ChatGPT 訂閱額度，並適用 OpenAI 的 [Sign in with ChatGPT 條款]({chatgpt_terms_url})；OpenAI 可能變更它們。\n\n1. 開啟此連結，用擁有方案的 ChatGPT 帳戶登入：[用 ChatGPT 登入]({url})\n2. 在那裡輸入此一次性代碼：**{code}**\n3. 就這樣：OpenAI 確認代碼後，此視窗會自動繼續。\n\n代碼 15 分鐘內有效。你的 ChatGPT 密碼不會經過 Home Assistant。若 OpenAI 拒絕該代碼，請在 ChatGPT 的 **設定 → 安全性** 中啟用一次裝置代碼登入（工作區帳戶由管理員允許）。"
       }
     }
   },

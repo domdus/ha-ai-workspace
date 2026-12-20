@@ -98,6 +98,10 @@ from .discovery import (
     runtime_form_placeholders,
 )
 
+# Terms linked from the sign-in steps (hassfest forbids URLs inside translation strings).
+SDK_TERMS_URL = "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+CHATGPT_TERMS_URL = "https://openai.com/policies/sign-in-with-chatgpt-terms/"
+
 _URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
 
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -1055,7 +1059,7 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             step_id="claude_login",
             data_schema=vol.Schema({vol.Required(CONF_LOGIN_CODE): TextSelector(TextSelectorConfig())}),
             errors=errors,
-            description_placeholders={"url": str(login.get("url") or "")},
+            description_placeholders={"url": str(login.get("url") or ""), "sdk_terms_url": SDK_TERMS_URL},
         )
 
     async def async_step_claude_signed_in(self, user_input=None):
@@ -1188,7 +1192,11 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             return self.async_show_progress(
                 step_id="codex_login",
                 progress_action="codex_login",
-                description_placeholders={"url": str(login.get("url") or ""), "code": str(login.get("user_code") or "")},
+                description_placeholders={
+                    "url": str(login.get("url") or ""),
+                    "code": str(login.get("user_code") or ""),
+                    "chatgpt_terms_url": CHATGPT_TERMS_URL,
+                },
                 progress_task=self._device_wait,
             )
         task, self._device_wait = self._device_wait, None
