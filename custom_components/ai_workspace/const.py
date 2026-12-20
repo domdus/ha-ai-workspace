@@ -943,6 +943,11 @@ def is_builtin_assist_agent(agent_id: str, platform: str = "") -> bool:
 
 
 CONF_STT_ENGINE = "stt_engine"
+# HA speech-to-text engine the chat uses when browser dictation is unavailable (Brave, no Web
+# Speech API). "auto" picks one (local Wyoming/Whisper first), "none" turns the fallback off.
+CONF_STT_FALLBACK = "stt_fallback"
+STT_FALLBACK_AUTO = "auto"
+STT_FALLBACK_NONE = "none"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_SPEAK_REPLIES = "speak_replies"
 CONF_TTS_NATURAL = "tts_natural"

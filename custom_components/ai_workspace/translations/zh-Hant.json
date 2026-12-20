@@ -6,12 +6,14 @@
         "description": "聊天的共用設定。接下來，在整合頁面新增你的第一個助手（Cursor、OpenAI、Ollama 等）。",
         "data": {
           "stt_engine": "語音轉文字",
+          "stt_fallback": "備用語音辨識",
           "tts_engine": "文字轉語音",
           "speak_replies": "自動朗讀回覆",
           "tts_natural": "文字轉語音使用自然朗讀"
         },
         "data_description": {
           "stt_engine": "瀏覽器聽寫需要安全網站 (https)。也可在設定中選擇 Home Assistant 的語音轉文字引擎。瀏覽器必須允許使用麥克風。",
+          "stt_fallback": "當「語音轉文字」設為瀏覽器而瀏覽器無法聽寫時使用（例如 Brave）。自動會優先選擇 faster-whisper 等本機引擎。",
           "tts_engine": "Piper、Google Translate，或你某個 AI 助手的聲音。關閉則回覆僅顯示為文字。",
           "speak_replies": "選擇聲音後，每則回覆到達時都會朗讀。關閉則保留揚聲器按鈕，方便你自行播放。",
           "tts_natural": "預設開啟。去掉格式，讓朗讀聽起來更自然。關閉則按原文逐字朗讀。"
@@ -151,12 +153,14 @@
         "description": "聊天的共用設定。請使用 AI Workspace 整合頁面上的按鈕新增連線和助手。",
         "data": {
           "stt_engine": "語音轉文字",
+          "stt_fallback": "備用語音辨識",
           "tts_engine": "文字轉語音",
           "speak_replies": "自動朗讀回覆",
           "tts_natural": "文字轉語音使用自然朗讀"
         },
         "data_description": {
           "stt_engine": "瀏覽器聽寫需要安全網站 (https)。也可在設定中選擇 Home Assistant 的語音轉文字引擎。瀏覽器必須允許使用麥克風。",
+          "stt_fallback": "當「語音轉文字」設為瀏覽器而瀏覽器無法聽寫時使用（例如 Brave）。自動會優先選擇 faster-whisper 等本機引擎。",
           "tts_engine": "Piper、Google Translate，或你某個 AI 助手的聲音。關閉則回覆僅顯示為文字。",
           "speak_replies": "選擇聲音後，每則回覆到達時都會朗讀。關閉則保留揚聲器按鈕，方便你自行播放。",
           "tts_natural": "預設開啟。去掉格式，讓朗讀聽起來更自然。關閉則按原文逐字朗讀。"
@@ -782,6 +786,12 @@
         "off": "關閉",
         "notification": "通知",
         "push": "通知 + 推播"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "自動",
+        "none": "無"
       }
     }
   },

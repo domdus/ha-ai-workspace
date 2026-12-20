@@ -6,12 +6,14 @@
         "description": "Wspólne ustawienia czatu. Następnie dodaj pierwszego asystenta (Cursor, OpenAI, Ollama i inne) ze strony integracji.",
         "data": {
           "stt_engine": "Mowa na tekst",
+          "stt_fallback": "Zapasowe rozpoznawanie mowy",
           "tts_engine": "Tekst na mowę",
           "speak_replies": "Czytaj odpowiedzi automatycznie",
           "tts_natural": "Naturalna mowa dla tekstu na mowę"
         },
         "data_description": {
           "stt_engine": "Dyktowanie w przeglądarce wymaga bezpiecznej strony (https). Albo wybierz silnik mowy na tekst Home Assistant w Ustawieniach. Przeglądarka musi zezwolić na mikrofon.",
+          "stt_fallback": "Używane, gdy „Mowa na tekst” to przeglądarka, a przeglądarka nie potrafi dyktować (np. Brave). Automatycznie najpierw wybiera lokalny silnik, taki jak faster-whisper.",
           "tts_engine": "Piper, Google Translate albo głos jednego z twoich asystentów AI. Wyłączone zostawia odpowiedzi tylko jako tekst.",
           "speak_replies": "Gdy wybrany jest głos, każda odpowiedź jest czytana od razu po nadejściu. Wyłączone zostawia przycisk głośnika, aby odtworzyć ją samemu.",
           "tts_natural": "Domyślnie włączone. Usuwa formatowanie, aby odczyt brzmiał naturalnie. Wyłączone czyta wiadomość dokładnie tak, jak jest napisana."
@@ -151,12 +153,14 @@
         "description": "Wspólne ustawienia czatu. Połączenia i asystentów dodasz przyciskami na stronie integracji AI Workspace.",
         "data": {
           "stt_engine": "Mowa na tekst",
+          "stt_fallback": "Zapasowe rozpoznawanie mowy",
           "tts_engine": "Tekst na mowę",
           "speak_replies": "Czytaj odpowiedzi automatycznie",
           "tts_natural": "Naturalna mowa dla tekstu na mowę"
         },
         "data_description": {
           "stt_engine": "Dyktowanie w przeglądarce wymaga bezpiecznej strony (https). Albo wybierz silnik mowy na tekst Home Assistant w Ustawieniach. Przeglądarka musi zezwolić na mikrofon.",
+          "stt_fallback": "Używane, gdy „Mowa na tekst” to przeglądarka, a przeglądarka nie potrafi dyktować (np. Brave). Automatycznie najpierw wybiera lokalny silnik, taki jak faster-whisper.",
           "tts_engine": "Piper, Google Translate albo głos jednego z twoich asystentów AI. Wyłączone zostawia odpowiedzi tylko jako tekst.",
           "speak_replies": "Gdy wybrany jest głos, każda odpowiedź jest czytana od razu po nadejściu. Wyłączone zostawia przycisk głośnika, aby odtworzyć ją samemu.",
           "tts_natural": "Domyślnie włączone. Usuwa formatowanie, aby odczyt brzmiał naturalnie. Wyłączone czyta wiadomość dokładnie tak, jak jest napisana."
@@ -782,6 +786,12 @@
         "off": "Wyłączone",
         "notification": "Powiadomienie",
         "push": "Powiadomienie + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatycznie",
+        "none": "Brak"
       }
     }
   },

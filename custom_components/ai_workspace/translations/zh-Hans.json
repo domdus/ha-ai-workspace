@@ -6,12 +6,14 @@
         "description": "聊天的共用设置。接下来，在集成页面添加你的第一个助手（Cursor、OpenAI、Ollama 等）。",
         "data": {
           "stt_engine": "语音转文字",
+          "stt_fallback": "备用语音识别",
           "tts_engine": "文字转语音",
           "speak_replies": "自动朗读回复",
           "tts_natural": "文字转语音使用自然朗读"
         },
         "data_description": {
           "stt_engine": "浏览器听写需要安全站点 (https)。也可在设置中选择 Home Assistant 的语音转文字引擎。浏览器必须允许使用麦克风。",
+          "stt_fallback": "当“语音转文字”设为浏览器而浏览器无法听写时使用（例如 Brave）。自动会优先选择 faster-whisper 等本地引擎。",
           "tts_engine": "Piper、Google Translate，或你某个 AI 助手的声音。关闭则回复仅显示为文字。",
           "speak_replies": "选择声音后，每条回复到达时都会朗读。关闭则保留扬声器按钮，方便你自行播放。",
           "tts_natural": "默认开启。去掉格式，让朗读听起来更自然。关闭则按原文逐字朗读。"
@@ -151,12 +153,14 @@
         "description": "聊天的共用设置。请使用 AI Workspace 集成页面上的按钮添加连接和助手。",
         "data": {
           "stt_engine": "语音转文字",
+          "stt_fallback": "备用语音识别",
           "tts_engine": "文字转语音",
           "speak_replies": "自动朗读回复",
           "tts_natural": "文字转语音使用自然朗读"
         },
         "data_description": {
           "stt_engine": "浏览器听写需要安全站点 (https)。也可在设置中选择 Home Assistant 的语音转文字引擎。浏览器必须允许使用麦克风。",
+          "stt_fallback": "当“语音转文字”设为浏览器而浏览器无法听写时使用（例如 Brave）。自动会优先选择 faster-whisper 等本地引擎。",
           "tts_engine": "Piper、Google Translate，或你某个 AI 助手的声音。关闭则回复仅显示为文字。",
           "speak_replies": "选择声音后，每条回复到达时都会朗读。关闭则保留扬声器按钮，方便你自行播放。",
           "tts_natural": "默认开启。去掉格式，让朗读听起来更自然。关闭则按原文逐字朗读。"
@@ -782,6 +786,12 @@
         "off": "关闭",
         "notification": "通知",
         "push": "通知 + 推送"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "自动",
+        "none": "无"
       }
     }
   },

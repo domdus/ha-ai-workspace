@@ -6,12 +6,14 @@
         "description": "Sdílené nastavení chatu. Potom přidejte prvního asistenta (Cursor, OpenAI, Ollama a další) ze stránky integrace.",
         "data": {
           "stt_engine": "Řeč na text",
+          "stt_fallback": "Záložní rozpoznávání řeči",
           "tts_engine": "Text na řeč",
           "speak_replies": "Číst odpovědi automaticky",
           "tts_natural": "Přirozená řeč pro text na řeč"
         },
         "data_description": {
           "stt_engine": "Diktování v prohlížeči potřebuje zabezpečený web (https). Nebo v Nastavení zvolte engine řeči na text Home Assistant. Prohlížeč musí mikrofon povolit.",
+          "stt_fallback": "Použije se, když je „Řeč na text“ nastaven na prohlížeč a prohlížeč neumí diktovat (např. Brave). Automaticky nejprve zvolí místní engine, například faster-whisper.",
           "tts_engine": "Piper, Google Translate nebo hlas jednoho z vašich AI asistentů. Vypnuto nechá odpovědi jen jako text.",
           "speak_replies": "Když je zvolen hlas, každá odpověď se přečte hned po příchodu. Vypnuto nechá tlačítko reproduktoru pro přehrání ručně.",
           "tts_natural": "Ve výchozím stavu zapnuto. Odstraní formátování, aby čtení znělo přirozeně. Vypnuto čte zprávu přesně tak, jak je napsaná."
@@ -151,12 +153,14 @@
         "description": "Sdílené nastavení chatu. Připojení a asistenty přidáte tlačítky na stránce integrace AI Workspace.",
         "data": {
           "stt_engine": "Řeč na text",
+          "stt_fallback": "Záložní rozpoznávání řeči",
           "tts_engine": "Text na řeč",
           "speak_replies": "Číst odpovědi automaticky",
           "tts_natural": "Přirozená řeč pro text na řeč"
         },
         "data_description": {
           "stt_engine": "Diktování v prohlížeči potřebuje zabezpečený web (https). Nebo v Nastavení zvolte engine řeči na text Home Assistant. Prohlížeč musí mikrofon povolit.",
+          "stt_fallback": "Použije se, když je „Řeč na text“ nastaven na prohlížeč a prohlížeč neumí diktovat (např. Brave). Automaticky nejprve zvolí místní engine, například faster-whisper.",
           "tts_engine": "Piper, Google Translate nebo hlas jednoho z vašich AI asistentů. Vypnuto nechá odpovědi jen jako text.",
           "speak_replies": "Když je zvolen hlas, každá odpověď se přečte hned po příchodu. Vypnuto nechá tlačítko reproduktoru pro přehrání ručně.",
           "tts_natural": "Ve výchozím stavu zapnuto. Odstraní formátování, aby čtení znělo přirozeně. Vypnuto čte zprávu přesně tak, jak je napsaná."
@@ -782,6 +786,12 @@
         "off": "Vypnuto",
         "notification": "Oznámení",
         "push": "Oznámení + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automaticky",
+        "none": "Žádné"
       }
     }
   },

@@ -69,6 +69,7 @@ With **Messages while a reply runs** set to **Steer**, a message sent during a r
 | Option | What it does | Why it matters |
 | --- | --- | --- |
 | **Speech to text** | Browser speech, or a Home Assistant engine such as Whisper. The microphone needs https:// or localhost. | Dictate instead of typing. Browsers block the microphone on a plain http:// address. |
+| **Fallback speech recognition** | Automatic (default), None, or a Home Assistant speech-to-text engine. Used only while Speech to text is the browser and the browser cannot dictate (Brave, no Web Speech API, recognizer errors). Automatic picks a local engine such as faster-whisper (Wyoming) first. | Dictation keeps working in Brave: the chat records the microphone and the HA engine writes the text. The switch is remembered in that browser. |
 | **Text to speech** | Piper, Google Translate, or a voice from an OpenAI-style agent. The speaker button works on http:// too. Off leaves replies as text. | Hear replies. OpenAI-style voices follow the language of the reply (German, French, and others). |
 | **Speak replies automatically** | Off by default. When a voice is selected, each reply is read as it arrives. | Hands-free. Off still leaves the speaker button. |
 | **Natural speech for text to speech** | On by default. Removes formatting such as lists, links, and symbols before reading. | Sounds like a person talking instead of reading out punctuation. |

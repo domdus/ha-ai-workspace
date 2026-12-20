@@ -6,12 +6,14 @@
         "description": "Gemeinsame Chat-Einstellungen. Als Nächstes legst du deinen ersten Assistenten (Cursor, OpenAI, Ollama und andere) auf der Integrationsseite an.",
         "data": {
           "stt_engine": "Sprache zu Text",
+          "stt_fallback": "Ersatz-Spracherkennung",
           "tts_engine": "Text zu Sprache",
           "speak_replies": "Antworten automatisch vorlesen",
           "tts_natural": "Natürliche Sprache für Text-zu-Sprache"
         },
         "data_description": {
           "stt_engine": "Browser-Diktat braucht eine sichere Seite (https). Oder wähle unter Einstellungen eine Home-Assistant-Sprache-zu-Text-Engine. Der Browser muss das Mikrofon erlauben.",
+          "stt_fallback": "Greift, wenn „Sprache zu Text“ auf Browser steht und der Browser nicht diktieren kann (z. B. Brave). Automatisch nimmt zuerst eine lokale Engine wie faster-whisper.",
           "tts_engine": "Piper, Google Translate oder eine Stimme von einem deiner KI-Assistenten. Aus: Antworten nur als Text.",
           "speak_replies": "Wenn eine Stimme gewählt ist, wird jede Antwort vorgelesen. Aus lässt die Lautsprecher-Schaltfläche zum selbst Abspielen.",
           "tts_natural": "Standard an. Entfernt Formatierung, damit Vorlesen natürlich klingt. Aus liest die Nachricht wörtlich vor."
@@ -151,12 +153,14 @@
         "description": "Gemeinsame Chat-Einstellungen. Verbindungen und Assistenten fügst du über die Schaltflächen auf der AI-Workspace-Integrationsseite hinzu.",
         "data": {
           "stt_engine": "Sprache zu Text",
+          "stt_fallback": "Ersatz-Spracherkennung",
           "tts_engine": "Text zu Sprache",
           "speak_replies": "Antworten automatisch vorlesen",
           "tts_natural": "Natürliche Sprache für Text-zu-Sprache"
         },
         "data_description": {
           "stt_engine": "Browser-Diktat braucht eine sichere Seite (https). Oder wähle unter Einstellungen eine Home-Assistant-Sprache-zu-Text-Engine. Der Browser muss das Mikrofon erlauben.",
+          "stt_fallback": "Greift, wenn „Sprache zu Text“ auf Browser steht und der Browser nicht diktieren kann (z. B. Brave). Automatisch nimmt zuerst eine lokale Engine wie faster-whisper.",
           "tts_engine": "Piper, Google Translate oder eine Stimme von einem deiner KI-Assistenten. Aus: Antworten nur als Text.",
           "speak_replies": "Wenn eine Stimme gewählt ist, wird jede Antwort vorgelesen. Aus lässt die Lautsprecher-Schaltfläche zum selbst Abspielen.",
           "tts_natural": "Standard an. Entfernt Formatierung, damit Vorlesen natürlich klingt. Aus liest die Nachricht wörtlich vor."
@@ -782,6 +786,12 @@
         "off": "Aus",
         "notification": "Benachrichtigung",
         "push": "Benachrichtigung + Push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatisch",
+        "none": "Keine"
       }
     }
   },

@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b4
+
+- **Dictation fallback**: with Speech to text = Browser, browsers that cannot dictate (Brave, no Web Speech API, recognizer errors such as `network`/`service-not-allowed`, or no result) now record the microphone and use a Home Assistant speech-to-text engine instead. The switch is remembered in that browser; a one-time hint names the engine. Microphone permission errors still show the permission hint.
+- New option **Fallback speech recognition** next to Speech to text: Automatic (default, local engines like faster-whisper/Wyoming first), None, or a specific HA engine. 15 languages.
+- Recorded audio reaches HA engines as 16 kHz, 16-bit mono PCM with matching metadata (resampled if needed; webm/ogg via ffmpeg). Fixes chosen HA engines such as Wyoming getting 48 kHz audio with a WAV header.
+- Runtime unchanged (stays **1.6.6b2**).
+
 ## 1.6.6b3
 
 - Fix for 1.6.6b2 (hassfest failed; sign-in step links moved into description placeholders); removed the unused `/api/oauth/usage` parser. Install this instead of 1.6.6b2. Runtime stays **1.6.6b2**.

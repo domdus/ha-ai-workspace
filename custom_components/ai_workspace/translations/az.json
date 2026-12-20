@@ -6,12 +6,14 @@
         "description": "Söhbət üçün ümumi ayarlar. Sonra inteqrasiya səhifəsindən ilk köməkçinizi (Cursor, OpenAI, Ollama və digərləri) əlavə edin.",
         "data": {
           "stt_engine": "Nitqdən mətnə",
+          "stt_fallback": "Ehtiyat nitq tanıma",
           "tts_engine": "Mətndən nitqə",
           "speak_replies": "Cavabları avtomatik oxu",
           "tts_natural": "Mətndən nitqə üçün təbii nitq"
         },
         "data_description": {
           "stt_engine": "Brauzer diktəsi təhlükəsiz sayt (https) tələb edir. Və ya Ayarlar altında Home Assistant nitqdən-mətnə mühərriki seçin. Brauzer mikrofona icazə verməlidir.",
+          "stt_fallback": "“Nitqdən mətnə” brauzerdirsə və brauzer diktə edə bilmirsə (məsələn, Brave) istifadə olunur. Avtomatik əvvəlcə faster-whisper kimi yerli mühərriki seçir.",
           "tts_engine": "Piper, Google Translate və ya AI köməkçilərinizdən birinin səsi. Sönülü cavabları yalnız mətn kimi saxlayır.",
           "speak_replies": "Səs seçilibsə, hər cavab gələn kimi oxunur. Sönülü səsucaldan düyməsini saxlayır ki, cavabı özünüz oxudasınız.",
           "tts_natural": "Defolt olaraq açıqdır. Səsləndirmə təbii olsun deyə formatlaşdırmanı silir. Sönülü mesajı olduğu kimi oxuyur."
@@ -151,12 +153,14 @@
         "description": "Ümumi söhbət ayarları. Bağlantıları və köməkçiləri AI Workspace inteqrasiya səhifəsindəki düymələrlə əlavə edin.",
         "data": {
           "stt_engine": "Nitqdən mətnə",
+          "stt_fallback": "Ehtiyat nitq tanıma",
           "tts_engine": "Mətndən nitqə",
           "speak_replies": "Cavabları avtomatik oxu",
           "tts_natural": "Mətndən nitqə üçün təbii nitq"
         },
         "data_description": {
           "stt_engine": "Brauzer diktəsi təhlükəsiz sayt (https) tələb edir. Və ya Ayarlar altında Home Assistant nitqdən-mətnə mühərriki seçin. Brauzer mikrofona icazə verməlidir.",
+          "stt_fallback": "“Nitqdən mətnə” brauzerdirsə və brauzer diktə edə bilmirsə (məsələn, Brave) istifadə olunur. Avtomatik əvvəlcə faster-whisper kimi yerli mühərriki seçir.",
           "tts_engine": "Piper, Google Translate və ya AI köməkçilərinizdən birinin səsi. Sönülü cavabları yalnız mətn kimi saxlayır.",
           "speak_replies": "Səs seçilibsə, hər cavab gələn kimi oxunur. Sönülü səsucaldan düyməsini saxlayır ki, cavabı özünüz oxudasınız.",
           "tts_natural": "Defolt olaraq açıqdır. Səsləndirmə təbii olsun deyə formatlaşdırmanı silir. Sönülü mesajı olduğu kimi oxuyur."
@@ -782,6 +786,12 @@
         "off": "Söndürülüb",
         "notification": "Bildiriş",
         "push": "Bildiriş + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Avtomatik",
+        "none": "Heç biri"
       }
     }
   },

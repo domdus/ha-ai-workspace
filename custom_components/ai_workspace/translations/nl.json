@@ -6,12 +6,14 @@
         "description": "Gedeelde chatinstellingen. Voeg daarna je eerste assistent toe (Cursor, OpenAI, Ollama en andere) via de integratiepagina.",
         "data": {
           "stt_engine": "Spraak naar tekst",
+          "stt_fallback": "Reserve-spraakherkenning",
           "tts_engine": "Tekst naar spraak",
           "speak_replies": "Antwoorden automatisch voorlezen",
           "tts_natural": "Natuurlijke spraak voor tekst naar spraak"
         },
         "data_description": {
           "stt_engine": "Browserdictatie heeft een beveiligde site (https) nodig. Of kies onder Instellingen een Home Assistant-spraak-naar-tekst-engine. De browser moet de microfoon toestaan.",
+          "stt_fallback": "Wordt gebruikt als ‘Spraak naar tekst’ op browser staat en de browser niet kan dicteren (bijvoorbeeld Brave). Automatisch kiest eerst een lokale engine zoals faster-whisper.",
           "tts_engine": "Piper, Google Translate of een stem van een van je AI-assistenten. Uit laat antwoorden alleen als tekst.",
           "speak_replies": "Als er een stem is gekozen, wordt elk antwoord voorgelezen zodra het binnenkomt. Uit laat de luidsprekerknop om zelf af te spelen.",
           "tts_natural": "Standaard aan. Verwijdert opmaak zodat voorlezen natuurlijk klinkt. Uit leest het bericht letterlijk voor."
@@ -151,12 +153,14 @@
         "description": "Gedeelde chatinstellingen. Voeg verbindingen en assistenten toe met de knoppen op de pagina van de AI Workspace-integratie.",
         "data": {
           "stt_engine": "Spraak naar tekst",
+          "stt_fallback": "Reserve-spraakherkenning",
           "tts_engine": "Tekst naar spraak",
           "speak_replies": "Antwoorden automatisch voorlezen",
           "tts_natural": "Natuurlijke spraak voor tekst naar spraak"
         },
         "data_description": {
           "stt_engine": "Browserdictatie heeft een beveiligde site (https) nodig. Of kies onder Instellingen een Home Assistant-spraak-naar-tekst-engine. De browser moet de microfoon toestaan.",
+          "stt_fallback": "Wordt gebruikt als ‘Spraak naar tekst’ op browser staat en de browser niet kan dicteren (bijvoorbeeld Brave). Automatisch kiest eerst een lokale engine zoals faster-whisper.",
           "tts_engine": "Piper, Google Translate of een stem van een van je AI-assistenten. Uit laat antwoorden alleen als tekst.",
           "speak_replies": "Als er een stem is gekozen, wordt elk antwoord voorgelezen zodra het binnenkomt. Uit laat de luidsprekerknop om zelf af te spelen.",
           "tts_natural": "Standaard aan. Verwijdert opmaak zodat voorlezen natuurlijk klinkt. Uit leest het bericht letterlijk voor."
@@ -782,6 +786,12 @@
         "off": "Uit",
         "notification": "Melding",
         "push": "Melding + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatisch",
+        "none": "Geen"
       }
     }
   },

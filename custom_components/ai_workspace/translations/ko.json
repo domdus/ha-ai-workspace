@@ -6,12 +6,14 @@
         "description": "채팅의 공통 설정입니다. 다음으로 통합구성요소 페이지에서 첫 번째 어시스턴트(Cursor, OpenAI, Ollama 등)를 추가하세요.",
         "data": {
           "stt_engine": "음성을 텍스트로",
+          "stt_fallback": "대체 음성 인식",
           "tts_engine": "텍스트를 음성으로",
           "speak_replies": "답변 자동 읽기",
           "tts_natural": "텍스트 음성 변환의 자연스러운 말하기"
         },
         "data_description": {
           "stt_engine": "브라우저 받아쓰기는 보안 사이트(https)가 필요합니다. 또는 설정에서 Home Assistant 음성-텍스트 엔진을 선택하세요. 브라우저가 마이크를 허용해야 합니다.",
+          "stt_fallback": "‘음성을 텍스트로’가 브라우저이고 브라우저가 받아쓰기를 할 수 없을 때(예: Brave) 사용됩니다. 자동은 faster-whisper 같은 로컬 엔진을 먼저 선택합니다.",
           "tts_engine": "Piper, Google Translate 또는 AI 어시스턴트의 음성입니다. 끄면 답변은 텍스트로만 남습니다.",
           "speak_replies": "음성이 선택되어 있으면 답변이 도착하는 대로 읽어 줍니다. 끄면 스피커 버튼으로 직접 재생할 수 있습니다.",
           "tts_natural": "기본값은 켜짐입니다. 서식을 제거해 읽기가 자연스럽게 들립니다. 끄면 메시지를 적힌 그대로 읽습니다."
@@ -151,12 +153,14 @@
         "description": "채팅의 공통 설정입니다. AI Workspace 통합구성요소 페이지의 버튼으로 연결과 어시스턴트를 추가하세요.",
         "data": {
           "stt_engine": "음성을 텍스트로",
+          "stt_fallback": "대체 음성 인식",
           "tts_engine": "텍스트를 음성으로",
           "speak_replies": "답변 자동 읽기",
           "tts_natural": "텍스트 음성 변환의 자연스러운 말하기"
         },
         "data_description": {
           "stt_engine": "브라우저 받아쓰기는 보안 사이트(https)가 필요합니다. 또는 설정에서 Home Assistant 음성-텍스트 엔진을 선택하세요. 브라우저가 마이크를 허용해야 합니다.",
+          "stt_fallback": "‘음성을 텍스트로’가 브라우저이고 브라우저가 받아쓰기를 할 수 없을 때(예: Brave) 사용됩니다. 자동은 faster-whisper 같은 로컬 엔진을 먼저 선택합니다.",
           "tts_engine": "Piper, Google Translate 또는 AI 어시스턴트의 음성입니다. 끄면 답변은 텍스트로만 남습니다.",
           "speak_replies": "음성이 선택되어 있으면 답변이 도착하는 대로 읽어 줍니다. 끄면 스피커 버튼으로 직접 재생할 수 있습니다.",
           "tts_natural": "기본값은 켜짐입니다. 서식을 제거해 읽기가 자연스럽게 들립니다. 끄면 메시지를 적힌 그대로 읽습니다."
@@ -782,6 +786,12 @@
         "off": "끄기",
         "notification": "알림",
         "push": "알림 + 푸시"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "자동",
+        "none": "없음"
       }
     }
   },

@@ -6,6 +6,7 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
+const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
 const {
   MAX_ATTACH,
   MAX_QUEUE,
@@ -5514,7 +5515,16 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelLists = new Map();
   // Default model per agent from its loaded list (the swipe preview shows it without a request).
   const modelDefaults = new Map();
-  let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
+  let voice = {
+    dictate: true,
+    stt: "browser",
+    sttFallback: "",
+    sttFallbackName: "",
+    speak: false,
+    tts: false,
+    ttsHeavy: false,
+    ttsNatural: true,
+  };
   let turnHasHistory = false;
   const chatHistory = createHistoryState();
   let historyLoadMoreEl = null;
@@ -7129,6 +7139,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let dictationEpoch = 0;
   let listening = false;
   let dictation = null;
+  // This page switched browser dictation to the HA fallback engine (stt_fallback.js).
+  let sttFallbackOn = false;
 
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -7434,8 +7446,48 @@ export async function mountAiWorkspace(root, options = {}) {
     }, 6000);
   }
 
+  function storage() {
+    try {
+      return window.localStorage;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  // Browser dictation is set, but this browser cannot do it: record for the HA engine instead.
+  function useSttFallback() {
+    if (voice.stt && voice.stt !== "browser") return false;
+    if (sttFallbackOn) return true;
+    const reason = fallbackReason({
+      engine: voice.sttFallback,
+      Recognition: SpeechRecognitionAPI,
+      nav: navigator,
+      storage: storage(),
+    });
+    if (!reason) return false;
+    switchToSttFallback(reason);
+    return true;
+  }
+
+  function switchToSttFallback(reason) {
+    sttFallbackOn = true;
+    rememberFallback(storage(), reason);
+    if (!takeHint(storage()) || !bannerEl) return;
+    bannerEl.classList.add("mic-help");
+    bannerEl.hidden = false;
+    bannerEl.textContent = t("stt_fallback_hint").replace("{engine}", voice.sttFallbackName || voice.sttFallback);
+    if (micNoticeTimer) clearTimeout(micNoticeTimer);
+    micNoticeTimer = window.setTimeout(() => {
+      clearMicHelp();
+    }, 6000);
+  }
+
   function startSpeech() {
     if (!primaryMicButton()) return;
+    if (useSttFallback()) {
+      startEngineSpeech().catch(() => showMicHelp());
+      return;
+    }
     if (!SpeechRecognitionAPI || !window.isSecureContext) {
       showMicHelp();
       return;
@@ -7460,6 +7512,17 @@ export async function mountAiWorkspace(root, options = {}) {
           for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
         },
         onFail: showMicHelp,
+        unavailable: errorNeedsFallback,
+        // Only with an HA engine to switch to; without one a failing browser keeps its old behaviour.
+        onUnavailable: (reason) => {
+          if (!voice.sttFallback) {
+            showMicHelp();
+            return;
+          }
+          switchToSttFallback(reason);
+          // Same tap, other path: start recording for the HA engine right away.
+          startEngineSpeech().catch(() => showMicHelp());
+        },
       });
     }
     dictation.start();
@@ -7586,8 +7649,17 @@ export async function mountAiWorkspace(root, options = {}) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      ctx = new AudioContext();
-      const source = ctx.createMediaStreamSource(stream);
+      // 16 kHz is what HA speech engines (Wyoming faster-whisper) take; the server converts
+      // anything else, and browsers that cannot record at 16 kHz use their own rate.
+      let source;
+      try {
+        ctx = new AudioContext({ sampleRate: 16000 });
+        source = ctx.createMediaStreamSource(stream);
+      } catch (_err) {
+        ctx?.close().catch(() => {});
+        ctx = new AudioContext();
+        source = ctx.createMediaStreamSource(stream);
+      }
       const proc = ctx.createScriptProcessor(4096, 1, 1);
       const gain = ctx.createGain();
       gain.gain.value = 0;
@@ -7631,22 +7703,39 @@ export async function mountAiWorkspace(root, options = {}) {
       showMicHelp();
       return;
     }
-    const response = await apiFetch(`${API}/stt`, {
-      method: "POST",
-      headers: { "Content-Type": "audio/wav", "X-Speech-Language": speechLanguage() },
-      body: wav,
-    });
+    let response = null;
+    try {
+      response = await apiFetch(`${API}/stt`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav", "X-Speech-Language": speechLanguage() },
+        body: wav,
+      });
+    } catch (_err) {
+      response = null;
+    }
     if (!response?.ok) {
-      showMicHelp();
+      // The microphone worked; the engine did not (not "microphone blocked").
+      if (epoch === dictationEpoch) showSttFailed();
       return;
     }
-    const body = await response.json();
+    const body = await response.json().catch(() => ({}));
     const said = String(body.text || "").trim();
     // Sent (or the chat changed) while the text was being recognized: not for this composer.
     if (!said || epoch !== dictationEpoch) return;
     const base = messageEl.value.trim();
     setComposerText([base, said].filter(Boolean).join(" "));
     resizeComposer();
+  }
+
+  function showSttFailed() {
+    if (!bannerEl) return;
+    bannerEl.classList.add("mic-help");
+    bannerEl.hidden = false;
+    bannerEl.textContent = t("stt_failed");
+    if (micNoticeTimer) clearTimeout(micNoticeTimer);
+    micNoticeTimer = window.setTimeout(() => {
+      clearMicHelp();
+    }, 6000);
   }
 
   function showSpeakHelp() {
@@ -8295,6 +8384,8 @@ export async function mountAiWorkspace(root, options = {}) {
         voice = {
           dictate: show,
           stt: body.stt || "browser",
+          sttFallback: String(body.stt_fallback || ""),
+          sttFallbackName: String(body.stt_fallback_name || ""),
           speak: body.speak === true,
           tts: Boolean(body.tts) && body.tts !== "off",
           ttsHeavy: body.tts_heavy === true,
@@ -9680,7 +9771,8 @@ export async function mountAiWorkspace(root, options = {}) {
     event.stopPropagation();
     const engine = voice.stt && voice.stt !== "browser";
     if (listening) {
-      if (engine) finishEngineSpeech();
+      // Recording for an HA engine (chosen, or the browser fallback): stop and transcribe.
+      if (capture) finishEngineSpeech();
       else stopSpeech();
       return;
     }

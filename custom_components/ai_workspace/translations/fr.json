@@ -6,12 +6,14 @@
         "description": "Réglages communs du chat. Ensuite, ajoutez votre premier assistant (Cursor, OpenAI, Ollama et d'autres) depuis la page de l'intégration.",
         "data": {
           "stt_engine": "Parole vers texte",
+          "stt_fallback": "Reconnaissance vocale de secours",
           "tts_engine": "Texte vers parole",
           "speak_replies": "Lire les réponses automatiquement",
           "tts_natural": "Voix naturelle pour le texte vers parole"
         },
         "data_description": {
           "stt_engine": "La dictée du navigateur nécessite un site sécurisé (https). Ou choisissez un moteur parole vers texte de Home Assistant sous Paramètres. Le navigateur doit autoriser le microphone.",
+          "stt_fallback": "Utilisée lorsque « Parole vers texte » est le navigateur et que celui-ci ne peut pas dicter (par exemple Brave). Automatique choisit d’abord un moteur local comme faster-whisper.",
           "tts_engine": "Piper, Google Translate, ou une voix d'un de vos assistants IA. Désactivé laisse les réponses en texte uniquement.",
           "speak_replies": "Quand une voix est choisie, chaque réponse est lue dès qu'elle arrive. Désactivé garde le bouton haut-parleur pour la lire vous-même.",
           "tts_natural": "Activé par défaut. Retire la mise en forme pour que la lecture sonne naturelle. Désactivé lit le message tel quel."
@@ -151,12 +153,14 @@
         "description": "Réglages communs du chat. Ajoutez des connexions et des assistants avec les boutons de la page d'intégration AI Workspace.",
         "data": {
           "stt_engine": "Parole vers texte",
+          "stt_fallback": "Reconnaissance vocale de secours",
           "tts_engine": "Texte vers parole",
           "speak_replies": "Lire les réponses automatiquement",
           "tts_natural": "Voix naturelle pour le texte vers parole"
         },
         "data_description": {
           "stt_engine": "La dictée du navigateur nécessite un site sécurisé (https). Ou choisissez un moteur parole vers texte de Home Assistant sous Paramètres. Le navigateur doit autoriser le microphone.",
+          "stt_fallback": "Utilisée lorsque « Parole vers texte » est le navigateur et que celui-ci ne peut pas dicter (par exemple Brave). Automatique choisit d’abord un moteur local comme faster-whisper.",
           "tts_engine": "Piper, Google Translate, ou une voix d'un de vos assistants IA. Désactivé laisse les réponses en texte uniquement.",
           "speak_replies": "Quand une voix est choisie, chaque réponse est lue dès qu'elle arrive. Désactivé garde le bouton haut-parleur pour la lire vous-même.",
           "tts_natural": "Activé par défaut. Retire la mise en forme pour que la lecture sonne naturelle. Désactivé lit le message tel quel."
@@ -782,6 +786,12 @@
         "off": "Désactivé",
         "notification": "Notification",
         "push": "Notification + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatique",
+        "none": "Aucune"
       }
     }
   },

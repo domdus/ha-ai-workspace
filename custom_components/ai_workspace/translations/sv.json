@@ -6,12 +6,14 @@
         "description": "Gemensamma chattinställningar. Lägg sedan till din första assistent (Cursor, OpenAI, Ollama och andra) från integrationens sida.",
         "data": {
           "stt_engine": "Tal till text",
+          "stt_fallback": "Reservtaligenkänning",
           "tts_engine": "Text till tal",
           "speak_replies": "Läs upp svar automatiskt",
           "tts_natural": "Naturligt tal för text till tal"
         },
         "data_description": {
           "stt_engine": "Webbläsarens diktering kräver en säker webbplats (https). Eller välj en tal-till-text-motor från Home Assistant under Inställningar. Webbläsaren måste tillåta mikrofonen.",
+          "stt_fallback": "Används när ”Tal till text” är webbläsaren och webbläsaren inte kan diktera (till exempel Brave). Automatiskt väljer först en lokal motor som faster-whisper.",
           "tts_engine": "Piper, Google Translate eller en röst från en av dina AI-assistenter. Av lämnar svaren som enbart text.",
           "speak_replies": "När en röst är vald läses varje svar upp när det kommer. Av behåller högtalarknappen så att du kan spela upp ett svar själv.",
           "tts_natural": "På som standard. Tar bort formatering så att uppläsningen låter naturlig. Av läser meddelandet exakt som det är skrivet."
@@ -151,12 +153,14 @@
         "description": "Gemensamma chattinställningar. Lägg till anslutningar och assistenter med knapparna på AI Workspace-integrationens sida.",
         "data": {
           "stt_engine": "Tal till text",
+          "stt_fallback": "Reservtaligenkänning",
           "tts_engine": "Text till tal",
           "speak_replies": "Läs upp svar automatiskt",
           "tts_natural": "Naturligt tal för text till tal"
         },
         "data_description": {
           "stt_engine": "Webbläsarens diktering kräver en säker webbplats (https). Eller välj en tal-till-text-motor från Home Assistant under Inställningar. Webbläsaren måste tillåta mikrofonen.",
+          "stt_fallback": "Används när ”Tal till text” är webbläsaren och webbläsaren inte kan diktera (till exempel Brave). Automatiskt väljer först en lokal motor som faster-whisper.",
           "tts_engine": "Piper, Google Translate eller en röst från en av dina AI-assistenter. Av lämnar svaren som enbart text.",
           "speak_replies": "När en röst är vald läses varje svar upp när det kommer. Av behåller högtalarknappen så att du kan spela upp ett svar själv.",
           "tts_natural": "På som standard. Tar bort formatering så att uppläsningen låter naturlig. Av läser meddelandet exakt som det är skrivet."
@@ -782,6 +786,12 @@
         "off": "Av",
         "notification": "Avisering",
         "push": "Avisering + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatiskt",
+        "none": "Ingen"
       }
     }
   },

@@ -6,12 +6,14 @@
         "description": "Impostazioni condivise della chat. Poi aggiungi il primo assistente (Cursor, OpenAI, Ollama e altri) dalla pagina dell'integrazione.",
         "data": {
           "stt_engine": "Voce in testo",
+          "stt_fallback": "Riconoscimento vocale di riserva",
           "tts_engine": "Testo in voce",
           "speak_replies": "Leggi le risposte automaticamente",
           "tts_natural": "Voce naturale per il testo in voce"
         },
         "data_description": {
           "stt_engine": "La dettatura del browser richiede un sito sicuro (https). Oppure scegli un motore voce in testo di Home Assistant in Impostazioni. Il browser deve autorizzare il microfono.",
+          "stt_fallback": "Usato quando «Voce in testo» è il browser e il browser non può dettare (ad esempio Brave). Automatico sceglie prima un motore locale come faster-whisper.",
           "tts_engine": "Piper, Google Translate o una voce di uno dei tuoi assistenti IA. Disattivo lascia le risposte solo come testo.",
           "speak_replies": "Se è scelta una voce, ogni risposta viene letta appena arriva. Disattivo lascia il pulsante dell'altoparlante per riprodurla tu.",
           "tts_natural": "Attivo per impostazione predefinita. Rimuove la formattazione così la lettura suona naturale. Disattivo legge il messaggio esattamente come è scritto."
@@ -151,12 +153,14 @@
         "description": "Impostazioni condivise della chat. Aggiungi connessioni e assistenti con i pulsanti nella pagina dell'integrazione AI Workspace.",
         "data": {
           "stt_engine": "Voce in testo",
+          "stt_fallback": "Riconoscimento vocale di riserva",
           "tts_engine": "Testo in voce",
           "speak_replies": "Leggi le risposte automaticamente",
           "tts_natural": "Voce naturale per il testo in voce"
         },
         "data_description": {
           "stt_engine": "La dettatura del browser richiede un sito sicuro (https). Oppure scegli un motore voce in testo di Home Assistant in Impostazioni. Il browser deve autorizzare il microfono.",
+          "stt_fallback": "Usato quando «Voce in testo» è il browser e il browser non può dettare (ad esempio Brave). Automatico sceglie prima un motore locale come faster-whisper.",
           "tts_engine": "Piper, Google Translate o una voce di uno dei tuoi assistenti IA. Disattivo lascia le risposte solo come testo.",
           "speak_replies": "Se è scelta una voce, ogni risposta viene letta appena arriva. Disattivo lascia il pulsante dell'altoparlante per riprodurla tu.",
           "tts_natural": "Attivo per impostazione predefinita. Rimuove la formattazione così la lettura suona naturale. Disattivo legge il messaggio esattamente come è scritto."
@@ -782,6 +786,12 @@
         "off": "Disattivato",
         "notification": "Notifica",
         "push": "Notifica + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automatico",
+        "none": "Nessuno"
       }
     }
   },

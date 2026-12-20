@@ -6,12 +6,14 @@
         "description": "Ajustes compartidos del chat. Después, añade tu primer asistente (Cursor, OpenAI, Ollama y otros) desde la página de la integración.",
         "data": {
           "stt_engine": "Voz a texto",
+          "stt_fallback": "Reconocimiento de voz de respaldo",
           "tts_engine": "Texto a voz",
           "speak_replies": "Leer las respuestas automáticamente",
           "tts_natural": "Voz natural para texto a voz"
         },
         "data_description": {
           "stt_engine": "El dictado del navegador necesita un sitio seguro (https). O elige un motor de voz a texto de Home Assistant en Ajustes. El navegador debe permitir el micrófono.",
+          "stt_fallback": "Se usa cuando «Voz a texto» es el navegador y este no puede dictar (por ejemplo Brave). Automático elige primero un motor local como faster-whisper.",
           "tts_engine": "Piper, Google Translate o una voz de uno de tus asistentes de IA. Desactivado deja las respuestas solo como texto.",
           "speak_replies": "Si hay una voz elegida, cada respuesta se lee al llegar. Desactivado deja el botón del altavoz para reproducirla tú.",
           "tts_natural": "Activado por defecto. Quita el formato para que la lectura suene natural. Desactivado lee el mensaje tal cual."
@@ -151,12 +153,14 @@
         "description": "Ajustes compartidos del chat. Añade conexiones y asistentes con los botones de la página de la integración AI Workspace.",
         "data": {
           "stt_engine": "Voz a texto",
+          "stt_fallback": "Reconocimiento de voz de respaldo",
           "tts_engine": "Texto a voz",
           "speak_replies": "Leer las respuestas automáticamente",
           "tts_natural": "Voz natural para texto a voz"
         },
         "data_description": {
           "stt_engine": "El dictado del navegador necesita un sitio seguro (https). O elige un motor de voz a texto de Home Assistant en Ajustes. El navegador debe permitir el micrófono.",
+          "stt_fallback": "Se usa cuando «Voz a texto» es el navegador y este no puede dictar (por ejemplo Brave). Automático elige primero un motor local como faster-whisper.",
           "tts_engine": "Piper, Google Translate o una voz de uno de tus asistentes de IA. Desactivado deja las respuestas solo como texto.",
           "speak_replies": "Si hay una voz elegida, cada respuesta se lee al llegar. Desactivado deja el botón del altavoz para reproducirla tú.",
           "tts_natural": "Activado por defecto. Quita el formato para que la lectura suene natural. Desactivado lee el mensaje tal cual."
@@ -782,6 +786,12 @@
         "off": "Desactivado",
         "notification": "Notificación",
         "push": "Notificación + push"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Automático",
+        "none": "Ninguno"
       }
     }
   },

@@ -998,13 +998,17 @@ class UiView(HomeAssistantView):
         user = _signed_in(request)
         runtime = _runtime(_hass(request))
         settings = runtime["settings"]
-        from .voice import overlay_tts_heavy
+        from .voice import overlay_tts_heavy, stt_fallback_engine
 
+        fallback, fallback_name = stt_fallback_engine(_hass(request), settings)
         return self.json(
             {
                 "dictate": bool(settings.enable_dictate),
                 "allowed": bool(getattr(user, "is_admin", False) or settings.allow_users),
                 "stt": settings.stt_engine,
+                # HA engine the chat records with when the browser cannot dictate (Brave).
+                "stt_fallback": fallback,
+                "stt_fallback_name": fallback_name,
                 "tts": settings.tts_engine,
                 "speak": bool(settings.speak_replies),
                 "tts_heavy": overlay_tts_heavy(_hass(request), settings.tts_engine),
@@ -2841,13 +2845,13 @@ class SpeechView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         _user_id(request)
-        from .const import STT_BROWSER
-        from .voice import async_transcribe
+        from .voice import async_transcribe, recording_engine
 
         settings = _runtime(_hass(request))["settings"]
-        engine = str(settings.stt_engine or "")
-        if not engine or engine == STT_BROWSER:
-            raise web.HTTPBadRequest(text="Speech-to-text is set to the browser.")
+        # The chosen HA engine, or (browser dictation) the fallback engine for browsers without it.
+        engine = recording_engine(_hass(request), settings)
+        if not engine:
+            raise web.HTTPBadRequest(text="Speech-to-text is set to the browser and has no fallback engine.")
         audio = await request.read()
         if not audio:
             raise web.HTTPBadRequest(text="No audio.")

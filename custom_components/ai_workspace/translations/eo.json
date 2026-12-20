@@ -6,12 +6,14 @@
         "description": "Komunaj agordoj por la babilejo. Poste aldonu vian unuan asistanton (Cursor, OpenAI, Ollama kaj aliaj) de la paĝo de la integraĵo.",
         "data": {
           "stt_engine": "Parolo al teksto",
+          "stt_fallback": "Rezerva parolrekono",
           "tts_engine": "Teksto al parolo",
           "speak_replies": "Laŭtlegi respondojn aŭtomate",
           "tts_natural": "Natura parolo por teksto al parolo"
         },
         "data_description": {
           "stt_engine": "Foliumila dikto bezonas sekuran retejon (https). Aŭ elektu Home Assistant-motoron de parolo-al-teksto ĉe Agordoj. La foliumilo devas permesi la mikrofonon.",
+          "stt_fallback": "Uzata kiam „Parolo al teksto“ estas la retumilo kaj la retumilo ne povas dikti (ekzemple Brave). Aŭtomata unue elektas lokan motoron kiel faster-whisper.",
           "tts_engine": "Piper, Google Translate, aŭ voĉo de unu el viaj AI-asistantoj. Malŝalte lasas respondojn nur kiel tekston.",
           "speak_replies": "Kiam voĉo estas elektita, ĉiu respondo estas laŭtlegata tuj kiam ĝi alvenas. Malŝalte lasas la laŭtparolilan butonon por ludi respondon mem.",
           "tts_natural": "Defaŭlte ŝalta. Forigas formatadon por ke laŭtlego sonu nature. Malŝalte legas la mesaĝon ĝuste kiel skribite."
@@ -151,12 +153,14 @@
         "description": "Komunaj babilaj agordoj. Aldonu konektojn kaj asistantojn per la butonoj sur la integraĵa paĝo de AI Workspace.",
         "data": {
           "stt_engine": "Parolo al teksto",
+          "stt_fallback": "Rezerva parolrekono",
           "tts_engine": "Teksto al parolo",
           "speak_replies": "Laŭtlegi respondojn aŭtomate",
           "tts_natural": "Natura parolo por teksto al parolo"
         },
         "data_description": {
           "stt_engine": "Foliumila dikto bezonas sekuran retejon (https). Aŭ elektu Home Assistant-motoron de parolo-al-teksto ĉe Agordoj. La foliumilo devas permesi la mikrofonon.",
+          "stt_fallback": "Uzata kiam „Parolo al teksto“ estas la retumilo kaj la retumilo ne povas dikti (ekzemple Brave). Aŭtomata unue elektas lokan motoron kiel faster-whisper.",
           "tts_engine": "Piper, Google Translate, aŭ voĉo de unu el viaj AI-asistantoj. Malŝalte lasas respondojn nur kiel tekston.",
           "speak_replies": "Kiam voĉo estas elektita, ĉiu respondo estas laŭtlegata tuj kiam ĝi alvenas. Malŝalte lasas la laŭtparolilan butonon por ludi respondon mem.",
           "tts_natural": "Defaŭlte ŝalta. Forigas formatadon por ke laŭtlego sonu nature. Malŝalte legas la mesaĝon ĝuste kiel skribite."
@@ -782,6 +786,12 @@
         "off": "Malŝaltita",
         "notification": "Sciigo",
         "push": "Sciigo + puŝo"
+      }
+    },
+    "stt_fallback": {
+      "options": {
+        "auto": "Aŭtomata",
+        "none": "Neniu"
       }
     }
   },
