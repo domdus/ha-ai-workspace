@@ -5,15 +5,16 @@ without a key of its own) pays with a subscription plan (plan limits in the chat
 API key (cost in $). Per engine:
 
     {"kind": "subscription" | "api_key" | None,   # None: no credential at all
-     "source": "signed-in" | "env-plan" | "env-api" | "auth-json" | "none",
+     "source": "signed-in" | "legacy" | "env-plan" | "env-api" | "auth-json" | "none",
      "id": "c0123..." | ""}                        # credential_id of a subscription, "" otherwise
 
 The order below is the order the engine really uses at run time, because the Runtime hands exactly one
 credential to it and blanks the others:
 
-- Claude: "Sign in with Claude" (Plan token in the data folder) > CLAUDE_CODE_OAUTH_TOKEN >
-  ANTHROPIC_API_KEY. Claude Code itself would prefer ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN over an
-  OAuth token, so claude_subprocess_env sets only the chosen one and empties the others.
+- Claude: Claude Code's own sign-in ("signed-in", claude auth login; the CLI keeps it) > an old Plan
+  token from before 1.6.6b2 ("legacy") > CLAUDE_CODE_OAUTH_TOKEN > ANTHROPIC_API_KEY. Claude Code itself
+  would prefer ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN over its stored login, so claude_subprocess_env
+  sets only the chosen one and empties the others.
 - Codex: auth.json in CODEX_HOME (Sign in with ChatGPT; or an API key stored there by `codex login
   --with-api-key`) > OPENAI_API_KEY / CODEX_API_KEY. The environment keys never reach the Codex
   process (codex_login.SECRET_ENV); the Runtime logs in with the key only when there is no auth.json.
@@ -33,10 +34,14 @@ def _row(kind: str | None, source: str, ident: str = "") -> dict[str, Any]:
 
 
 def claude_credential(settings: Settings) -> dict[str, Any]:
-    from app.providers.claude import is_plan_token, signed_in_token
+    from app.providers.claude import CLI_LOGIN, cli_login_kind, is_plan_token, plan_credential_id, signed_in_token
 
+    kind = cli_login_kind(settings)
+    if kind:
+        # Claude Code's own sign-in: the id comes from the account e-mail `claude auth status` reports.
+        return _row("subscription" if kind == "plan" else "api_key", "signed-in", plan_credential_id(settings, CLI_LOGIN))
     for source, value in (
-        ("signed-in", signed_in_token(settings)),
+        ("legacy", signed_in_token(settings)),
         ("env-plan", (settings.claude_oauth_token or "").strip()),
         ("env-api", (settings.anthropic_api_key or "").strip()),
     ):

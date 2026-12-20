@@ -16,7 +16,8 @@
 A login is: {id, engine, flow, status, url, user_code?, expires_in?, error?}. status is one of
 starting, awaiting_code, verifying, succeeded, failed, cancelled, expired.
 
-Stored credentials live in the runtime's data folder (owner-only files), not in Home Assistant.
+Stored credentials live in the runtime's data folder, not in Home Assistant. Claude's is kept by the
+unmodified Claude Code CLI itself (Anthropic's rules: no third party may hold Claude.ai credentials).
 """
 
 from __future__ import annotations
@@ -110,7 +111,11 @@ class CursorAuth(EngineAuth):
 
 
 class ClaudeAuth(EngineAuth):
-    """Claude Code's plan OAuth through `claude setup-token`, headless (paste-back code)."""
+    """Claude Code's own sign-in: ``claude auth login`` headless (paste-back code), see app.claude_login.
+
+    The CLI stores and refreshes the login in the Runtime's Claude config folder. This class only relays
+    the link and the code, and reports what ``claude auth status`` says (never a token).
+    """
 
     name = "claude"
     flow = "paste_code"
@@ -120,35 +125,43 @@ class ClaudeAuth(EngineAuth):
         if manager is None:
             from app.claude_login import LoginManager
 
-            manager = LoginManager()
+            manager = LoginManager(settings.claude_config_dir)
         self.manager = manager
 
     def _login(self, login) -> dict[str, Any]:
         return {**login.as_dict(), "engine": self.name, "flow": self.flow}
 
     def status(self) -> dict[str, Any]:
-        from app.claude_login import token_info
+        from app.claude_login import cli_status
         from app.providers.claude import auth_mode, credential_source, runtime_credential
 
         credential = runtime_credential(self.settings)
         source = credential_source(self.settings)
-        signed_in = token_info(self.settings.claude_token_path)
+        cli = cli_status(self.settings) or {}
         pending = self.manager.current()
+        signed_in = None
+        if cli.get("logged_in"):
+            # Only what `claude auth status` prints and is not secret.
+            signed_in = {key: cli.get(key) for key in ("method", "email", "org", "plan", "expires_at") if cli.get(key)}
+            signed_in["by"] = "claude-code"
         return {
             "engine": self.name,
             "ready": bool(credential),
             "credential": source,
             # plan | api: how the runtime bills Claude with its own credential.
-            "kind": auth_mode(credential) if credential else None,
+            "kind": auth_mode(credential, self.settings) if credential else None,
             # subscription | api_key with its source: what Home Assistant bills a runtime agent by.
             "runtime_credential": _runtime_credential("claude", self.settings),
             "signed_in": signed_in,
-            # Up to 1.6.0b11 a Plan token in the App options won over a sign-in. Now a sign-in always
-            # wins over the runtime's environment, so nothing overrides it. Kept for older integrations.
+            # 1.6.6b2: an old Plan token (setup-token, from before Claude Code's own login) is in use.
+            # It keeps working; Home Assistant asks to sign in again.
+            "legacy": source == "legacy",
             "overridden": False,
             "login": {
                 "supported": True,
                 "flow": self.flow,
+                # 1.6.6b2: the CLI's own `claude auth login`; nothing of the login reaches Home Assistant.
+                "method": "claude-code",
                 "available": self.manager.available(),
                 "pending": self._login(pending) if pending else None,
             },
@@ -161,7 +174,7 @@ class ClaudeAuth(EngineAuth):
             login = await self.manager.start()
         except LoginError as exc:
             raise _error(exc.key) from None
-        logger.info("Claude sign-in started")
+        logger.info("Claude sign-in started (claude auth login)")
         return self._login(login)
 
     def get(self, login_id: str, wait: int = 0) -> dict[str, Any]:
@@ -176,29 +189,33 @@ class ClaudeAuth(EngineAuth):
         return self._login(login)
 
     async def submit(self, login_id: str, code: str) -> dict[str, Any]:
-        from app.claude_login import LoginError, save_token
+        from app.claude_login import LoginError, after_login
 
         try:
-            token = await self.manager.finish(login_id, code)
+            login = await self.manager.finish(login_id, code)
         except LoginError as exc:
             raise _error(exc.key) from None
-        try:
-            save_token(self.settings.claude_token_path, token)
-        except (LoginError, OSError):
-            logger.error("Claude sign-in finished but the token could not be saved")
-            raise _error("login_failed") from None
-        logger.info("Claude sign-in finished; Plan token saved")
-        login = self.manager.get(login_id)
+        status = await asyncio.to_thread(after_login, self.settings)
+        if not (status or {}).get("logged_in"):
+            logger.warning("claude auth login ended but Claude Code reports no sign-in")
+            raise _error("login_failed")
+        logger.info("Claude sign-in finished; Claude Code keeps the login")
         return {**self._login(login), "auth": self.status()}
 
     def cancel(self, login_id: str) -> bool:
         return self.manager.cancel(login_id)
 
-    def logout(self) -> bool:
-        from app.claude_login import forget_token
+    async def logout(self) -> bool:
+        from app.claude_login import STATUS, cli_logout, cli_status, retire_legacy
 
         self.manager.close()
-        removed = forget_token(self.settings.claude_token_path)
+        was_signed_in = bool((cli_status(self.settings, fresh=True) or {}).get("logged_in"))
+        removed = False
+        if was_signed_in:
+            removed = await asyncio.to_thread(cli_logout, self.manager.cli(), self.settings.claude_config_dir)
+        # An old Plan token goes too: signing out means no Claude plan on this Runtime.
+        removed = retire_legacy(self.settings) or removed
+        STATUS.invalidate()
         if removed:
             logger.info("Claude sign-in removed")
         return removed

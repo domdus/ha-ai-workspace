@@ -260,6 +260,8 @@ async def lifespan(app: FastAPI):
         logger.info("cursor runtime model=%s mcp_config=%s", settings.model, settings.mcp_config_path)
         if settings.cursor_api_key:
             app.state.warmup = asyncio.create_task(runtime.warm())
+        # Ask Claude Code once whether it is signed in, so the first chat or health call does not wait.
+        app.state.claude_status = asyncio.create_task(asyncio.to_thread(_claude_status, settings))
     app.state.runtime = runtime
     try:
         yield
@@ -273,6 +275,15 @@ async def lifespan(app: FastAPI):
         await aclose_engines(getattr(app.state, "auth", None))
         if runtime is not None:
             await runtime.aclose()
+
+
+def _claude_status(settings: Settings) -> None:
+    from app.claude_login import cli_status
+
+    try:
+        cli_status(settings)
+    except Exception:  # noqa: BLE001 - only a warm-up
+        logger.debug("claude auth status warm-up failed", exc_info=True)
 
 
 async def _with_legacy_options(app: FastAPI, settings: Settings) -> Settings:
@@ -357,8 +368,8 @@ def health(request: Request) -> dict:
         # where it comes from and a non-secret ID. Home Assistant shows plan limits for a runtime
         # agent only when its engine reports "subscription" here (app.credentials).
         "credentials": _credentials(settings),
-        # 1.6.0b7/b8 agent forms offer "Sign in with Claude" only when the runtime can run it.
-        "claude_login": _login_manager(request.app).available(),
+        # 1.6.0b7/b8 agent forms offered a sign-in that returned the token; that API is gone (1.6.6b2).
+        "claude_login": False,
         # Engines with a plan sign-in at /api/auth/{engine}/login (details need the runtime token).
         "login": _login_engines(request),
         "token_required": bool(settings.runtime_token) or not settings.open_without_token(),
@@ -377,53 +388,8 @@ def _credentials(settings: Settings) -> dict:
         return {}
 
 
-def _login_manager(app: FastAPI):
-    """The Claude sign-in of /api/auth/claude: the 1.6.0b7 endpoints below share it (one sign-in at a time)."""
-    from app.auth import engines_for
-
-    return engines_for(app)["claude"].manager
-
-
-class ClaudeLoginCode(BaseModel):
-    code: str = Field(default="", max_length=512)
-
-
-def _login_failed(exc) -> JSONResponse:
-    status = {"cli_missing": 501, "expired": 410, "bad_code": 400, "code_rejected": 400}.get(exc.key, 502)
-    return JSONResponse({"detail": exc.key}, status_code=status)
-
-
-# 1.6.0b7/b8 integrations: the Plan token goes back to Home Assistant and is saved on the agent.
-# Newer agent forms use /api/auth/claude (app.auth), where the runtime keeps the token itself.
-@router.post("/api/claude/login")
-async def claude_login_start(request: Request):
-    """Start `claude setup-token` and return its sign-in link."""
-    from app.claude_login import LoginError
-
-    try:
-        login = await _login_manager(request.app).start()
-    except LoginError as exc:
-        logger.warning("Claude sign-in could not start: %s", exc.key)
-        return _login_failed(exc)
-    return {"id": login.id, "url": login.link}
-
-
-@router.post("/api/claude/login/{login_id}")
-async def claude_login_finish(login_id: str, body: ClaudeLoginCode, request: Request):
-    """Hand over the code from Anthropic's page; returns the Claude Plan token. Never logged."""
-    from app.claude_login import LoginError
-
-    try:
-        token = await _login_manager(request.app).finish(login_id, body.code)
-    except LoginError as exc:
-        logger.info("Claude sign-in did not finish: %s", exc.key)
-        return _login_failed(exc)
-    return {"token": token}
-
-
-@router.delete("/api/claude/login/{login_id}", status_code=204)
-async def claude_login_cancel(login_id: str, request: Request):
-    _login_manager(request.app).cancel(login_id)
+# 1.6.0b7/b8 agent forms called POST /api/claude/login/{id}, which returned the Plan token to Home
+# Assistant. Gone in 1.6.6b2: no Claude credential ever leaves Claude Code (Anthropic's rules).
 
 
 @router.get("/api/providers")

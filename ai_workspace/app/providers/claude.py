@@ -1,9 +1,9 @@
 """Claude Agent SDK provider (Claude Code CLI via claude-agent-sdk).
 
-Two credentials work: a Claude Plan token (``sk-ant-oat…`` from ``claude setup-token``, billed to the
-Claude subscription) or an Anthropic API key (``sk-ant-api…``, billed as API credits). The agent's own
-credential wins over the runtime's (a sign-in, then the Docker environment); the token prefix decides
-how Claude Code signs in.
+Credentials: Claude Code's own sign-in (``claude auth login`` in the Runtime's CLAUDE_CONFIG_DIR, billed
+to the Claude plan; the CLI keeps the login, this code never sees it) or an Anthropic API key
+(``sk-ant-api…``, billed as API credits). A CLAUDE_CODE_OAUTH_TOKEN the user sets on the container and
+old Plan tokens from before 1.6.6b2 keep working (see ``runtime_credential``).
 """
 
 from __future__ import annotations
@@ -50,14 +50,14 @@ API_KEY_URL = "https://console.anthropic.com/settings/keys"
 
 MISSING_KEY = (
     "No Claude credential is set for Claude SDK. Open the agent in Home Assistant and use Sign in with "
-    "Claude plan, or paste a Claude Plan token (from `claude setup-token`) or an Anthropic API key there. "
-    f"Docker runtimes can set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY. API keys: {API_KEY_URL}"
+    "Claude plan (Claude Code's own login), or paste an Anthropic API key there. Docker runtimes can set "
+    f"ANTHROPIC_API_KEY. API keys: {API_KEY_URL}"
 )
 # Expired or revoked sign-in / key. The integration shows its own translation for this code.
 AUTH_FAILED_CODE = "claude_auth_failed"
 AUTH_FAILED = (
     "Anthropic no longer accepts this Claude sign-in or key: it has expired or was revoked. Open the agent's "
-    "settings in Home Assistant and sign in with Claude again, or replace the token or API key there."
+    "settings in Home Assistant and sign in with Claude again, or replace the API key there."
 )
 # What Claude Code and the Anthropic API say when the credential is refused. Strong phrases only: a bare
 # "401 Unauthorized" can also be an MCP server and must not send people to sign in again.
@@ -128,24 +128,43 @@ def _claude_session_id(agent_id: str | None) -> str | None:
         return None
 
 
+# Not a secret: "use Claude Code's own stored sign-in" (claude auth login, see app.claude_login).
+CLI_LOGIN = "claude-code-login"
+
+
 def is_plan_token(credential: str) -> bool:
+    """An old Claude Plan token (``sk-ant-oat…`` from ``claude setup-token``)."""
     return (credential or "").strip().startswith("sk-ant-oat")
 
 
 def signed_in_token(settings: Settings) -> str:
-    """The Claude Plan token saved by "Sign in with Claude" (see app.claude_login), or ""."""
-    from app.claude_login import load_token
+    """The old Plan token (token file or old App option) while no CLI sign-in retired it, or ""."""
+    from app.claude_login import legacy_token
 
-    return load_token(settings.claude_token_path)
+    return legacy_token(settings)
+
+
+def cli_login_kind(settings: Settings) -> str | None:
+    """plan | api when Claude Code itself is signed in (its own stored login), else None."""
+    from app.claude_login import cli_status, status_kind
+
+    try:
+        return status_kind(cli_status(settings))
+    except Exception:  # noqa: BLE001 - a broken CLI only means "not signed in"
+        logger.debug("claude auth status failed", exc_info=True)
+        return None
 
 
 def runtime_credential(settings: Settings) -> str:
-    """The runtime's own credential: the signed-in Plan token, then CLAUDE_CODE_OAUTH_TOKEN, then the API key.
+    """The runtime's own credential, in this order:
 
-    A sign-in is the deliberate, visible choice on the agent form, so it beats whatever a Docker
-    environment (or an old App option) carries. A per-agent credential from Home Assistant still
-    beats all of them (see ``resolve_credential``).
+    1. Claude Code's own sign-in (``CLI_LOGIN``; the CLI keeps and refreshes it, we never read it).
+    2. An old Plan token (DATA_DIR/auth or the old App option) until that sign-in retires it.
+    3. CLAUDE_CODE_OAUTH_TOKEN the user set on the Docker container himself.
+    4. ANTHROPIC_API_KEY (or the old App option).
     """
+    if cli_login_kind(settings):
+        return CLI_LOGIN
     return (
         signed_in_token(settings)
         or (settings.claude_oauth_token or "").strip()
@@ -154,42 +173,71 @@ def runtime_credential(settings: Settings) -> str:
 
 
 def credential_source(settings: Settings) -> str:
-    """signed-in | settings | none: where the runtime's own Claude credential comes from.
+    """signed-in | legacy | settings | none: where the runtime's own Claude credential comes from.
 
-    ``settings`` is the runtime's environment (CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY) or an old
-    App option Anthropic API key. It only counts when nobody signed in.
+    ``legacy`` is an old Plan token from before 1.6.6b2 (it still works; Home Assistant asks to sign in
+    again). ``settings`` is the runtime's environment (CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY) or an
+    old App option Anthropic API key.
     """
-    if signed_in_token(settings):
+    if cli_login_kind(settings):
         return "signed-in"
+    if signed_in_token(settings):
+        return "legacy"
     if (settings.claude_oauth_token or "").strip() or (settings.anthropic_api_key or "").strip():
         return "settings"
     return "none"
 
 
 def resolve_credential(settings: Settings, api_key: str = "") -> str:
-    """Agent credential > signed-in token > CLAUDE_CODE_OAUTH_TOKEN > ANTHROPIC_API_KEY (or the old option)."""
-    return (api_key or "").strip() or runtime_credential(settings)
+    """Agent API key > Claude Code's sign-in > agent's old Plan token > the runtime's own (see above).
+
+    Home Assistant no longer accepts Plan tokens on agents; one saved before 1.6.6b2 still works until
+    the Runtime has Claude Code's own sign-in, which then wins (and Home Assistant removes the token).
+    """
+    key = (api_key or "").strip()
+    if key and not is_plan_token(key):
+        return key
+    if cli_login_kind(settings):
+        return CLI_LOGIN
+    return key or runtime_credential(settings)
 
 
-def auth_mode(credential: str) -> str:
-    """``plan`` for a Claude Plan token, ``api`` for anything else (an Anthropic API key)."""
+def auth_mode(credential: str, settings: Settings | None = None) -> str:
+    """``plan`` for a Claude plan (Claude Code's sign-in or an old Plan token), ``api`` for an API key."""
+    if credential == CLI_LOGIN:
+        return (cli_login_kind(settings) if settings is not None else None) or "plan"
     return "plan" if is_plan_token(credential) else "api"
 
 
+def plan_credential_id(settings: Settings, credential: str) -> str:
+    """Non-secret id of the plan a chat runs on (Usage page). Claude Code's sign-in: by account e-mail."""
+    if credential == CLI_LOGIN:
+        from app.claude_login import cli_status
+
+        status = cli_status(settings) or {}
+        return credential_id(f"claude-cli:{status.get('email') or status.get('org') or 'login'}")
+    return credential_id(credential)
+
+
 def claude_subprocess_env(settings: Settings, credential: str) -> dict[str, str]:
-    """Env vars merged onto the Claude Code subprocess (not the whole uvicorn worker)."""
-    config_dir = settings.data_dir / "claude-config"
+    """Env vars merged onto the Claude Code subprocess (not the whole uvicorn worker).
+
+    Claude Code's own sign-in (``CLI_LOGIN``): no token at all, only CLAUDE_CONFIG_DIR, so Claude Code
+    uses the login it stored there itself. Otherwise exactly one credential reaches Claude Code.
+    """
+    config_dir = settings.claude_config_dir
     config_dir.mkdir(parents=True, exist_ok=True)
     cred = (credential or "").strip()
-    plan = auth_mode(cred) == "plan"
-    # Exactly one credential reaches Claude Code. The others are blanked: ANTHROPIC_AUTH_TOKEN and
-    # ANTHROPIC_API_KEY outrank CLAUDE_CODE_OAUTH_TOKEN, so a stray container variable would
-    # otherwise switch a Plan chat to API billing, or the other way round.
+    cli = cred == CLI_LOGIN
+    plan = not cli and is_plan_token(cred)
+    # The others are blanked (empty counts as unset for Claude Code): ANTHROPIC_AUTH_TOKEN and
+    # ANTHROPIC_API_KEY outrank CLAUDE_CODE_OAUTH_TOKEN and both outrank the stored sign-in, so a stray
+    # container variable would otherwise switch a Plan chat to API billing, or the other way round.
     env = {
         "CLAUDE_AGENT_SDK_CLIENT_APP": "ha-ai-workspace",
         "CLAUDE_CONFIG_DIR": str(config_dir),
         "CLAUDE_CODE_OAUTH_TOKEN": cred if plan else "",
-        "ANTHROPIC_API_KEY": "" if plan else cred,
+        "ANTHROPIC_API_KEY": "" if plan or cli else cred,
         "ANTHROPIC_AUTH_TOKEN": "",
     }
     if not os.environ.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"):
@@ -490,10 +538,6 @@ class ClaudeProvider:
         self.runtime = runtime
         # Context size of each chat's last model call, for Save tokens.
         self._context: dict[str, int] = {}
-        from app.claude_usage import ClaudeUsageReader
-
-        # Fills the Usage page's Plan-Limits when a turn brought no rate_limit_event (see app.claude_usage).
-        self.usage_reader = ClaudeUsageReader()
 
     def keeps_session(self, session_id: str, fresh: bool) -> bool:
         """Off: always resume. Save tokens: resume only a session measured below CONTEXT_BUDGET.
@@ -570,6 +614,7 @@ class ClaudeProvider:
                 refused.append(True)
             logger.debug("claude cli: %s", redact(line, [credential]))
 
+        plan_id = plan_credential_id(self.settings, credential)
         options_kwargs: dict[str, Any] = {
             "cwd": str(self.settings.workspace_dir),
             # No user, project or local settings, CLAUDE.md, skills or hooks: only what this chat sends.
@@ -617,7 +662,7 @@ class ClaudeProvider:
                 # its reply belongs to this one, nothing of it is dropped.
                 if finished and not (steering is not None and steering.sent):
                     continue
-                for notice in plan_events_from_sdk(book, "claude", sdk_message, credential_id(credential)):
+                for notice in plan_events_from_sdk(book, "claude", sdk_message, plan_id):
                     plan_seen = True
                     yield notice
                 if isinstance(sdk_message, AssistantMessage):
@@ -672,8 +717,12 @@ class ClaudeProvider:
         # Worker jobs that finished after the last streamed message, or before a failed turn, still count.
         for worker in _take_worker_usage(self.runtime, session.id):
             yield worker
-        if is_plan_token(credential):
-            self._refresh_plan_usage(credential, plan_seen)
+        del plan_seen  # Plan limits come only from what Claude Code reports in the stream (no extra calls).
+        if credential == CLI_LOGIN and (refused or is_auth_failure(api_error=api_error)):
+            # The sign-in may have ended: ask the CLI again on the next status check.
+            from app.claude_login import STATUS
+
+            STATUS.invalidate()
 
     async def suggest_title(
         self,
@@ -723,11 +772,3 @@ class ClaudeProvider:
         if failed:
             return None
         return clean_title(result or "".join(parts)) or None
-
-    def _refresh_plan_usage(self, credential: str, plan_seen: bool) -> None:
-        """Read the plan's utilization (no tokens) when this turn's stream brought no percent."""
-        book = self.runtime.plan_quota
-        snap = book.get("claude") or {}
-        if plan_seen and (snap.get("session_percent") is not None or snap.get("week_percent") is not None):
-            return
-        self.usage_reader.refresh_in_background(book, credential)
