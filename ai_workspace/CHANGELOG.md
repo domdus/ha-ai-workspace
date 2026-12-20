@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.6b2
+
+- Claude plan sign-in runs the bundled, unmodified Claude Code CLI's own `claude auth login --claudeai` (CLAUDE_CONFIG_DIR = `/data/claude-config`, the folder chats use). The Runtime relays the link to Anthropic and the pasted code into the CLI's prompt; it never reads, copies or stores a token. Status from `claude auth status`, sign-out with `claude auth logout`. `python -m app.claude_login` runs the CLI's interactive login.
+- Chats on the plan: no token in Claude Code's environment, only its config folder. `CLAUDE_CODE_OAUTH_TOKEN` you set yourself still works (not recommended); Claude Code's sign-in wins over it.
+- Removed: reading the token from `claude setup-token`, saving it, `/api/claude/login` (returned the token to Home Assistant), the `/api/oauth/usage` read (`CLAUDE_PLAN_USAGE_READ`).
+- Migration: an old token in `/data/auth` or the old App option keeps working until the first new sign-in, which deletes it. `/api/auth/claude` reports it as `credential: legacy`.
+
 ## 1.6.6b1
 
 - Agent tasks: new `web_tools` turn field. Task runs with Allow web search get the engine's web search and page fetch only (Claude WebSearch/WebFetch, Cursor webSearch/webFetch, Codex live web search), no shell or file tools.

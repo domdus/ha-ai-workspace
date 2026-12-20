@@ -110,6 +110,6 @@ ai_workspace:
     - id: claude-sdk
       title: Claude SDK
       provider: claude # Claude Agent SDK on the AI Workspace Runtime
-      claude_api_key: !secret claude_plan_token # Claude Plan token (claude setup-token) or Anthropic API key
+      claude_api_key: !secret anthropic_api_key # optional Anthropic API key; for your Claude plan leave it out and sign in on the agent
       model: claude-sonnet-5-5
       assist: false

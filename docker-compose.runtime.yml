@@ -32,9 +32,9 @@ services:
     environment:
       CURSOR_API_KEY: "paste-your-cursor-api-key"
       CURSOR_MODEL: composer-2.5
-      # Claude SDK agents: easiest is Sign in with Claude plan on the agent (it wins over these).
-      # Headless: a Claude Plan token (claude setup-token) or an Anthropic API key,
-      # or paste one on each agent. See docs/claude-runtime.md.
+      # Claude SDK agents: Sign in with Claude plan on the agent (Claude Code's own login, it wins
+      # over these), or an Anthropic API key here or on each agent. See docs/claude-runtime.md.
+      # CLAUDE_CODE_OAUTH_TOKEN still works for a token you manage yourself (not recommended).
       # CLAUDE_CODE_OAUTH_TOKEN: ""
       # ANTHROPIC_API_KEY: ""
       # CLAUDE_MODEL: claude-sonnet-5-5

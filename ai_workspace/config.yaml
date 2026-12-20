@@ -1,5 +1,5 @@
 name: AI Workspace Runtime
-version: "1.6.6b1"
+version: "1.6.6b2"
 slug: ai_workspace
 description: >-
   Runs Cursor, Claude Agent SDK and OpenAI Codex side by side next to Home Assistant and talks to LAN MCP.
@@ -23,8 +23,8 @@ options:
   cursor_api_key: ""
   model: composer-2.5
   runtime_token: ""
-# Claude has no fields here: sign in with Claude on the agent in Home Assistant. Docker runtimes
-# use CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY / CLAUDE_MODEL.
+# Claude has no fields here: sign in with Claude on the agent in Home Assistant (Claude Code's own
+# login). Docker runtimes may also use ANTHROPIC_API_KEY / CLAUDE_MODEL.
 schema:
   cursor_api_key: password?
   model: str

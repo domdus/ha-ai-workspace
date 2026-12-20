@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b2
+
+- **Claude plan sign-in now runs through Claude Code's own login** (`claude auth login` of the unmodified, bundled Claude Code CLI on the Runtime). Reason: Anthropic's rules forbid third-party apps to collect, store or pass on Claude.ai tokens ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Claude Code keeps and refreshes the login itself; AI Workspace only shows Anthropic's link and passes the pasted code to Claude Code's prompt. Status (account e-mail, plan) comes from `claude auth status`.
+- **Re-login required for Claude plan users:** old Plan tokens (from `claude setup-token`, on the Runtime or on an agent) keep working, and Settings → Repairs shows **Sign in to Claude again (new sign-in method)** with the steps. After the new sign-in the old tokens are deleted from the Runtime and removed from all agents.
+- The agent's key field takes only Anthropic API keys; a pasted `sk-ant-oat…` Plan token is refused with an explanation.
+- Sign-in steps for Claude and Codex are labelled **experimental** and say what they mean (own login, plan limits incl. Anthropic's Agent SDK rules / OpenAI's Sign in with ChatGPT terms, terms may change, turn off extra usage), in all 15 languages.
+- Plan limits come only from what Claude Code reports in the chat (no extra usage calls).
+- The sign-in is offered only by Runtimes **1.6.6b2** or newer; older Runtimes show an update hint instead. Minimum Runtime stays 1.6.3.
+
 ## 1.6.6b1
 
 - **Web search in read-only tasks**: web search and page fetch only read, so tasks without "Allow changes" can use them (e.g. a news summary). Cause of empty news runs: task runs sent the Runtime no web tools at all (Claude Code got neither WebSearch nor WebFetch); the agent then tried a worker job, was refused, and suggested turning on "Allow changes".
