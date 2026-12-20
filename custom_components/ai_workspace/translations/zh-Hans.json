@@ -370,7 +370,7 @@
         "pick_model": "服务器现已列出其模型。请从列表中选择一个。",
         "model_rejected": "服务器不允许此密钥使用该模型：{server_message}",
         "claude_runtime_old": "请将 AI Workspace Runtime 更新到 1.6.0 或更高版本以使用 Claude SDK 智能体。",
-        "claude_key_required": "请在 Claude SDK（Runtime）中填写 Claude Plan 令牌或 Anthropic API 密钥，或在 AI Workspace Runtime 上设置一个。",
+        "claude_key_required": "请在 Claude SDK（运行时）下添加 Anthropic API 密钥，或在下一步选择 **使用 Claude 订阅登录**，或在 AI Workspace Runtime 上设置密钥。",
         "runtime_refused": "AI Workspace Runtime 拒绝了 Runtime 密码。请在此表单中检查。",
         "bad_code": "这看起来不像 Anthropic 页面上的代码。请完整复制代码后重新粘贴。",
         "code_rejected": "Anthropic 未接受该代码。这是新链接：请重新登录并粘贴新代码。",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "要使用 Codex 代理，请将 AI Workspace 运行时更新到 1.6.0 或更高版本。",
         "codex_key_required": "在 Codex（运行时）下添加 OpenAI API 密钥，或在 AI Workspace 运行时上用 ChatGPT 登录。",
         "no_code": "Codex 没有从 OpenAI 获得登录代码。请检查运行时能否访问 auth.openai.com，然后重试。",
-        "codex_login_failed": "OpenAI 未确认此次登录。如果代码被拒绝，请先在 ChatGPT 的 设置 → 安全 中允许一次设备代码登录（工作区账户由管理员允许），然后重试。"
+        "codex_login_failed": "OpenAI 未确认此次登录。如果代码被拒绝，请先在 ChatGPT 的 设置 → 安全 中允许一次设备代码登录（工作区账户由管理员允许），然后重试。",
+        "plan_token_not_allowed": "此处不再接受 Claude Plan 令牌（`sk-ant-oat…`）：Anthropic 的规则不允许第三方应用保存 Claude 登录令牌。请将此字段留空，并在下一步选择 **使用 Claude 订阅登录**（运行时上 Claude Code 自己的登录），或粘贴 Anthropic API 密钥。"
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime 地址{runtime_url_mark}",
                 "runtime_token": "Runtime 密码",
-                "claude_api_key": "Claude Plan 令牌或 Anthropic API 密钥"
+                "claude_api_key": "Anthropic API 密钥"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "与 AI Workspace Runtime 上相同的密码。使用带自动配对的附加组件时请留空。",
-                "claude_api_key": "Claude Plan 令牌（sk-ant-oat…，由 `claude setup-token` 生成，使用你的 Claude 订阅）或 Anthropic API 密钥（sk-ant-api…，按 API 额度计费）。留空则使用 AI Workspace Runtime 上设置的值；编辑时留空可保留已保存的值。 [获取 API 密钥]({api_key_url})"
+                "claude_api_key": "可选：仅用于此代理的 Anthropic API 密钥（`sk-ant-api…`），按 API 用量计费；它优先于运行时的登录。若使用 Claude 订阅，请留空并在下一步选择 **使用 Claude 订阅登录**。编辑时留空可保留已保存的密钥。[Anthropic 密钥]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "使用 Claude 订阅登录",
-          "description": "1. 打开此链接，用拥有 Pro 或 Max 订阅的 Claude 账户登录：[使用 Claude 登录]({url})\n2. 随后 Anthropic 会显示一个代码。完整复制并粘贴到下方。\n\n链接 15 分钟内有效。你的 Claude 密码不会经过 Home Assistant。",
+          "title": "使用 Claude 订阅登录（实验性）",
+          "description": "**实验性功能。** 这会使用你自己的 Claude Code 登录：运行时上未经修改的 Anthropic Claude Code CLI 负责登录并自行保存登录信息；Home Assistant 和 AI Workspace 永远不会看到或保存它。对话会计入你的 Claude 订阅额度，并遵守 Anthropic 关于 Agent SDK 的规则（[详情](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)）；Anthropic 可能更改这些条款。如果你不想产生额外费用，请在 Claude 账户中关闭 **extra usage**。\n\n1. 打开此链接，用拥有 Pro 或 Max 订阅的 Claude 账户登录：[使用 Claude 登录]({url})\n2. 之后 Anthropic 会显示一个代码。完整复制并粘贴到下方；它会直接进入 Claude Code 的登录提示。\n\n链接 15 分钟内有效。",
           "data": {
             "code": "Anthropic 代码"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "使用 Runtime 现有的访问权限",
             "claude_save": "保存代理",
-            "claude_login": "使用 Claude 订阅登录",
+            "claude_login": "使用 Claude 订阅登录（实验性）",
             "claude_logout": "在运行时上退出登录",
             "claude_back": "返回代理设置"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "用 ChatGPT 登录"
+          "title": "用 ChatGPT 登录（实验性）"
         },
         "codex_signed_in": {
           "title": "已登录",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "智能体已更新。"
       },
       "progress": {
-        "codex_login": "1. 打开此链接，用拥有订阅的 ChatGPT 账户登录：[用 ChatGPT 登录]({url})\n2. 在那里输入此一次性代码：**{code}**\n3. 就这样：OpenAI 确认代码后，此窗口会自动继续。\n\n代码 15 分钟内有效。你的 ChatGPT 密码不会经过 Home Assistant。如果 OpenAI 拒绝该代码，请在 ChatGPT 的 **设置 → 安全** 中启用一次设备代码登录（工作区账户由管理员允许）。"
+        "codex_login": "**实验性功能。** 这会通过运行时上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登录。对话会计入你的 ChatGPT 订阅额度，并适用 OpenAI 的 [Sign in with ChatGPT 条款](https://openai.com/policies/sign-in-with-chatgpt-terms/)；OpenAI 可能更改它们。\n\n1. 打开此链接，用拥有订阅的 ChatGPT 账户登录：[用 ChatGPT 登录]({url})\n2. 在那里输入此一次性代码：**{code}**\n3. 就这样：OpenAI 确认代码后，此窗口会自动继续。\n\n代码 15 分钟内有效。你的 ChatGPT 密码不会经过 Home Assistant。如果 OpenAI 拒绝该代码，请在 ChatGPT 的 **设置 → 安全** 中启用一次设备代码登录（工作区账户由管理员允许）。"
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "代理已不再使用此模型，未做任何更改。"
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "重新登录 Claude（新的登录方式）",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "重新登录 Claude",
+            "description": "AI Workspace 仍在使用旧的 Claude Plan 令牌（来自 `claude setup-token`，保存在运行时或某个代理中）。Anthropic 的规则不允许第三方应用保存 Claude 登录令牌，因此 Claude 订阅登录现在通过运行时上 Claude Code 自己的登录完成。在你重新登录之前，旧令牌仍可使用。\n\n1. 设置 → 设备与服务 → AI Workspace → 你的 Claude 代理 → 编辑代理 → 提交 → **使用 Claude 订阅登录**。\n2. 打开链接、登录并粘贴代码。\n3. 回到这里并点击 **提交**：旧令牌随后会从运行时和你的代理中移除。"
+          }
+        },
+        "abort": {
+          "not_signed_in": "运行时尚未通过 Claude Code 登录。请先在你的 Claude 代理上登录（编辑代理 → 使用 Claude 订阅登录），然后重试。"
         }
       }
     }

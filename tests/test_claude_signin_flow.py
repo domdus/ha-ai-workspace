@@ -41,7 +41,8 @@ class FakeRuntime:
             "kind": "plan" if self.ready else None,
             "signed_in": self.signed_in,
             "overridden": False,
-            "login": {"supported": self.supported, "flow": "paste_code"},
+            "legacy": self.credential == "legacy",
+            "login": {"supported": self.supported, "flow": "paste_code", "method": "claude-code"},
         }
 
     def install(self, monkeypatch):
@@ -72,7 +73,13 @@ class FakeRuntime:
                 raise RuntimeAuthError("code_rejected")
             self.logins[login_id] = "succeeded"
             self.ready, self.credential = True, "signed-in"
-            self.signed_in = {"saved_at": "2026-11-13T10:00:00+00:00", "expires_at": "2027-11-13T10:00:00+00:00"}
+            self.signed_in = {
+                "by": "claude-code",
+                "method": "claude.ai",
+                "email": "me@example.com",
+                "plan": "max",
+                "expires_at": "2027-11-13T10:00:00+00:00",
+            }
             return {"id": login_id, "status": "succeeded", "auth": self.status()}
 
         async def cancel(hass, base, token, engine, login_id):
@@ -151,7 +158,7 @@ def test_sign_in_paste_code_then_confirm_and_save(monkeypatch) -> None:
     done = run(flow.async_step_claude_login({"code": "good#state"}))
     assert done["type"] == "form" and done["step_id"] == "claude_signed_in"
     status = done["description_placeholders"]["status"]
-    assert "Signed in with your Claude plan" in status and "2027-11-13" in status
+    assert "signed in with your Claude plan (as **me@example.com**, max)" in status and "sk-ant" not in status
     assert "sk-ant" not in status
     result = run(flow.async_step_claude_signed_in({}))
     assert result["type"] == "create_entry"
@@ -355,3 +362,29 @@ def test_no_access_anywhere_offers_only_sign_in(monkeypatch) -> None:
     flow, _saved, _ = _flow(monkeypatch)
     menu = run(flow.async_step_claude_account())
     assert menu["menu_options"] == ["claude_login", "claude_back"]
+
+
+def test_a_runtime_without_claude_codes_own_login_gets_no_sign_in(monkeypatch) -> None:
+    # Runtimes before 1.6.6b2 would run `claude setup-token` and keep the token: not offered any more.
+    rt = FakeRuntime()
+    rt.install(monkeypatch)
+    old_status = rt.status
+
+    def status():
+        body = old_status()
+        body["login"] = {"supported": True, "flow": "paste_code"}
+        return body
+
+    rt.status = status
+    flow, _saved, _ = _flow(monkeypatch)
+    menu = run(flow.async_step_claude_account())
+    assert "claude_login" not in menu["menu_options"]
+    assert "1.6.6b2" in menu["description_placeholders"]["status"]
+
+
+def test_old_token_on_the_runtime_is_explained_and_sign_out_is_offered(monkeypatch) -> None:
+    FakeRuntime(ready=True, credential="legacy").install(monkeypatch)
+    flow, _saved, _ = _flow(monkeypatch, language="de")
+    menu = run(flow.async_step_claude_account())
+    assert menu["menu_options"] == ["claude_use_runtime", "claude_login", "claude_logout", "claude_back"]
+    assert "altes Claude-Plan-Token" in menu["description_placeholders"]["status"]

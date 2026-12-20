@@ -370,7 +370,7 @@
         "pick_model": "伺服器現已列出其模型。請從清單中選擇一個。",
         "model_rejected": "伺服器不允許此金鑰使用該模型：{server_message}",
         "claude_runtime_old": "請將 AI Workspace Runtime 更新到 1.6.0 或更新版本以使用 Claude SDK 智慧體。",
-        "claude_key_required": "請在 Claude SDK（Runtime）中填寫 Claude Plan 權杖或 Anthropic API 金鑰，或在 AI Workspace Runtime 上設定一個。",
+        "claude_key_required": "請在 Claude SDK（執行環境）下新增 Anthropic API 金鑰，或在下一步選擇 **使用 Claude 訂閱登入**，或在 AI Workspace Runtime 上設定金鑰。",
         "runtime_refused": "AI Workspace Runtime 拒絕了 Runtime 密碼。請在此表單中檢查。",
         "bad_code": "這看起來不像 Anthropic 頁面上的代碼。請完整複製代碼後重新貼上。",
         "code_rejected": "Anthropic 未接受該代碼。這是新連結：請重新登入並貼上新代碼。",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "要使用 Codex 代理，請將 AI Workspace 執行環境更新至 1.6.0 或更新版本。",
         "codex_key_required": "在 Codex（執行環境）下新增 OpenAI API 金鑰，或在 AI Workspace 執行環境上用 ChatGPT 登入。",
         "no_code": "Codex 沒有從 OpenAI 取得登入代碼。請檢查執行環境能否連到 auth.openai.com，然後重試。",
-        "codex_login_failed": "OpenAI 未確認此次登入。若代碼被拒絕，請先在 ChatGPT 的 設定 → 安全性 中允許一次裝置代碼登入（工作區帳戶由管理員允許），然後重試。"
+        "codex_login_failed": "OpenAI 未確認此次登入。若代碼被拒絕，請先在 ChatGPT 的 設定 → 安全性 中允許一次裝置代碼登入（工作區帳戶由管理員允許），然後重試。",
+        "plan_token_not_allowed": "此處不再接受 Claude Plan 權杖（`sk-ant-oat…`）：Anthropic 的規則不允許第三方應用程式保存 Claude 登入權杖。請將此欄位留空，並在下一步選擇 **使用 Claude 訂閱登入**（執行環境上 Claude Code 自己的登入），或貼上 Anthropic API 金鑰。"
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime 位址{runtime_url_mark}",
                 "runtime_token": "Runtime 密碼",
-                "claude_api_key": "Claude Plan 權杖或 Anthropic API 金鑰"
+                "claude_api_key": "Anthropic API 金鑰"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "與 AI Workspace Runtime 上相同的密碼。使用含自動配對的附加元件時請留空。",
-                "claude_api_key": "Claude Plan 權杖（sk-ant-oat…，由 `claude setup-token` 產生，使用你的 Claude 訂閱）或 Anthropic API 金鑰（sk-ant-api…，以 API 額度計費）。留空則使用 AI Workspace Runtime 上設定的值；編輯時留空可保留已儲存的值。 [取得 API 金鑰]({api_key_url})"
+                "claude_api_key": "選用：僅用於此代理的 Anthropic API 金鑰（`sk-ant-api…`），按 API 用量計費；它優先於執行環境的登入。若使用 Claude 訂閱，請留空並在下一步選擇 **使用 Claude 訂閱登入**。編輯時留空可保留已儲存的金鑰。[Anthropic 金鑰]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "使用 Claude 訂閱登入",
-          "description": "1. 開啟此連結，用擁有 Pro 或 Max 訂閱的 Claude 帳戶登入：[使用 Claude 登入]({url})\n2. 接著 Anthropic 會顯示一組代碼。完整複製並貼到下方。\n\n連結 15 分鐘內有效。你的 Claude 密碼不會經過 Home Assistant。",
+          "title": "使用 Claude 訂閱登入（實驗性）",
+          "description": "**實驗性功能。** 這會使用你自己的 Claude Code 登入：執行環境上未經修改的 Anthropic Claude Code CLI 負責登入並自行保存登入資訊；Home Assistant 和 AI Workspace 永遠不會看到或保存它。對話會計入你的 Claude 訂閱額度，並遵守 Anthropic 關於 Agent SDK 的規則（[詳情](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)）；Anthropic 可能變更這些條款。如果你不想產生額外費用，請在 Claude 帳戶中關閉 **extra usage**。\n\n1. 開啟此連結，用擁有 Pro 或 Max 訂閱的 Claude 帳戶登入：[使用 Claude 登入]({url})\n2. 之後 Anthropic 會顯示一組代碼。完整複製並貼到下方；它會直接進入 Claude Code 的登入提示。\n\n連結 15 分鐘內有效。",
           "data": {
             "code": "Anthropic 代碼"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "使用 Runtime 現有的存取權限",
             "claude_save": "儲存代理",
-            "claude_login": "使用 Claude 訂閱登入",
+            "claude_login": "使用 Claude 訂閱登入（實驗性）",
             "claude_logout": "在執行環境上登出",
             "claude_back": "返回代理設定"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "用 ChatGPT 登入"
+          "title": "用 ChatGPT 登入（實驗性）"
         },
         "codex_signed_in": {
           "title": "已登入",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "智慧體已更新。"
       },
       "progress": {
-        "codex_login": "1. 開啟此連結，用擁有方案的 ChatGPT 帳戶登入：[用 ChatGPT 登入]({url})\n2. 在那裡輸入此一次性代碼：**{code}**\n3. 就這樣：OpenAI 確認代碼後，此視窗會自動繼續。\n\n代碼 15 分鐘內有效。你的 ChatGPT 密碼不會經過 Home Assistant。若 OpenAI 拒絕該代碼，請在 ChatGPT 的 **設定 → 安全性** 中啟用一次裝置代碼登入（工作區帳戶由管理員允許）。"
+        "codex_login": "**實驗性功能。** 這會透過執行環境上的 OpenAI Codex CLI 使用你自己的 ChatGPT 登入。對話會計入你的 ChatGPT 訂閱額度，並適用 OpenAI 的 [Sign in with ChatGPT 條款](https://openai.com/policies/sign-in-with-chatgpt-terms/)；OpenAI 可能變更它們。\n\n1. 開啟此連結，用擁有方案的 ChatGPT 帳戶登入：[用 ChatGPT 登入]({url})\n2. 在那裡輸入此一次性代碼：**{code}**\n3. 就這樣：OpenAI 確認代碼後，此視窗會自動繼續。\n\n代碼 15 分鐘內有效。你的 ChatGPT 密碼不會經過 Home Assistant。若 OpenAI 拒絕該代碼，請在 ChatGPT 的 **設定 → 安全性** 中啟用一次裝置代碼登入（工作區帳戶由管理員允許）。"
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "代理已不再使用此模型，未做任何變更。"
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "重新登入 Claude（新的登入方式）",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "重新登入 Claude",
+            "description": "AI Workspace 仍在使用舊的 Claude Plan 權杖（來自 `claude setup-token`，保存在執行環境或某個代理中）。Anthropic 的規則不允許第三方應用程式保存 Claude 登入權杖，因此 Claude 訂閱登入現在透過執行環境上 Claude Code 自己的登入完成。在你重新登入之前，舊權杖仍可使用。\n\n1. 設定 → 裝置與服務 → AI Workspace → 你的 Claude 代理 → 編輯代理 → 送出 → **使用 Claude 訂閱登入**。\n2. 開啟連結、登入並貼上代碼。\n3. 回到這裡並按下 **送出**：舊權杖隨後會從執行環境和你的代理中移除。"
+          }
+        },
+        "abort": {
+          "not_signed_in": "執行環境尚未透過 Claude Code 登入。請先在你的 Claude 代理上登入（編輯代理 → 使用 Claude 訂閱登入），然後再試一次。"
         }
       }
     }

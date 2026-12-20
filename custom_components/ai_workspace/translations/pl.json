@@ -370,7 +370,7 @@
         "pick_model": "Serwer podaje teraz swoje modele. Wybierz jeden z listy.",
         "model_rejected": "Serwer nie zezwala na ten model dla tego klucza: {server_message}",
         "claude_runtime_old": "Zaktualizuj AI Workspace Runtime do wersji 1.6.0 lub nowszej, aby używać agentów Claude SDK.",
-        "claude_key_required": "Dodaj token Claude Plan lub klucz API Anthropic w sekcji Claude SDK (runtime) albo ustaw go w AI Workspace Runtime.",
+        "claude_key_required": "Dodaj klucz API Anthropic w Claude SDK (runtime), wybierz **Zaloguj się planem Claude** w następnym kroku albo ustaw klucz w AI Workspace Runtime.",
         "runtime_refused": "AI Workspace Runtime odrzucił hasło Runtime. Sprawdź je w tym formularzu.",
         "bad_code": "To nie wygląda na kod ze strony Anthropic. Skopiuj cały kod i wklej go ponownie.",
         "code_rejected": "Anthropic nie przyjął tego kodu. Oto nowy link: zaloguj się ponownie i wklej nowy kod.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Zaktualizuj AI Workspace Runtime do 1.6.0 lub nowszej dla agentów Codex.",
         "codex_key_required": "Dodaj klucz API OpenAI w sekcji Codex (runtime) lub zaloguj się przez ChatGPT w AI Workspace Runtime.",
         "no_code": "Codex nie dostał kodu logowania od OpenAI. Sprawdź, czy Runtime łączy się z auth.openai.com, i spróbuj ponownie.",
-        "codex_login_failed": "OpenAI nie potwierdziło logowania. Jeśli odrzuciło kod, zezwól raz na logowanie kodem urządzenia w ChatGPT w Ustawienia → Bezpieczeństwo (dla konta workspace robi to administrator) i spróbuj ponownie."
+        "codex_login_failed": "OpenAI nie potwierdziło logowania. Jeśli odrzuciło kod, zezwól raz na logowanie kodem urządzenia w ChatGPT w Ustawienia → Bezpieczeństwo (dla konta workspace robi to administrator) i spróbuj ponownie.",
+        "plan_token_not_allowed": "Tokeny Claude Plan (`sk-ant-oat…`) nie są tu już przyjmowane: zasady Anthropic nie pozwalają aplikacjom firm trzecich przechowywać tokenów logowania Claude. Zostaw pole puste i wybierz **Zaloguj się planem Claude** w następnym kroku (własne logowanie Claude Code w Runtime) albo wklej klucz API Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Adres środowiska{runtime_url_mark}",
                 "runtime_token": "Hasło runtime",
-                "claude_api_key": "Token Claude Plan lub klucz API Anthropic"
+                "claude_api_key": "Klucz API Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "To samo hasło co w AI Workspace Runtime. Zostaw puste przy dodatku z automatycznym parowaniem.",
-                "claude_api_key": "Token Claude Plan (sk-ant-oat…, z `claude setup-token`, korzysta z Twojej subskrypcji Claude) lub klucz API Anthropic (sk-ant-api…, rozliczany jako kredyty API). Zostaw puste, aby użyć tego z AI Workspace Runtime, lub przy edycji, aby zachować zapisany. [Pobierz klucz API]({api_key_url})"
+                "claude_api_key": "Opcjonalnie: klucz API Anthropic (`sk-ant-api…`) tylko dla tego agenta, rozliczany jako użycie API; ma pierwszeństwo przed logowaniem Runtime. Dla planu Claude zostaw puste i wybierz **Zaloguj się planem Claude** w następnym kroku. Przy edycji zostaw puste, aby zachować zapisany. [Klucze Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Zaloguj się planem Claude",
-          "description": "1. Otwórz ten link i zaloguj się kontem Claude z planem Pro lub Max: [Zaloguj się w Claude]({url})\n2. Anthropic pokaże potem kod. Skopiuj go w całości i wklej poniżej.\n\nLink działa 15 minut. Twoje hasło Claude nigdy nie przechodzi przez Home Assistant.",
+          "title": "Zaloguj się planem Claude (eksperymentalne)",
+          "description": "**Eksperymentalne.** Używa Twojego własnego logowania Claude Code: niezmodyfikowane CLI Claude Code od Anthropic loguje się w Runtime i samo przechowuje logowanie; Home Assistant i AI Workspace nigdy go nie widzą ani nie zapisują. Czaty liczą się do limitów Twojego planu Claude, łącznie z zasadami Anthropic dla Agent SDK ([szczegóły](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic może zmienić te warunki. Jeśli nie chcesz dodatkowych opłat, wyłącz **extra usage** na swoim koncie Claude.\n\n1. Otwórz ten link i zaloguj się kontem Claude z planem Pro lub Max: [Zaloguj się przez Claude]({url})\n2. Anthropic pokaże potem kod. Skopiuj go w całości i wklej poniżej; trafia prosto do monitu logowania Claude Code.\n\nLink jest ważny 15 minut.",
           "data": {
             "code": "Kod od Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Użyj istniejącego dostępu Runtime",
             "claude_save": "Zapisz agenta",
-            "claude_login": "Zaloguj się planem Claude",
+            "claude_login": "Zaloguj się planem Claude (eksperymentalne)",
             "claude_logout": "Wyloguj w Runtime",
             "claude_back": "Wróć do ustawień agenta"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Zaloguj się przez ChatGPT"
+          "title": "Zaloguj się przez ChatGPT (eksperymentalne)"
         },
         "codex_signed_in": {
           "title": "Zalogowano",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent zaktualizowany."
       },
       "progress": {
-        "codex_login": "1. Otwórz ten link i zaloguj się kontem ChatGPT z Twoim planem: [Zaloguj się przez ChatGPT]({url})\n2. Wpisz tam ten jednorazowy kod: **{code}**\n3. To wszystko: to okno przejdzie dalej samo, gdy OpenAI potwierdzi kod.\n\nKod jest ważny 15 minut. Twoje hasło ChatGPT nigdy nie przechodzi przez Home Assistant. Jeśli OpenAI odrzuci kod, włącz raz logowanie kodem urządzenia w ChatGPT w **Ustawienia → Bezpieczeństwo** (dla konta workspace zezwala na to administrator)."
+        "codex_login": "**Eksperymentalne.** Używa Twojego własnego logowania ChatGPT przez CLI Codex od OpenAI w Runtime. Czaty liczą się do limitów Twojego planu ChatGPT i obowiązują [warunki Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) OpenAI; OpenAI może je zmienić.\n\n1. Otwórz ten link i zaloguj się kontem ChatGPT z Twoim planem: [Zaloguj się przez ChatGPT]({url})\n2. Wpisz tam ten jednorazowy kod: **{code}**\n3. To wszystko: to okno przejdzie dalej samo, gdy OpenAI potwierdzi kod.\n\nKod jest ważny 15 minut. Twoje hasło ChatGPT nigdy nie przechodzi przez Home Assistant. Jeśli OpenAI odrzuci kod, włącz raz logowanie kodem urządzenia w ChatGPT w **Ustawienia → Bezpieczeństwo** (dla konta workspace zezwala na to administrator)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "Agent nie używa już tego modelu. Nic nie zmieniono."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Zaloguj się ponownie do Claude (nowa metoda logowania)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zaloguj się ponownie do Claude",
+            "description": "AI Workspace nadal używa starego tokenu Claude Plan (z `claude setup-token`, zapisanego w Runtime lub przy agencie). Zasady Anthropic nie pozwalają aplikacjom firm trzecich przechowywać tokenów logowania Claude, więc logowanie planem Claude odbywa się teraz przez własne logowanie Claude Code w Runtime. Stary token działa, dopóki nie zalogujesz się ponownie.\n\n1. Ustawienia → Urządzenia i usługi → AI Workspace → Twój agent Claude → Edytuj agenta → Zatwierdź → **Zaloguj się planem Claude**.\n2. Otwórz link, zaloguj się, wklej kod.\n3. Wróć tutaj i naciśnij **Zatwierdź**: stary token zostanie wtedy usunięty z Runtime i z Twoich agentów."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Runtime nie jest jeszcze zalogowany przez Claude Code. Najpierw zaloguj się przy swoim agencie Claude (Edytuj agenta → Zaloguj się planem Claude), potem spróbuj ponownie."
         }
       }
     }

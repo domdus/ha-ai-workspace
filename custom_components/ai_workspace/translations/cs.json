@@ -370,7 +370,7 @@
         "pick_model": "Server nyní vypisuje své modely. Vyberte jeden ze seznamu.",
         "model_rejected": "Server nepovoluje tento model pro tento klíč: {server_message}",
         "claude_runtime_old": "Aktualizujte AI Workspace Runtime na 1.6.0 nebo novější pro agenty Claude SDK.",
-        "claude_key_required": "Přidejte token Claude Plan nebo klíč API Anthropic v části Claude SDK (runtime), nebo jej nastavte v AI Workspace Runtime.",
+        "claude_key_required": "Přidejte klíč API Anthropic v Claude SDK (runtime), v dalším kroku zvolte **Přihlásit se předplatným Claude**, nebo nastavte klíč v AI Workspace Runtime.",
         "runtime_refused": "AI Workspace Runtime odmítl heslo Runtime. Zkontrolujte ho v tomto formuláři.",
         "bad_code": "To nevypadá jako kód ze stránky Anthropic. Zkopírujte celý kód a vložte ho znovu.",
         "code_rejected": "Anthropic kód nepřijal. Tady je nový odkaz: přihlaste se znovu a vložte nový kód.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Aktualizujte AI Workspace Runtime na 1.6.0 nebo novější pro agenty Codex.",
         "codex_key_required": "Přidejte klíč API OpenAI v části Codex (runtime), nebo se na AI Workspace Runtime přihlaste přes ChatGPT.",
         "no_code": "Codex nedostal od OpenAI přihlašovací kód. Zkontrolujte, že Runtime dosáhne na auth.openai.com, a zkuste to znovu.",
-        "codex_login_failed": "OpenAI přihlášení nepotvrdilo. Pokud kód odmítlo, povolte jednou v ChatGPT přihlášení kódem zařízení v Nastavení → Zabezpečení (u účtu workspace to povolí správce) a zkuste to znovu."
+        "codex_login_failed": "OpenAI přihlášení nepotvrdilo. Pokud kód odmítlo, povolte jednou v ChatGPT přihlášení kódem zařízení v Nastavení → Zabezpečení (u účtu workspace to povolí správce) a zkuste to znovu.",
+        "plan_token_not_allowed": "Tokeny Claude Plan (`sk-ant-oat…`) se zde už nepřijímají: pravidla Anthropicu nedovolují aplikacím třetích stran ukládat přihlašovací tokeny Claude. Nechte pole prázdné a v dalším kroku zvolte **Přihlásit se předplatným Claude** (vlastní přihlášení Claude Code v Runtime), nebo vložte klíč API Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Adresa běhového prostředí{runtime_url_mark}",
                 "runtime_token": "Heslo runtime",
-                "claude_api_key": "Token Claude Plan nebo klíč API Anthropic"
+                "claude_api_key": "Klíč API Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Stejné heslo jako u AI Workspace Runtime. Nechte prázdné u doplňku s automatickým spárováním.",
-                "claude_api_key": "Token Claude Plan (sk-ant-oat…, z `claude setup-token`, využívá vaše předplatné Claude) nebo klíč API Anthropic (sk-ant-api…, účtovaný jako kredity API). Nechte prázdné, chcete-li použít ten z AI Workspace Runtime, nebo při úpravě, aby se zachoval uložený. [Získat API klíč]({api_key_url})"
+                "claude_api_key": "Volitelné: klíč API Anthropic (`sk-ant-api…`) jen pro tohoto agenta, účtovaný jako využití API; má přednost před přihlášením Runtime. Pro předplatné Claude nechte prázdné a v dalším kroku zvolte **Přihlásit se předplatným Claude**. Při úpravě nechte prázdné, aby zůstal uložený. [Klíče Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Přihlásit se předplatným Claude",
-          "description": "1. Otevřete tento odkaz a přihlaste se účtem Claude s předplatným Pro nebo Max: [Přihlásit se ke Claude]({url})\n2. Anthropic poté ukáže kód. Zkopírujte ho celý a vložte níže.\n\nOdkaz platí 15 minut. Vaše heslo ke Claude nikdy neprochází Home Assistantem.",
+          "title": "Přihlásit se předplatným Claude (experimentální)",
+          "description": "**Experimentální.** Používá vaše vlastní přihlášení Claude Code: neupravené CLI Claude Code od Anthropicu se přihlásí v Runtime a přihlášení si uchovává samo; Home Assistant ani AI Workspace ho nikdy nevidí ani neukládají. Chaty se počítají do limitů vašeho předplatného Claude, včetně pravidel Anthropicu pro Agent SDK ([podrobnosti](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic může tyto podmínky změnit. Pokud nechcete platit navíc, vypněte **extra usage** ve svém účtu Claude.\n\n1. Otevřete tento odkaz a přihlaste se účtem Claude s předplatným Pro nebo Max: [Přihlásit se přes Claude]({url})\n2. Anthropic pak zobrazí kód. Zkopírujte ho celý a vložte níže; jde přímo do výzvy k přihlášení Claude Code.\n\nOdkaz platí 15 minut.",
           "data": {
             "code": "Kód od Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Použít stávající přístup Runtime",
             "claude_save": "Uložit agenta",
-            "claude_login": "Přihlásit se předplatným Claude",
+            "claude_login": "Přihlásit se předplatným Claude (experimentální)",
             "claude_logout": "Odhlásit na Runtime",
             "claude_back": "Zpět k nastavení agenta"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Přihlásit se přes ChatGPT"
+          "title": "Přihlásit se přes ChatGPT (experimentální)"
         },
         "codex_signed_in": {
           "title": "Přihlášeno",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent aktualizován."
       },
       "progress": {
-        "codex_login": "1. Otevřete tento odkaz a přihlaste se účtem ChatGPT s vaším plánem: [Přihlásit se přes ChatGPT]({url})\n2. Zadejte tam tento jednorázový kód: **{code}**\n3. To je vše: toto okno pokračuje samo, jakmile OpenAI kód potvrdí.\n\nKód platí 15 minut. Vaše heslo k ChatGPT nikdy neprochází přes Home Assistant. Pokud OpenAI kód odmítne, zapněte jednou v ChatGPT přihlášení kódem zařízení v **Nastavení → Zabezpečení** (u účtu workspace to povolí správce)."
+        "codex_login": "**Experimentální.** Používá vaše vlastní přihlášení ChatGPT přes CLI Codex od OpenAI v Runtime. Chaty se počítají do limitů vašeho předplatného ChatGPT a platí [podmínky Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) od OpenAI; OpenAI je může změnit.\n\n1. Otevřete tento odkaz a přihlaste se účtem ChatGPT s vaším plánem: [Přihlásit se přes ChatGPT]({url})\n2. Zadejte tam tento jednorázový kód: **{code}**\n3. To je vše: toto okno pokračuje samo, jakmile OpenAI kód potvrdí.\n\nKód platí 15 minut. Vaše heslo k ChatGPT nikdy neprochází přes Home Assistant. Pokud OpenAI kód odmítne, zapněte jednou v ChatGPT přihlášení kódem zařízení v **Nastavení → Zabezpečení** (u účtu workspace to povolí správce)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "Agent už tento model nepoužívá. Nic se nezměnilo."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Znovu se přihlaste ke Claude (nový způsob přihlášení)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Znovu se přihlaste ke Claude",
+            "description": "AI Workspace stále používá starý token Claude Plan (z `claude setup-token`, uložený v Runtime nebo u agenta). Pravidla Anthropicu nedovolují aplikacím třetích stran uchovávat přihlašovací tokeny Claude, proto přihlášení předplatným Claude nyní probíhá přes vlastní přihlášení Claude Code v Runtime. Starý token funguje, dokud se znovu nepřihlásíte.\n\n1. Nastavení → Zařízení a služby → AI Workspace → váš agent Claude → Upravit agenta → Odeslat → **Přihlásit se předplatným Claude**.\n2. Otevřete odkaz, přihlaste se, vložte kód.\n3. Vraťte se sem a stiskněte **Odeslat**: starý token se pak odstraní z Runtime i z vašich agentů."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Runtime ještě není přihlášen přes Claude Code. Nejprve se přihlaste u svého agenta Claude (Upravit agenta → Přihlásit se předplatným Claude) a pak to zkuste znovu."
         }
       }
     }

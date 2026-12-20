@@ -370,7 +370,7 @@
         "pick_model": "De server toont nu zijn modellen. Kies er een uit de lijst.",
         "model_rejected": "De server staat dit model niet toe voor deze sleutel: {server_message}",
         "claude_runtime_old": "Werk de AI Workspace Runtime bij naar 1.6.0 of nieuwer voor Claude SDK-agents.",
-        "claude_key_required": "Voeg onder Claude SDK (runtime) een Claude Plan-token of een Anthropic-API-sleutel toe, of stel er een in op de AI Workspace Runtime.",
+        "claude_key_required": "Voeg onder Claude SDK (runtime) een Anthropic-API-sleutel toe, kies **Aanmelden met Claude-abonnement** in de volgende stap, of stel een sleutel in op de AI Workspace Runtime.",
         "runtime_refused": "De AI Workspace Runtime weigerde het Runtime-wachtwoord. Controleer het op dit formulier.",
         "bad_code": "Dat lijkt niet op de code van de pagina van Anthropic. Kopieer de hele code en plak hem opnieuw.",
         "code_rejected": "Anthropic accepteerde die code niet. Hier is een nieuwe link: meld je opnieuw aan en plak de nieuwe code.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Werk de AI Workspace Runtime bij naar 1.6.0 of nieuwer voor Codex-agents.",
         "codex_key_required": "Voeg een OpenAI API-sleutel toe onder Codex (runtime), of meld je aan met ChatGPT op de AI Workspace Runtime.",
         "no_code": "Codex kreeg geen aanmeldcode van OpenAI. Controleer of de Runtime auth.openai.com bereikt en probeer het opnieuw.",
-        "codex_login_failed": "OpenAI heeft de aanmelding niet bevestigd. Weigerde het de code, sta dan eenmalig aanmelden met apparaatcode toe in ChatGPT onder Instellingen → Beveiliging (bij een werkruimte-account doet de beheerder dat) en probeer het opnieuw."
+        "codex_login_failed": "OpenAI heeft de aanmelding niet bevestigd. Weigerde het de code, sta dan eenmalig aanmelden met apparaatcode toe in ChatGPT onder Instellingen → Beveiliging (bij een werkruimte-account doet de beheerder dat) en probeer het opnieuw.",
+        "plan_token_not_allowed": "Claude Plan-tokens (`sk-ant-oat…`) worden hier niet meer aangenomen: Anthropics regels staan apps van derden niet toe Claude-aanmeldtokens op te slaan. Laat het veld leeg en kies **Aanmelden met Claude-abonnement** in de volgende stap (de eigen aanmelding van Claude Code op de Runtime), of plak een Anthropic-API-sleutel."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime-adres{runtime_url_mark}",
                 "runtime_token": "Runtime-wachtwoord",
-                "claude_api_key": "Claude Plan-token of Anthropic-API-sleutel"
+                "claude_api_key": "Anthropic-API-sleutel"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Hetzelfde wachtwoord als op de AI Workspace Runtime. Leeg laten bij de add-on met automatische koppeling.",
-                "claude_api_key": "Een Claude Plan-token (sk-ant-oat…, uit `claude setup-token`, gebruikt je Claude-abonnement) of een Anthropic-API-sleutel (sk-ant-api…, gefactureerd als API-tegoed). Leeg laten om die op de AI Workspace Runtime te gebruiken, of bij bewerken om de opgeslagen te houden. [API-sleutel ophalen]({api_key_url})"
+                "claude_api_key": "Optioneel: een Anthropic-API-sleutel (`sk-ant-api…`) alleen voor deze agent, gefactureerd als API-gebruik; die gaat voor de aanmelding van de Runtime. Laat dit voor je Claude-abonnement leeg en kies **Aanmelden met Claude-abonnement** in de volgende stap. Laat leeg bij bewerken om de opgeslagen te houden. [Anthropic-sleutels]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Aanmelden met Claude-abonnement",
-          "description": "1. Open deze link en meld je aan met het Claude-account met je Pro- of Max-abonnement: [Aanmelden met Claude]({url})\n2. Anthropic toont daarna een code. Kopieer die helemaal en plak hem hieronder.\n\nDe link werkt 15 minuten. Je Claude-wachtwoord gaat nooit via Home Assistant.",
+          "title": "Aanmelden met Claude-abonnement (experimenteel)",
+          "description": "**Experimenteel.** Dit gebruikt je eigen Claude Code-aanmelding: Anthropics ongewijzigde Claude Code-CLI meldt zich aan op de Runtime en bewaart de aanmelding zelf; Home Assistant en AI Workspace zien of bewaren haar nooit. Chats tellen mee voor de limieten van je Claude-abonnement, inclusief Anthropics regels voor de Agent SDK ([details](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic kan deze voorwaarden wijzigen. Wil je geen extra kosten, zet dan **extra usage** uit in je Claude-account.\n\n1. Open deze link en meld je aan met het Claude-account met je Pro- of Max-abonnement: [Aanmelden met Claude]({url})\n2. Anthropic toont daarna een code. Kopieer die volledig en plak hem hieronder; hij gaat rechtstreeks naar de aanmeldprompt van Claude Code.\n\nDe link is 15 minuten geldig.",
           "data": {
             "code": "Code van Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Bestaande toegang van de Runtime gebruiken",
             "claude_save": "Agent opslaan",
-            "claude_login": "Aanmelden met Claude-abonnement",
+            "claude_login": "Aanmelden met Claude-abonnement (experimenteel)",
             "claude_logout": "Afmelden op de Runtime",
             "claude_back": "Terug naar de agentinstellingen"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Aanmelden met ChatGPT"
+          "title": "Aanmelden met ChatGPT (experimenteel)"
         },
         "codex_signed_in": {
           "title": "Aangemeld",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent bijgewerkt."
       },
       "progress": {
-        "codex_login": "1. Open deze link en meld je aan met het ChatGPT-account met je abonnement: [Aanmelden met ChatGPT]({url})\n2. Voer daar deze eenmalige code in: **{code}**\n3. Klaar: dit venster gaat vanzelf verder zodra OpenAI de code bevestigt.\n\nDe code is 15 minuten geldig. Je ChatGPT-wachtwoord gaat nooit via Home Assistant. Weigert OpenAI de code, zet dan eenmalig aanmelden met apparaatcode aan in ChatGPT onder **Instellingen → Beveiliging** (bij een werkruimte-account staat de beheerder het toe)."
+        "codex_login": "**Experimenteel.** Dit gebruikt je eigen ChatGPT-aanmelding via OpenAI's Codex-CLI op de Runtime. Chats tellen mee voor de limieten van je ChatGPT-abonnement en OpenAI's [voorwaarden voor Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) gelden; OpenAI kan ze wijzigen.\n\n1. Open deze link en meld je aan met het ChatGPT-account met je abonnement: [Aanmelden met ChatGPT]({url})\n2. Voer daar deze eenmalige code in: **{code}**\n3. Klaar: dit venster gaat vanzelf verder zodra OpenAI de code bevestigt.\n\nDe code is 15 minuten geldig. Je ChatGPT-wachtwoord gaat nooit via Home Assistant. Weigert OpenAI de code, zet dan eenmalig aanmelden met apparaatcode aan in ChatGPT onder **Instellingen → Beveiliging** (bij een werkruimte-account staat de beheerder het toe)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "De agent gebruikt dit model niet meer. Er is niets gewijzigd."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Opnieuw aanmelden bij Claude (nieuwe aanmeldmethode)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Opnieuw aanmelden bij Claude",
+            "description": "AI Workspace gebruikt nog een oud Claude Plan-token (van `claude setup-token`, bewaard op de Runtime of bij een agent). Anthropics regels staan apps van derden niet toe Claude-aanmeldtokens te bewaren, daarom loopt de aanmelding met je Claude-abonnement nu via de eigen aanmelding van Claude Code op de Runtime. Het oude token blijft werken tot je je opnieuw aanmeldt.\n\n1. Instellingen → Apparaten & diensten → AI Workspace → je Claude-agent → Agent bewerken → Verzenden → **Aanmelden met Claude-abonnement**.\n2. Open de link, meld je aan, plak de code.\n3. Kom hier terug en druk op **Verzenden**: het oude token wordt dan van de Runtime en uit je agents verwijderd."
+          }
+        },
+        "abort": {
+          "not_signed_in": "De Runtime is nog niet via Claude Code aangemeld. Meld je eerst aan bij je Claude-agent (Agent bewerken → Aanmelden met Claude-abonnement) en probeer het daarna opnieuw."
         }
       }
     }

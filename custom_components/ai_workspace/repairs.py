@@ -1,4 +1,5 @@
-"""Repair flows: switch an agent from a deprecated or retired model to its replacement, on confirm."""
+"""Repair flows: switch an agent from a deprecated or retired model to its replacement, on confirm;
+sign in to Claude again through Claude Code's own login (1.6.6b2)."""
 
 from __future__ import annotations
 
@@ -37,9 +38,49 @@ class ModelReplaceFlow(RepairsFlow):
         )
 
 
+class ClaudeReloginFlow(RepairsFlow):
+    """Explains the new Claude sign-in and where to start it; Submit checks whether it is done.
+
+    The sign-in itself runs in the agent's settings (it needs the code from Anthropic's page). When the
+    Runtime reports Claude Code's own sign-in, old Plan tokens leave the agents and the issue goes.
+    """
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> data_entry_flow.FlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> data_entry_flow.FlowResult:
+        from .signin_reminder import RELOGIN_ID, cli_signed_in, signed_in_again
+
+        if user_input is not None:
+            status = await _claude_status(self.hass)
+            if not cli_signed_in(status):
+                return self.async_abort(reason="not_signed_in")
+            signed_in_again(self.hass, status)
+            ir.async_delete_issue(self.hass, DOMAIN, RELOGIN_ID)
+            return self.async_create_entry(data={})
+        return self.async_show_form(step_id="confirm")
+
+
+async def _claude_status(hass: HomeAssistant) -> dict[str, Any] | None:
+    """GET /api/auth/claude on the bound Runtime, or None."""
+    from .runtime_auth import RuntimeAuthError, async_auth_status
+
+    data = hass.data.get(DOMAIN) or {}
+    url = str(data.get("runtime_url") or "")
+    token = str(data.get("runtime_token") or "")
+    if not url:
+        return None
+    try:
+        return await async_auth_status(hass, url, token, "claude")
+    except RuntimeAuthError:
+        return None
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, str | int | float | None] | None
 ) -> RepairsFlow:
     if issue_id.startswith(ISSUE_PREFIX):
         return ModelReplaceFlow(issue_id, data)
+    if issue_id == "claude_relogin":
+        return ClaudeReloginFlow()
     return ConfirmRepairFlow()

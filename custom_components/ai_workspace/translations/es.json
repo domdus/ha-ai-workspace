@@ -370,7 +370,7 @@
         "pick_model": "El servidor ya muestra sus modelos. Elige uno de la lista.",
         "model_rejected": "El servidor no permite este modelo con esta clave: {server_message}",
         "claude_runtime_old": "Actualiza el AI Workspace Runtime a 1.6.0 o posterior para los agentes Claude SDK.",
-        "claude_key_required": "Añade un token de Claude Plan o una clave API de Anthropic en Claude SDK (runtime), o configura uno en el AI Workspace Runtime.",
+        "claude_key_required": "Añade una clave API de Anthropic en Claude SDK (runtime), usa **Iniciar sesión con el plan de Claude** en el siguiente paso o configura una clave en el AI Workspace Runtime.",
         "runtime_refused": "El AI Workspace Runtime rechazó la contraseña del Runtime. Revísala en este formulario.",
         "bad_code": "Eso no parece el código de la página de Anthropic. Copia el código completo y pégalo de nuevo.",
         "code_rejected": "Anthropic no aceptó ese código. Aquí tienes un enlace nuevo: inicia sesión otra vez y pega el código nuevo.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Actualiza el Runtime de AI Workspace a 1.6.0 o posterior para los agentes Codex.",
         "codex_key_required": "Añade una clave API de OpenAI en Codex (runtime) o inicia sesión con ChatGPT en el Runtime de AI Workspace.",
         "no_code": "Codex no recibió un código de inicio de sesión de OpenAI. Comprueba que el Runtime llega a auth.openai.com y vuelve a intentarlo.",
-        "codex_login_failed": "OpenAI no confirmó el inicio de sesión. Si rechazó el código, permite una vez el inicio de sesión con código de dispositivo en ChatGPT en Configuración → Seguridad (en una cuenta de espacio de trabajo, lo permite el administrador) y vuelve a intentarlo."
+        "codex_login_failed": "OpenAI no confirmó el inicio de sesión. Si rechazó el código, permite una vez el inicio de sesión con código de dispositivo en ChatGPT en Configuración → Seguridad (en una cuenta de espacio de trabajo, lo permite el administrador) y vuelve a intentarlo.",
+        "plan_token_not_allowed": "Los tokens de Claude Plan (`sk-ant-oat…`) ya no se aceptan aquí: las reglas de Anthropic no permiten que apps de terceros guarden tokens de inicio de sesión de Claude. Deja el campo vacío y usa **Iniciar sesión con el plan de Claude** en el siguiente paso (el inicio de sesión propio de Claude Code en el Runtime), o pega una clave API de Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Dirección del runtime{runtime_url_mark}",
                 "runtime_token": "Contraseña del runtime",
-                "claude_api_key": "Token de Claude Plan o clave API de Anthropic"
+                "claude_api_key": "Clave API de Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "La misma contraseña que en el AI Workspace Runtime. Déjala vacía con el complemento y el emparejamiento automático.",
-                "claude_api_key": "Un token de Claude Plan (sk-ant-oat…, de `claude setup-token`, usa tu suscripción de Claude) o una clave API de Anthropic (sk-ant-api…, facturada como créditos de API). Déjalo vacío para usar el del AI Workspace Runtime, o al editar para conservar el guardado. [Obtener una clave API]({api_key_url})"
+                "claude_api_key": "Opcional: una clave API de Anthropic (`sk-ant-api…`) solo para este agente, facturada como uso de API; tiene prioridad sobre la sesión del Runtime. Para tu plan de Claude, déjalo vacío y usa **Iniciar sesión con el plan de Claude** en el siguiente paso. Déjalo vacío al editar para conservar la guardada. [Claves de Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Iniciar sesión con el plan de Claude",
-          "description": "1. Abre este enlace e inicia sesión con la cuenta de Claude que tiene tu plan Pro o Max: [Iniciar sesión con Claude]({url})\n2. Anthropic muestra después un código. Cópialo entero y pégalo abajo.\n\nEl enlace sirve durante 15 minutos. Tu contraseña de Claude nunca pasa por Home Assistant.",
+          "title": "Iniciar sesión con el plan de Claude (experimental)",
+          "description": "**Experimental.** Usa tu propio inicio de sesión de Claude Code: la CLI de Claude Code de Anthropic, sin modificar, inicia sesión en el Runtime y guarda ella misma la sesión; Home Assistant y AI Workspace nunca la ven ni la guardan. Los chats cuentan para los límites de tu plan de Claude, incluidas las reglas de Anthropic para el Agent SDK ([detalles](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic puede cambiar estas condiciones. Si no quieres cargos adicionales, desactiva **extra usage** en tu cuenta de Claude.\n\n1. Abre este enlace e inicia sesión con la cuenta de Claude que tiene tu plan Pro o Max: [Iniciar sesión con Claude]({url})\n2. Anthropic muestra luego un código. Cópialo entero y pégalo abajo; va directamente al aviso de inicio de sesión de Claude Code.\n\nEl enlace vale 15 minutos.",
           "data": {
             "code": "Código de Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Usar el acceso existente del Runtime",
             "claude_save": "Guardar agente",
-            "claude_login": "Iniciar sesión con el plan de Claude",
+            "claude_login": "Iniciar sesión con el plan de Claude (experimental)",
             "claude_logout": "Cerrar sesión en el Runtime",
             "claude_back": "Volver a los ajustes del agente"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Iniciar sesión con ChatGPT"
+          "title": "Iniciar sesión con ChatGPT (experimental)"
         },
         "codex_signed_in": {
           "title": "Sesión iniciada",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agente actualizado."
       },
       "progress": {
-        "codex_login": "1. Abre este enlace e inicia sesión con la cuenta de ChatGPT que tiene tu plan: [Iniciar sesión con ChatGPT]({url})\n2. Introduce allí este código de un solo uso: **{code}**\n3. Eso es todo: esta ventana sigue sola en cuanto OpenAI confirme el código.\n\nEl código vale 15 minutos. Tu contraseña de ChatGPT nunca pasa por Home Assistant. Si OpenAI rechaza el código, activa una vez el inicio de sesión con código de dispositivo en ChatGPT en **Configuración → Seguridad** (en una cuenta de espacio de trabajo, lo permite el administrador)."
+        "codex_login": "**Experimental.** Usa tu propio inicio de sesión de ChatGPT mediante la CLI Codex de OpenAI en el Runtime. Los chats cuentan para los límites de tu plan de ChatGPT y se aplican los [términos de Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) de OpenAI; OpenAI puede cambiarlos.\n\n1. Abre este enlace e inicia sesión con la cuenta de ChatGPT que tiene tu plan: [Iniciar sesión con ChatGPT]({url})\n2. Introduce allí este código de un solo uso: **{code}**\n3. Eso es todo: esta ventana sigue sola en cuanto OpenAI confirme el código.\n\nEl código vale 15 minutos. Tu contraseña de ChatGPT nunca pasa por Home Assistant. Si OpenAI rechaza el código, activa una vez el inicio de sesión con código de dispositivo en ChatGPT en **Configuración → Seguridad** (en una cuenta de espacio de trabajo, lo permite el administrador)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "El agente ya no usa este modelo. No se cambió nada."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Vuelve a iniciar sesión en Claude (nuevo método)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Vuelve a iniciar sesión en Claude",
+            "description": "AI Workspace aún usa un token antiguo de Claude Plan (de `claude setup-token`, guardado en el Runtime o en un agente). Las reglas de Anthropic no permiten que apps de terceros guarden tokens de inicio de sesión de Claude, así que el inicio de sesión con el plan de Claude ahora pasa por el inicio de sesión propio de Claude Code en el Runtime. El token antiguo sigue funcionando hasta que vuelvas a iniciar sesión.\n\n1. Ajustes → Dispositivos y servicios → AI Workspace → tu agente Claude → Editar agente → Enviar → **Iniciar sesión con el plan de Claude**.\n2. Abre el enlace, inicia sesión, pega el código.\n3. Vuelve aquí y pulsa **Enviar**: el token antiguo se quita entonces del Runtime y de tus agentes."
+          }
+        },
+        "abort": {
+          "not_signed_in": "El Runtime aún no ha iniciado sesión mediante Claude Code. Inicia sesión primero en tu agente Claude (Editar agente → Iniciar sesión con el plan de Claude) y vuelve a intentarlo."
         }
       }
     }

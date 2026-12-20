@@ -290,143 +290,187 @@ MCP_FORM = {
 # "overridden" only comes from Runtimes before 1.6.0b12: since then a sign-in wins over the Runtime's own token.
 CLAUDE_SIGNIN = {
     "en": {
-        "signed_in": "✅ Signed in with your Claude plan on the Runtime (since {saved}, valid until about {expires}).",
+        "signed_in": "✅ Claude Code on the Runtime is signed in with your Claude plan{who}. Claude Code keeps this sign-in itself; Home Assistant never sees it.",
+        "legacy": "⚠️ The Runtime still uses an old Claude Plan token from before the new sign-in. It keeps working for now, but please sign in again with **Sign in with Claude plan**: Claude Code then keeps its own login and the old token is deleted.",
+        "as": "as",
         "settings": "✅ The Runtime has its own Claude credential ({kind}), from its environment (Docker) or an older App option. Signing in here takes over from it.",
-        "none": "⚠️ Not signed in yet. Sign in with your Claude plan, or go back and paste a token.",
+        "none": "⚠️ Not signed in yet. Pick **Sign in with Claude plan**, or go back and paste an Anthropic API key.",
         "overridden": "Note: this Runtime version still lets a Plan token in its options or environment win over your sign-in. Update the AI Workspace Runtime so the sign-in wins.",
         "own_key": "This agent has its own token or key, which wins over the Runtime's credential. Signing in removes it from this agent.",
-        "old": "This Runtime cannot sign in yet. Update the AI Workspace Runtime, or go back and paste a token.",
+        "old": "⚠️ This Runtime is too old for the new Claude sign-in. Update the AI Workspace Runtime (App or Docker image) to 1.6.6b2 or newer.",
         "unreachable": "The Runtime did not answer, so the sign-in state is unknown.",
     },
     "de": {
-        "signed_in": "✅ Auf der Runtime mit deinem Claude-Abo angemeldet (seit {saved}, gültig bis etwa {expires}).",
+        "signed_in": "✅ Claude Code auf der Runtime ist mit deinem Claude-Abo angemeldet{who}. Claude Code verwaltet diese Anmeldung selbst; Home Assistant sieht sie nie.",
+        "legacy": "⚠️ Die Runtime nutzt noch ein altes Claude-Plan-Token aus der Zeit vor der neuen Anmeldung. Es funktioniert vorerst weiter, aber melde dich bitte neu an mit **Mit Claude-Abo anmelden**: Claude Code verwaltet dann seine eigene Anmeldung und das alte Token wird gelöscht.",
+        "as": "als",
         "settings": "✅ Die Runtime hat einen eigenen Claude-Zugang ({kind}), aus ihrer Umgebung (Docker) oder einer älteren App-Option. Eine Anmeldung hier löst ihn ab.",
-        "none": "⚠️ Noch nicht angemeldet. Melde dich mit deinem Claude-Abo an oder geh zurück und füge ein Token ein.",
+        "none": "⚠️ Noch nicht angemeldet. Wähle **Mit Claude-Abo anmelden** oder geh zurück und füge einen Anthropic-API-Schlüssel ein.",
         "overridden": "Hinweis: Bei dieser Runtime-Version hat ein Plan-Token in ihren Optionen oder ihrer Umgebung noch Vorrang vor deiner Anmeldung. Aktualisiere die AI-Workspace-Runtime, dann gilt die Anmeldung.",
         "own_key": "Dieser Agent hat ein eigenes Token oder einen eigenen Schlüssel, der Vorrang vor dem Zugang der Runtime hat. Die Anmeldung entfernt es von diesem Agenten.",
-        "old": "Diese Runtime kann sich noch nicht anmelden. Aktualisiere die AI-Workspace-Runtime oder geh zurück und füge ein Token ein.",
+        "old": "⚠️ Diese Runtime ist zu alt für die neue Claude-Anmeldung. Aktualisiere die AI-Workspace-Runtime (App oder Docker-Image) auf 1.6.6b2 oder neuer.",
         "unreachable": "Die Runtime hat nicht geantwortet, der Anmeldestatus ist unbekannt.",
     },
     "fr": {
-        "signed_in": "✅ Connecté avec votre abonnement Claude sur le Runtime (depuis le {saved}, valable jusqu'au {expires} environ).",
+        "signed_in": "✅ Claude Code sur le Runtime est connecté avec votre abonnement Claude{who}. Claude Code conserve lui-même cette connexion ; Home Assistant ne la voit jamais.",
+        "legacy": "⚠️ Le Runtime utilise encore un ancien jeton Claude Plan d'avant la nouvelle connexion. Il fonctionne encore pour l'instant, mais reconnectez-vous avec **Se connecter avec l'abonnement Claude** : Claude Code conserve alors sa propre connexion et l'ancien jeton est supprimé.",
+        "as": "en tant que",
         "settings": "✅ Le Runtime a son propre identifiant Claude ({kind}), venant de son environnement (Docker) ou d'une ancienne option de l'App. Une connexion ici le remplace.",
-        "none": "⚠️ Pas encore connecté. Connectez-vous avec votre abonnement Claude, ou revenez en arrière et collez un jeton.",
+        "none": "⚠️ Pas encore connecté. Choisissez **Se connecter avec l'abonnement Claude**, ou revenez en arrière et collez une clé API Anthropic.",
         "overridden": "Remarque : avec cette version du Runtime, un jeton Plan dans ses options ou son environnement l'emporte encore sur votre connexion. Mettez à jour AI Workspace Runtime pour que la connexion l'emporte.",
         "own_key": "Cet agent a son propre jeton ou sa propre clé, qui l'emporte sur l'identifiant du Runtime. La connexion le retire de cet agent.",
-        "old": "Ce Runtime ne sait pas encore se connecter. Mettez à jour AI Workspace Runtime, ou revenez en arrière et collez un jeton.",
+        "old": "⚠️ Ce Runtime est trop ancien pour la nouvelle connexion Claude. Mettez à jour l'AI Workspace Runtime (App ou image Docker) vers 1.6.6b2 ou plus récent.",
         "unreachable": "Le Runtime n'a pas répondu, l'état de connexion est inconnu.",
     },
     "es": {
-        "signed_in": "✅ Sesión iniciada con tu plan de Claude en el Runtime (desde {saved}, válida hasta aprox. {expires}).",
+        "signed_in": "✅ Claude Code en el Runtime tiene la sesión iniciada con tu plan de Claude{who}. Claude Code guarda esta sesión él mismo; Home Assistant nunca la ve.",
+        "legacy": "⚠️ El Runtime aún usa un token antiguo de Claude Plan de antes del nuevo inicio de sesión. Por ahora sigue funcionando, pero vuelve a iniciar sesión con **Iniciar sesión con el plan de Claude**: Claude Code guarda entonces su propia sesión y el token antiguo se borra.",
+        "as": "como",
         "settings": "✅ El Runtime tiene su propia credencial de Claude ({kind}), de su entorno (Docker) o de una opción antigua de la App. Iniciar sesión aquí la sustituye.",
-        "none": "⚠️ Aún sin sesión. Inicia sesión con tu plan de Claude, o vuelve atrás y pega un token.",
+        "none": "⚠️ Aún sin sesión. Elige **Iniciar sesión con el plan de Claude**, o vuelve atrás y pega una clave API de Anthropic.",
         "overridden": "Nota: en esta versión del Runtime, un token Plan en sus opciones o su entorno todavía tiene prioridad sobre tu sesión. Actualiza AI Workspace Runtime para que gane la sesión.",
         "own_key": "Este agente tiene su propio token o clave, que tiene prioridad sobre la credencial del Runtime. Al iniciar sesión se quita de este agente.",
-        "old": "Este Runtime aún no puede iniciar sesión. Actualiza AI Workspace Runtime, o vuelve atrás y pega un token.",
+        "old": "⚠️ Este Runtime es demasiado antiguo para el nuevo inicio de sesión de Claude. Actualiza el AI Workspace Runtime (App o imagen Docker) a 1.6.6b2 o posterior.",
         "unreachable": "El Runtime no respondió, así que no se sabe el estado de la sesión.",
     },
     "it": {
-        "signed_in": "✅ Accesso effettuato con il tuo piano Claude sul Runtime (dal {saved}, valido fino a circa {expires}).",
+        "signed_in": "✅ Claude Code sul Runtime ha effettuato l'accesso con il tuo piano Claude{who}. Claude Code conserva da sé questo accesso; Home Assistant non lo vede mai.",
+        "legacy": "⚠️ Il Runtime usa ancora un vecchio token Claude Plan di prima del nuovo accesso. Per ora funziona ancora, ma accedi di nuovo con **Accedi con il piano Claude**: Claude Code conserva allora il proprio accesso e il vecchio token viene eliminato.",
+        "as": "come",
         "settings": "✅ Il Runtime ha una propria credenziale Claude ({kind}), dal suo ambiente (Docker) o da una vecchia opzione dell'App. Accedere qui la sostituisce.",
-        "none": "⚠️ Accesso non ancora effettuato. Accedi con il tuo piano Claude, oppure torna indietro e incolla un token.",
+        "none": "⚠️ Accesso non ancora effettuato. Scegli **Accedi con il piano Claude**, oppure torna indietro e incolla una chiave API Anthropic.",
         "overridden": "Nota: con questa versione del Runtime un token Plan nelle sue opzioni o nel suo ambiente ha ancora la precedenza sul tuo accesso. Aggiorna AI Workspace Runtime perché valga l'accesso.",
         "own_key": "Questo agente ha un proprio token o chiave, che ha la precedenza sulla credenziale del Runtime. L'accesso lo rimuove da questo agente.",
-        "old": "Questo Runtime non supporta ancora l'accesso. Aggiorna AI Workspace Runtime, oppure torna indietro e incolla un token.",
+        "old": "⚠️ Questo Runtime è troppo vecchio per il nuovo accesso Claude. Aggiorna l'AI Workspace Runtime (App o immagine Docker) alla 1.6.6b2 o successiva.",
         "unreachable": "Il Runtime non ha risposto, lo stato di accesso è sconosciuto.",
     },
     "nl": {
-        "signed_in": "✅ Aangemeld met je Claude-abonnement op de Runtime (sinds {saved}, geldig tot ongeveer {expires}).",
+        "signed_in": "✅ Claude Code op de Runtime is aangemeld met je Claude-abonnement{who}. Claude Code bewaart deze aanmelding zelf; Home Assistant ziet haar nooit.",
+        "legacy": "⚠️ De Runtime gebruikt nog een oud Claude Plan-token van vóór de nieuwe aanmelding. Het werkt voorlopig nog, maar meld je opnieuw aan met **Aanmelden met Claude-abonnement**: Claude Code bewaart dan zijn eigen aanmelding en het oude token wordt verwijderd.",
+        "as": "als",
         "settings": "✅ De Runtime heeft een eigen Claude-toegang ({kind}), uit zijn omgeving (Docker) of een oudere App-optie. Hier aanmelden neemt die over.",
-        "none": "⚠️ Nog niet aangemeld. Meld je aan met je Claude-abonnement, of ga terug en plak een token.",
+        "none": "⚠️ Nog niet aangemeld. Kies **Aanmelden met Claude-abonnement**, of ga terug en plak een Anthropic-API-sleutel.",
         "overridden": "Let op: bij deze Runtime-versie gaat een Plan-token in de opties of omgeving nog voor op je aanmelding. Werk de AI Workspace Runtime bij zodat de aanmelding voorgaat.",
         "own_key": "Deze agent heeft een eigen token of sleutel, die voorgaat op de toegang van de Runtime. Aanmelden verwijdert die van deze agent.",
-        "old": "Deze Runtime kan nog niet aanmelden. Werk de AI Workspace Runtime bij, of ga terug en plak een token.",
+        "old": "⚠️ Deze Runtime is te oud voor de nieuwe Claude-aanmelding. Werk de AI Workspace Runtime (App of Docker-image) bij naar 1.6.6b2 of nieuwer.",
         "unreachable": "De Runtime antwoordde niet, de aanmeldstatus is onbekend.",
     },
     "pl": {
-        "signed_in": "✅ Zalogowano planem Claude w Runtime (od {saved}, ważne do ok. {expires}).",
+        "signed_in": "✅ Claude Code w Runtime jest zalogowany Twoim planem Claude{who}. Claude Code sam przechowuje to logowanie; Home Assistant nigdy go nie widzi.",
+        "legacy": "⚠️ Runtime nadal używa starego tokenu Claude Plan sprzed nowego logowania. Na razie działa, ale zaloguj się ponownie przez **Zaloguj się planem Claude**: Claude Code przechowuje wtedy własne logowanie, a stary token zostaje usunięty.",
+        "as": "jako",
         "settings": "✅ Runtime ma własne dane logowania Claude ({kind}) ze swojego środowiska (Docker) lub ze starszej opcji aplikacji. Zalogowanie się tutaj je zastępuje.",
-        "none": "⚠️ Jeszcze nie zalogowano. Zaloguj się planem Claude albo wróć i wklej token.",
+        "none": "⚠️ Jeszcze niezalogowano. Wybierz **Zaloguj się planem Claude** albo wróć i wklej klucz API Anthropic.",
         "overridden": "Uwaga: w tej wersji Runtime token Plan w opcjach lub środowisku nadal ma pierwszeństwo przed Twoim logowaniem. Zaktualizuj AI Workspace Runtime, aby liczyło się logowanie.",
         "own_key": "Ten agent ma własny token lub klucz, który ma pierwszeństwo przed danymi Runtime. Zalogowanie usuwa go z tego agenta.",
-        "old": "Ten Runtime nie obsługuje jeszcze logowania. Zaktualizuj AI Workspace Runtime albo wróć i wklej token.",
+        "old": "⚠️ Ten Runtime jest zbyt stary na nowe logowanie Claude. Zaktualizuj AI Workspace Runtime (App lub obraz Docker) do 1.6.6b2 lub nowszej.",
         "unreachable": "Runtime nie odpowiedział, stan logowania jest nieznany.",
     },
     "cs": {
-        "signed_in": "✅ Přihlášeno předplatným Claude na Runtime (od {saved}, platné přibližně do {expires}).",
+        "signed_in": "✅ Claude Code v Runtime je přihlášen vaším předplatným Claude{who}. Claude Code si toto přihlášení uchovává sám; Home Assistant ho nikdy nevidí.",
+        "legacy": "⚠️ Runtime stále používá starý token Claude Plan z doby před novým přihlášením. Zatím funguje, ale přihlaste se znovu přes **Přihlásit se předplatným Claude**: Claude Code si pak uchová vlastní přihlášení a starý token se smaže.",
+        "as": "jako",
         "settings": "✅ Runtime má vlastní přístup ke Claude ({kind}) ze svého prostředí (Docker) nebo ze starší volby aplikace. Přihlášení zde jej nahradí.",
-        "none": "⚠️ Zatím nepřihlášeno. Přihlaste se předplatným Claude, nebo se vraťte a vložte token.",
+        "none": "⚠️ Zatím nepřihlášeno. Zvolte **Přihlásit se předplatným Claude**, nebo se vraťte a vložte klíč API Anthropic.",
         "overridden": "Pozor: u této verze Runtime má token Plan ve volbách nebo prostředí stále přednost před vaším přihlášením. Aktualizujte AI Workspace Runtime, aby platilo přihlášení.",
         "own_key": "Tento agent má vlastní token nebo klíč, který má přednost před přístupem Runtime. Přihlášení jej z agenta odebere.",
-        "old": "Tento Runtime se zatím neumí přihlásit. Aktualizujte AI Workspace Runtime, nebo se vraťte a vložte token.",
+        "old": "⚠️ Tento Runtime je pro nové přihlášení Claude příliš starý. Aktualizujte AI Workspace Runtime (App nebo obraz Docker) na 1.6.6b2 nebo novější.",
         "unreachable": "Runtime neodpověděl, stav přihlášení není znám.",
     },
     "sv": {
-        "signed_in": "✅ Inloggad med din Claude-plan på Runtime (sedan {saved}, giltig till ungefär {expires}).",
+        "signed_in": "✅ Claude Code på Runtime är inloggad med din Claude-plan{who}. Claude Code sparar inloggningen själv; Home Assistant ser den aldrig.",
+        "legacy": "⚠️ Runtime använder fortfarande en gammal Claude Plan-token från före den nya inloggningen. Den fungerar tills vidare, men logga in igen med **Logga in med Claude-plan**: Claude Code sparar då sin egen inloggning och den gamla token raderas.",
+        "as": "som",
         "settings": "✅ Runtime har en egen Claude-inloggning ({kind}) från sin miljö (Docker) eller ett äldre App-alternativ. Att logga in här tar över efter den.",
-        "none": "⚠️ Inte inloggad än. Logga in med din Claude-plan, eller gå tillbaka och klistra in en token.",
+        "none": "⚠️ Inte inloggad ännu. Välj **Logga in med Claude-plan**, eller gå tillbaka och klistra in en Anthropic API-nyckel.",
         "overridden": "Obs: i den här Runtime-versionen går en Plan-token i alternativen eller miljön fortfarande före din inloggning. Uppdatera AI Workspace Runtime så att inloggningen gäller.",
         "own_key": "Den här agenten har en egen token eller nyckel, som går före Runtimes inloggning. Inloggningen tar bort den från agenten.",
-        "old": "Den här Runtime kan inte logga in än. Uppdatera AI Workspace Runtime, eller gå tillbaka och klistra in en token.",
+        "old": "⚠️ Denna Runtime är för gammal för den nya Claude-inloggningen. Uppdatera AI Workspace Runtime (App eller Docker-avbild) till 1.6.6b2 eller nyare.",
         "unreachable": "Runtime svarade inte, så inloggningsstatus är okänd.",
     },
     "ru": {
-        "signed_in": "✅ Выполнен вход с подпиской Claude в Runtime (с {saved}, действует примерно до {expires}).",
+        "signed_in": "✅ Claude Code в Runtime вошёл с вашей подпиской Claude{who}. Claude Code сам хранит этот вход; Home Assistant его никогда не видит.",
+        "legacy": "⚠️ Runtime всё ещё использует старый токен Claude Plan, полученный до нового способа входа. Пока он работает, но войдите заново через **Войти с подпиской Claude**: тогда Claude Code хранит собственный вход, а старый токен удаляется.",
+        "as": "как",
         "settings": "✅ У Runtime есть собственные учётные данные Claude ({kind}) из окружения (Docker) или из старой настройки приложения. Вход здесь их заменяет.",
-        "none": "⚠️ Вход ещё не выполнен. Войдите с подпиской Claude или вернитесь назад и вставьте токен.",
+        "none": "⚠️ Вход ещё не выполнен. Выберите **Войти с подпиской Claude** или вернитесь и вставьте API-ключ Anthropic.",
         "overridden": "Внимание: в этой версии Runtime токен Plan в настройках или окружении всё ещё важнее вашего входа. Обновите AI Workspace Runtime, чтобы действовал вход.",
         "own_key": "У этого агента свой токен или ключ, он важнее учётных данных Runtime. Вход удалит его у этого агента.",
-        "old": "Этот Runtime пока не умеет входить. Обновите AI Workspace Runtime или вернитесь назад и вставьте токен.",
+        "old": "⚠️ Этот Runtime слишком старый для нового входа в Claude. Обновите AI Workspace Runtime (App или Docker-образ) до 1.6.6b2 или новее.",
         "unreachable": "Runtime не ответил, состояние входа неизвестно.",
     },
     "ko": {
-        "signed_in": "✅ 런타임에서 Claude 요금제로 로그인했습니다 ({saved}부터, 약 {expires}까지 유효).",
+        "signed_in": "✅ 런타임의 Claude Code가 Claude 요금제로 로그인되어 있습니다{who}. Claude Code가 이 로그인을 직접 보관하며 Home Assistant는 이를 볼 수 없습니다.",
+        "legacy": "⚠️ 런타임이 아직 새 로그인 방식 이전의 오래된 Claude Plan 토큰을 사용합니다. 당분간은 작동하지만 **Claude 요금제로 로그인**으로 다시 로그인하세요. 그러면 Claude Code가 자체 로그인을 보관하고 오래된 토큰은 삭제됩니다.",
+        "as": "계정:",
         "settings": "✅ 런타임에 환경(Docker) 또는 이전 앱 옵션에서 온 자체 Claude 자격 증명({kind})이 있습니다. 여기서 로그인하면 그것을 대신합니다.",
-        "none": "⚠️ 아직 로그인하지 않았습니다. Claude 요금제로 로그인하거나, 돌아가서 토큰을 붙여 넣으세요.",
+        "none": "⚠️ 아직 로그인하지 않았습니다. **Claude 요금제로 로그인**을 선택하거나, 돌아가서 Anthropic API 키를 붙여 넣으세요.",
         "overridden": "참고: 이 런타임 버전에서는 옵션이나 환경의 Plan 토큰이 여전히 로그인보다 우선합니다. 로그인이 우선하도록 AI Workspace Runtime을 업데이트하세요.",
         "own_key": "이 에이전트에는 런타임 자격 증명보다 우선하는 자체 토큰이나 키가 있습니다. 로그인하면 이 에이전트에서 제거됩니다.",
-        "old": "이 런타임은 아직 로그인을 지원하지 않습니다. AI Workspace Runtime을 업데이트하거나, 돌아가서 토큰을 붙여 넣으세요.",
+        "old": "⚠️ 이 런타임은 새 Claude 로그인에 비해 너무 오래되었습니다. AI Workspace Runtime(앱 또는 Docker 이미지)을 1.6.6b2 이상으로 업데이트하세요.",
         "unreachable": "런타임이 응답하지 않아 로그인 상태를 알 수 없습니다.",
     },
     "zh-Hans": {
-        "signed_in": "✅ 已在运行时上用你的 Claude 订阅登录（自 {saved} 起，约有效至 {expires}）。",
+        "signed_in": "✅ 运行时上的 Claude Code 已用你的 Claude 订阅登录{who}。该登录由 Claude Code 自行保存；Home Assistant 永远看不到它。",
+        "legacy": "⚠️ 运行时仍在使用新登录方式之前的旧 Claude Plan 令牌。目前仍可使用，但请通过 **使用 Claude 订阅登录** 重新登录：之后 Claude Code 自行保存登录，旧令牌会被删除。",
+        "as": "账户：",
         "settings": "✅ 运行时有自己的 Claude 凭据（{kind}），来自其环境（Docker）或旧版应用选项。在此登录将取而代之。",
-        "none": "⚠️ 尚未登录。请用你的 Claude 订阅登录，或返回并粘贴令牌。",
+        "none": "⚠️ 尚未登录。请选择 **使用 Claude 订阅登录**，或返回并粘贴 Anthropic API 密钥。",
         "overridden": "注意：此版本的运行时中，其选项或环境里的 Plan 令牌仍优先于你的登录。请更新 AI Workspace Runtime，让登录生效。",
         "own_key": "此代理有自己的令牌或密钥，优先于运行时的凭据。登录后会从此代理中移除。",
-        "old": "此运行时尚不支持登录。请更新 AI Workspace Runtime，或返回并粘贴令牌。",
+        "old": "⚠️ 此运行时版本过旧，无法使用新的 Claude 登录。请将 AI Workspace Runtime（应用或 Docker 镜像）更新到 1.6.6b2 或更高版本。",
         "unreachable": "运行时没有响应，登录状态未知。",
     },
     "zh-Hant": {
-        "signed_in": "✅ 已在執行環境上用你的 Claude 訂閱登入（自 {saved} 起，約有效至 {expires}）。",
+        "signed_in": "✅ 執行環境上的 Claude Code 已用你的 Claude 訂閱登入{who}。此登入由 Claude Code 自行保存；Home Assistant 永遠看不到它。",
+        "legacy": "⚠️ 執行環境仍在使用新登入方式之前的舊 Claude Plan 權杖。目前仍可使用，但請透過 **使用 Claude 訂閱登入** 重新登入：之後 Claude Code 自行保存登入，舊權杖會被刪除。",
+        "as": "帳戶：",
         "settings": "✅ 執行環境有自己的 Claude 憑證（{kind}），來自其環境（Docker）或舊版應用程式選項。在此登入將取而代之。",
-        "none": "⚠️ 尚未登入。請用你的 Claude 訂閱登入，或返回並貼上權杖。",
+        "none": "⚠️ 尚未登入。請選擇 **使用 Claude 訂閱登入**，或返回並貼上 Anthropic API 金鑰。",
         "overridden": "注意：此版本的執行環境中，其選項或環境裡的 Plan 權杖仍優先於你的登入。請更新 AI Workspace Runtime，讓登入生效。",
         "own_key": "此代理有自己的權杖或金鑰，優先於執行環境的憑證。登入後會從此代理移除。",
-        "old": "此執行環境尚不支援登入。請更新 AI Workspace Runtime，或返回並貼上權杖。",
+        "old": "⚠️ 此執行環境版本過舊，無法使用新的 Claude 登入。請將 AI Workspace Runtime（應用程式或 Docker 映像）更新到 1.6.6b2 或更新版本。",
         "unreachable": "執行環境沒有回應，登入狀態未知。",
     },
     "az": {
-        "signed_in": "✅ Runtime-da Claude planınızla daxil olunub ({saved} tarixindən, təxminən {expires} tarixinədək etibarlıdır).",
+        "signed_in": "✅ Runtime-dakı Claude Code Claude planınızla daxil olub{who}. Claude Code bu girişi özü saxlayır; Home Assistant onu heç vaxt görmür.",
+        "legacy": "⚠️ Runtime hələ də yeni girişdən əvvəlki köhnə Claude Plan tokenindən istifadə edir. Hələlik işləyir, amma **Claude planı ilə daxil ol** ilə yenidən daxil olun: sonra Claude Code öz girişini saxlayır və köhnə token silinir.",
+        "as": "hesab:",
         "settings": "✅ Runtime-ın öz mühitindən (Docker) və ya köhnə App seçimindən gələn öz Claude giriş məlumatı var ({kind}). Burada daxil olmaq onu əvəz edir.",
-        "none": "⚠️ Hələ daxil olunmayıb. Claude planınızla daxil olun və ya geri qayıdıb token yapışdırın.",
+        "none": "⚠️ Hələ daxil olunmayıb. **Claude planı ilə daxil ol** seçin və ya geri qayıdıb Anthropic API açarı yapışdırın.",
         "overridden": "Qeyd: bu Runtime versiyasında seçimlərdəki və ya mühitdəki Plan tokeni hələ də girişinizdən üstündür. Girişin keçərli olması üçün AI Workspace Runtime-ı yeniləyin.",
         "own_key": "Bu agentin öz tokeni və ya açarı var və o, Runtime məlumatından üstündür. Daxil olmaq onu bu agentdən silir.",
-        "old": "Bu Runtime hələ daxil ola bilmir. AI Workspace Runtime-ı yeniləyin və ya geri qayıdıb token yapışdırın.",
+        "old": "⚠️ Bu Runtime yeni Claude girişi üçün çox köhnədir. AI Workspace Runtime-ı (App və ya Docker image) 1.6.6b2 və ya daha yeni versiyaya yeniləyin.",
         "unreachable": "Runtime cavab vermədi, giriş vəziyyəti məlum deyil.",
     },
     "eo": {
-        "signed_in": "✅ Ensalutinta per via Claude-abono ĉe la rultempo (ekde {saved}, valida ĝis ĉirkaŭ {expires}).",
+        "signed_in": "✅ Claude Code ĉe la rultempo estas ensalutinta per via Claude-abono{who}. Claude Code mem konservas ĉi tiun ensaluton; Home Assistant neniam vidas ĝin.",
+        "legacy": "⚠️ La rultempo ankoraŭ uzas malnovan Claude Plan-ĵetonon de antaŭ la nova ensaluto. Ĝi ankoraŭ funkcias, sed bonvolu reensaluti per **Ensaluti per Claude-abono**: tiam Claude Code konservas sian propran ensaluton kaj la malnova ĵetono estas forigita.",
+        "as": "kiel",
         "settings": "✅ La rultempo havas propran Claude-akreditaĵon ({kind}), el sia medio (Docker) aŭ malnova agordo de la App. Ensaluto ĉi tie anstataŭas ĝin.",
-        "none": "⚠️ Ankoraŭ ne ensalutinta. Ensalutu per via Claude-abono, aŭ reiru kaj algluu ĵetonon.",
+        "none": "⚠️ Ankoraŭ ne ensalutinta. Elektu **Ensaluti per Claude-abono**, aŭ reiru kaj algluu Anthropic-API-ŝlosilon.",
         "overridden": "Rimarko: ĉe ĉi tiu versio de la rultempo Plan-ĵetono en ĝiaj agordoj aŭ medio ankoraŭ superas vian ensaluton. Ĝisdatigu AI Workspace Runtime por ke la ensaluto validu.",
         "own_key": "Ĉi tiu agento havas propran ĵetonon aŭ ŝlosilon, kiu superas la akreditaĵon de la rultempo. Ensaluto forigas ĝin de ĉi tiu agento.",
-        "old": "Ĉi tiu rultempo ankoraŭ ne povas ensaluti. Ĝisdatigu AI Workspace Runtime, aŭ reiru kaj algluu ĵetonon.",
+        "old": "⚠️ Ĉi tiu rultempo estas tro malnova por la nova Claude-ensaluto. Ĝisdatigu AI Workspace Runtime (App aŭ Docker-bildo) al 1.6.6b2 aŭ pli nova.",
         "unreachable": "La rultempo ne respondis, do la ensaluta stato estas nekonata.",
     },
 }
 
 _CLAUDE_KIND = {"plan": "Claude Plan", "api": "Anthropic API"}
+
+
+def _claude_who(signed: dict, words: dict) -> str:
+    """" (as **me@example.com**, max)" from what `claude auth status` reported; never a secret."""
+    email = str(signed.get("email") or "").strip()
+    plan = str(signed.get("plan") or "").strip()
+    parts = []
+    if email:
+        joiner = str(words.get("as") or "").strip()
+        sep = "" if joiner.endswith("：") else " "
+        parts.append(f"{joiner}{sep}**{email}**" if joiner else f"**{email}**")
+    if plan:
+        parts.append(plan)
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 def claude_signin_text(status: dict | None, own_key: bool, language: str = "", problem: str = "") -> str:
@@ -440,13 +484,14 @@ def claude_signin_text(status: dict | None, own_key: bool, language: str = "", p
     else:
         signed = status.get("signed_in") or None
         source = str(status.get("credential") or "none")
+        login = status.get("login") if isinstance(status.get("login"), dict) else {}
+        if login.get("supported") and login.get("method") != "claude-code":
+            # A Runtime from before 1.6.6b2 would still run `claude setup-token`; not offered any more.
+            lines.append(words["old"])
         if source == "signed-in" and isinstance(signed, dict):
-            lines.append(
-                words["signed_in"].format(
-                    saved=str(signed.get("saved_at") or "")[:10] or "?",
-                    expires=str(signed.get("expires_at") or "")[:10] or "?",
-                )
-            )
+            lines.append(words["signed_in"].format(who=_claude_who(signed, words)))
+        elif source == "legacy" or status.get("legacy"):
+            lines.append(words["legacy"])
         elif source == "settings":
             kind = _CLAUDE_KIND.get(str(status.get("kind") or ""), "Claude")
             lines.append(words["settings"].format(kind=kind))

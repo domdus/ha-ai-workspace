@@ -370,7 +370,7 @@
         "pick_model": "The server lists its models now. Pick one from the model list.",
         "model_rejected": "The server does not allow this model for this key: {server_message}",
         "claude_runtime_old": "Update the AI Workspace Runtime to 1.6.0 or newer for Claude SDK agents.",
-        "claude_key_required": "Add a Claude Plan token or an Anthropic API key under Claude SDK (runtime), or set one on the AI Workspace Runtime.",
+        "claude_key_required": "Add an Anthropic API key under Claude SDK (runtime), use **Sign in with Claude plan** on the next step, or set a key on the AI Workspace Runtime.",
         "runtime_refused": "The AI Workspace Runtime refused the Runtime password. Check it on this form.",
         "bad_code": "That does not look like the code from Anthropic's page. Copy the whole code and paste it again.",
         "code_rejected": "Anthropic did not accept that code. Here is a new link: sign in again and paste the new code.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Update the AI Workspace Runtime to 1.6.0 or newer for Codex agents.",
         "codex_key_required": "Add an OpenAI API key under Codex (runtime), or sign in with ChatGPT on the AI Workspace Runtime.",
         "no_code": "Codex did not get a sign-in code from OpenAI. Check that the Runtime can reach auth.openai.com, then try again.",
-        "codex_login_failed": "OpenAI did not confirm the sign-in. If it refused the code, allow device code sign-in once in ChatGPT under Settings → Security (for a workspace account, the admin allows it), then try again."
+        "codex_login_failed": "OpenAI did not confirm the sign-in. If it refused the code, allow device code sign-in once in ChatGPT under Settings → Security (for a workspace account, the admin allows it), then try again.",
+        "plan_token_not_allowed": "Claude plan tokens (`sk-ant-oat…`) are no longer accepted here: Anthropic's rules don't let third-party apps store Claude sign-in tokens. Leave the field empty and use **Sign in with Claude plan** on the next step (Claude Code's own login on the Runtime), or paste an Anthropic API key."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime address{runtime_url_mark}",
                 "runtime_token": "Runtime password",
-                "claude_api_key": "Claude Plan token or Anthropic API key"
+                "claude_api_key": "Anthropic API key"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Same password as on the AI Workspace Runtime. Leave empty when using the add-on with automatic pairing.",
-                "claude_api_key": "Optional. Easier: leave this empty and use **Sign in with Claude plan** on the next step. Or paste a Claude Plan token (`sk-ant-oat-…` from `claude setup-token`) or an Anthropic API key for this agent only; it wins over the Runtime's credential. Leave blank when editing to keep the saved one. [Anthropic keys]({api_key_url})"
+                "claude_api_key": "Optional: an Anthropic API key (`sk-ant-api…`) for this agent only, billed as API usage; it wins over the Runtime's sign-in. For your Claude plan leave this empty and use **Sign in with Claude plan** on the next step. Leave blank when editing to keep the saved one. [Anthropic keys]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Sign in with Claude plan",
-          "description": "1. Open this link and sign in with the Claude account that has your Pro or Max plan: [Sign in with Claude]({url})\n2. Anthropic then shows a code. Copy all of it and paste it below.\n\nThe link works for 15 minutes. Your Claude password never passes through Home Assistant.",
+          "title": "Sign in with Claude plan (experimental)",
+          "description": "**Experimental.** This uses your own Claude Code login: Anthropic's unmodified Claude Code CLI on the Runtime signs in and keeps the login itself; Home Assistant and AI Workspace never see or store it. Chats count against your Claude plan's limits, including Anthropic's rules for the Agent SDK ([details](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic may change these terms. If you don't want overage charges, turn off **extra usage** in your Claude account.\n\n1. Open this link and sign in with the Claude account that has your Pro or Max plan: [Sign in with Claude]({url})\n2. Anthropic then shows a code. Copy all of it and paste it below; it goes straight into Claude Code's sign-in prompt.\n\nThe link works for 15 minutes.",
           "data": {
             "code": "Code from Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Use the Runtime's existing access",
             "claude_save": "Save agent",
-            "claude_login": "Sign in with Claude plan",
+            "claude_login": "Sign in with Claude plan (experimental)",
             "claude_logout": "Sign out on the Runtime",
             "claude_back": "Back to the agent settings"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Sign in with ChatGPT"
+          "title": "Sign in with ChatGPT (experimental)"
         },
         "codex_signed_in": {
           "title": "Signed in",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent updated."
       },
       "progress": {
-        "codex_login": "1. Open this link and sign in with the ChatGPT account that has your plan: [Sign in with ChatGPT]({url})\n2. Enter this one-time code there: **{code}**\n3. That's it: this window goes on by itself as soon as OpenAI confirms the code.\n\nThe code works for 15 minutes. Your ChatGPT password never passes through Home Assistant. If OpenAI refuses the code, turn on device code sign-in once in ChatGPT under **Settings → Security** (for a workspace account, the admin allows it)."
+        "codex_login": "**Experimental.** This uses your own ChatGPT sign-in through OpenAI's Codex CLI on the Runtime. Chats count against your ChatGPT plan's limits, and OpenAI's [Sign in with ChatGPT terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) apply; OpenAI may change them.\n\n1. Open this link and sign in with the ChatGPT account that has your plan: [Sign in with ChatGPT]({url})\n2. Enter this one-time code there: **{code}**\n3. That's it: this window goes on by itself as soon as OpenAI confirms the code.\n\nThe code works for 15 minutes. Your ChatGPT password never passes through Home Assistant. If OpenAI refuses the code, turn on device code sign-in once in ChatGPT under **Settings → Security** (for a workspace account, the admin allows it)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "The agent no longer uses this model. Nothing was changed."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Sign in to Claude again (new sign-in method)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sign in to Claude again",
+            "description": "AI Workspace still uses an old Claude Plan token (from `claude setup-token`, kept on the Runtime or on an agent). Anthropic's rules don't let third-party apps keep Claude sign-in tokens, so the Claude plan sign-in now runs through Claude Code's own login on the Runtime. The old token keeps working until you sign in again.\n\n1. Settings → Devices & services → AI Workspace → your Claude agent → Edit agent → Submit → **Sign in with Claude plan**.\n2. Open the link, sign in, paste the code.\n3. Come back here and press **Submit**: the old token is then removed from the Runtime and from your agents."
+          }
+        },
+        "abort": {
+          "not_signed_in": "The Runtime is not signed in through Claude Code yet. Sign in on your Claude agent first (Edit agent → Sign in with Claude plan), then try again."
         }
       }
     }

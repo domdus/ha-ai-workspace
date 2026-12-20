@@ -370,7 +370,7 @@
         "pick_model": "La servilo nun listigas siajn modelojn. Elektu unu el la listo.",
         "model_rejected": "La servilo ne permesas ĉi tiun modelon por ĉi tiu ŝlosilo: {server_message}",
         "claude_runtime_old": "Ĝisdatigu la AI Workspace Runtime al 1.6.0 aŭ pli nova por Claude SDK-agentoj.",
-        "claude_key_required": "Aldonu Claude Plan-ĵetonon aŭ Anthropic-API-ŝlosilon sub Claude SDK (runtime), aŭ agordu unu ĉe la AI Workspace Runtime.",
+        "claude_key_required": "Aldonu Anthropic-API-ŝlosilon sub Claude SDK (runtime), elektu **Ensaluti per Claude-abono** en la sekva paŝo, aŭ agordu ŝlosilon ĉe AI Workspace Runtime.",
         "runtime_refused": "La AI Workspace Runtime rifuzis la Runtime-pasvorton. Kontrolu ĝin en ĉi tiu formularo.",
         "bad_code": "Tio ne aspektas kiel la kodo de la paĝo de Anthropic. Kopiu la tutan kodon kaj algluu ĝin denove.",
         "code_rejected": "Anthropic ne akceptis tiun kodon. Jen nova ligilo: ensalutu denove kaj algluu la novan kodon.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Ĝisdatigu la AI Workspace Runtime al 1.6.0 aŭ pli nova por Codex-agentoj.",
         "codex_key_required": "Aldonu OpenAI-API-ŝlosilon sub Codex (rultempo), aŭ ensalutu per ChatGPT sur la AI Workspace Runtime.",
         "no_code": "Codex ne ricevis ensalutan kodon de OpenAI. Kontrolu, ke la Runtime atingas auth.openai.com, kaj reprovu.",
-        "codex_login_failed": "OpenAI ne konfirmis la ensaluton. Se ĝi rifuzis la kodon, permesu unufoje ensaluton per aparata kodo en ChatGPT sub Agordoj → Sekureco (por laborspaca konto, la administranto permesas ĝin), kaj provu denove."
+        "codex_login_failed": "OpenAI ne konfirmis la ensaluton. Se ĝi rifuzis la kodon, permesu unufoje ensaluton per aparata kodo en ChatGPT sub Agordoj → Sekureco (por laborspaca konto, la administranto permesas ĝin), kaj provu denove.",
+        "plan_token_not_allowed": "Claude Plan-ĵetonoj (`sk-ant-oat…`) ne plu estas akceptataj ĉi tie: la reguloj de Anthropic ne permesas al aliulaj apoj konservi Claude-ensalutajn ĵetonojn. Lasu la kampon malplena kaj elektu **Ensaluti per Claude-abono** en la sekva paŝo (la propra ensaluto de Claude Code ĉe la rultempo), aŭ algluu Anthropic-API-ŝlosilon."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Adreso de la runtime{runtime_url_mark}",
                 "runtime_token": "Pasvorto de la runtime",
-                "claude_api_key": "Claude Plan-ĵetono aŭ Anthropic-API-ŝlosilo"
+                "claude_api_key": "Anthropic-API-ŝlosilo"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "La sama pasvorto kiel ĉe la AI Workspace Runtime. Lasu malplena kiam vi uzas la aldonaĵon kun aŭtomata parigo.",
-                "claude_api_key": "Claude Plan-ĵetono (sk-ant-oat…, el `claude setup-token`, uzas vian Claude-abonon) aŭ Anthropic-API-ŝlosilo (sk-ant-api…, fakturata kiel API-kreditoj). Lasu malplena por uzi tiun de la AI Workspace Runtime, aŭ dum redaktado por teni la konservitan. [Akiri API-ŝlosilon]({api_key_url})"
+                "claude_api_key": "Nedeviga: Anthropic-API-ŝlosilo (`sk-ant-api…`) nur por ĉi tiu agento, fakturata kiel API-uzo; ĝi superas la ensaluton de la rultempo. Por via Claude-abono lasu ĉi tion malplena kaj elektu **Ensaluti per Claude-abono** en la sekva paŝo. Lasu malplena dum redaktado por konservi la konservitan. [Anthropic-ŝlosiloj]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Ensaluti per Claude-abono",
-          "description": "1. Malfermu ĉi tiun ligilon kaj ensalutu per la Claude-konto kun via Pro- aŭ Max-abono: [Ensaluti per Claude]({url})\n2. Anthropic poste montras kodon. Kopiu ĝin tute kaj algluu ĝin sube.\n\nLa ligilo validas 15 minutojn. Via Claude-pasvorto neniam trairas Home Assistant.",
+          "title": "Ensaluti per Claude-abono (eksperimenta)",
+          "description": "**Eksperimenta.** Ĉi tio uzas vian propran Claude Code-ensaluton: la nemodifita Claude Code-CLI de Anthropic ensalutas ĉe la rultempo kaj mem konservas la ensaluton; Home Assistant kaj AI Workspace neniam vidas aŭ konservas ĝin. Babiloj kalkuliĝas al la limoj de via Claude-abono, inkluzive de la reguloj de Anthropic por la Agent SDK ([detaloj](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic povas ŝanĝi tiujn kondiĉojn. Se vi ne volas kromkostojn, malŝaltu **extra usage** en via Claude-konto.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la Claude-konto kun via Pro- aŭ Max-abono: [Ensaluti per Claude]({url})\n2. Anthropic poste montras kodon. Kopiu ĝin tute kaj algluu ĝin sube; ĝi iras rekte al la ensaluta invito de Claude Code.\n\nLa ligilo validas 15 minutojn.",
           "data": {
             "code": "Kodo de Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Uzi la ekzistantan aliron de la Runtime",
             "claude_save": "Konservi agenton",
-            "claude_login": "Ensaluti per Claude-abono",
+            "claude_login": "Ensaluti per Claude-abono (eksperimenta)",
             "claude_logout": "Elsaluti ĉe la rultempo",
             "claude_back": "Reen al la agentaj agordoj"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Ensaluti per ChatGPT"
+          "title": "Ensaluti per ChatGPT (eksperimenta)"
         },
         "codex_signed_in": {
           "title": "Ensalutinta",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent ĝisdatigita."
       },
       "progress": {
-        "codex_login": "1. Malfermu ĉi tiun ligilon kaj ensalutu per la ChatGPT-konto kun via abono: [Ensaluti per ChatGPT]({url})\n2. Tie entajpu ĉi tiun unufojan kodon: **{code}**\n3. Jen ĉio: ĉi tiu fenestro daŭrigas per si mem, tuj kiam OpenAI konfirmas la kodon.\n\nLa kodo validas 15 minutojn. Via ChatGPT-pasvorto neniam trairas Home Assistant. Se OpenAI rifuzas la kodon, ŝaltu unufoje ensaluton per aparata kodo en ChatGPT sub **Agordoj → Sekureco** (por laborspaca konto, la administranto permesas ĝin)."
+        "codex_login": "**Eksperimenta.** Ĉi tio uzas vian propran ChatGPT-ensaluton per la Codex-CLI de OpenAI ĉe la rultempo. Babiloj kalkuliĝas al la limoj de via ChatGPT-abono, kaj validas la [kondiĉoj de Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) de OpenAI; OpenAI povas ŝanĝi ilin.\n\n1. Malfermu ĉi tiun ligilon kaj ensalutu per la ChatGPT-konto kun via abono: [Ensaluti per ChatGPT]({url})\n2. Tie entajpu ĉi tiun unufojan kodon: **{code}**\n3. Jen ĉio: ĉi tiu fenestro daŭrigas per si mem, tuj kiam OpenAI konfirmas la kodon.\n\nLa kodo validas 15 minutojn. Via ChatGPT-pasvorto neniam trairas Home Assistant. Se OpenAI rifuzas la kodon, ŝaltu unufoje ensaluton per aparata kodo en ChatGPT sub **Agordoj → Sekureco** (por laborspaca konto, la administranto permesas ĝin)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "La agento ne plu uzas ĉi tiun modelon. Nenio estis ŝanĝita."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Reensalutu al Claude (nova ensaluta metodo)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Reensalutu al Claude",
+            "description": "AI Workspace ankoraŭ uzas malnovan Claude Plan-ĵetonon (el `claude setup-token`, konservitan ĉe la rultempo aŭ ĉe agento). La reguloj de Anthropic ne permesas al aliulaj apoj konservi Claude-ensalutajn ĵetonojn, do ensaluto per Claude-abono nun okazas per la propra ensaluto de Claude Code ĉe la rultempo. La malnova ĵetono funkcias ĝis vi reensalutos.\n\n1. Agordoj → Aparatoj kaj servoj → AI Workspace → via Claude-agento → Redakti agenton → Sendi → **Ensaluti per Claude-abono**.\n2. Malfermu la ligilon, ensalutu, algluu la kodon.\n3. Revenu ĉi tien kaj premu **Sendi**: la malnova ĵetono tiam estas forigita de la rultempo kaj el viaj agentoj."
+          }
+        },
+        "abort": {
+          "not_signed_in": "La rultempo ankoraŭ ne ensalutis per Claude Code. Unue ensalutu ĉe via Claude-agento (Redakti agenton → Ensaluti per Claude-abono), poste reprovu."
         }
       }
     }

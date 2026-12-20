@@ -370,7 +370,7 @@
         "pick_model": "Le serveur liste maintenant ses modèles. Choisissez-en un dans la liste.",
         "model_rejected": "Le serveur n'autorise pas ce modèle pour cette clé : {server_message}",
         "claude_runtime_old": "Mettez à jour l'AI Workspace Runtime en 1.6.0 ou plus récent pour les agents Claude SDK.",
-        "claude_key_required": "Ajoutez un jeton Claude Plan ou une clé API Anthropic sous Claude SDK (runtime), ou définissez-en un sur l'AI Workspace Runtime.",
+        "claude_key_required": "Ajoutez une clé API Anthropic sous Claude SDK (runtime), choisissez **Se connecter avec l'abonnement Claude** à l'étape suivante, ou définissez une clé sur l'AI Workspace Runtime.",
         "runtime_refused": "L'AI Workspace Runtime a refusé le mot de passe du Runtime. Vérifiez-le sur ce formulaire.",
         "bad_code": "Cela ne ressemble pas au code de la page d'Anthropic. Copiez tout le code et collez-le à nouveau.",
         "code_rejected": "Anthropic n'a pas accepté ce code. Voici un nouveau lien : reconnectez-vous et collez le nouveau code.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Mettez à jour le Runtime AI Workspace en 1.6.0 ou plus récent pour les agents Codex.",
         "codex_key_required": "Ajoutez une clé API OpenAI sous Codex (runtime), ou connectez-vous avec ChatGPT sur le Runtime AI Workspace.",
         "no_code": "Codex n'a pas reçu de code de connexion d'OpenAI. Vérifiez que le Runtime peut joindre auth.openai.com, puis réessayez.",
-        "codex_login_failed": "OpenAI n'a pas confirmé la connexion. S'il a refusé le code, autorisez une fois la connexion par code d'appareil dans ChatGPT sous Paramètres → Sécurité (pour un compte d'espace de travail, l'administrateur l'autorise), puis réessayez."
+        "codex_login_failed": "OpenAI n'a pas confirmé la connexion. S'il a refusé le code, autorisez une fois la connexion par code d'appareil dans ChatGPT sous Paramètres → Sécurité (pour un compte d'espace de travail, l'administrateur l'autorise), puis réessayez.",
+        "plan_token_not_allowed": "Les jetons Claude Plan (`sk-ant-oat…`) ne sont plus acceptés ici : les règles d'Anthropic interdisent aux applications tierces de stocker des jetons de connexion Claude. Laissez le champ vide et choisissez **Se connecter avec l'abonnement Claude** à l'étape suivante (la connexion propre de Claude Code sur le Runtime), ou collez une clé API Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Adresse du runtime{runtime_url_mark}",
                 "runtime_token": "Mot de passe du runtime",
-                "claude_api_key": "Jeton Claude Plan ou clé API Anthropic"
+                "claude_api_key": "Clé API Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Le même mot de passe que sur l'AI Workspace Runtime. Laissez vide avec le module complémentaire et l'appairage automatique.",
-                "claude_api_key": "Un jeton Claude Plan (sk-ant-oat…, issu de `claude setup-token`, utilise votre abonnement Claude) ou une clé API Anthropic (sk-ant-api…, facturée en crédits API). Laissez vide pour utiliser celui de l'AI Workspace Runtime, ou à la modification pour garder celui enregistré. [Obtenir une clé API]({api_key_url})"
+                "claude_api_key": "Facultatif : une clé API Anthropic (`sk-ant-api…`) pour cet agent seulement, facturée comme usage API ; elle l'emporte sur la connexion du Runtime. Pour votre abonnement Claude, laissez vide et choisissez **Se connecter avec l'abonnement Claude** à l'étape suivante. Laissez vide lors d'une modification pour garder celle enregistrée. [Clés Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Se connecter avec l'abonnement Claude",
-          "description": "1. Ouvrez ce lien et connectez-vous avec le compte Claude qui a votre abonnement Pro ou Max : [Se connecter avec Claude]({url})\n2. Anthropic affiche ensuite un code. Copiez-le en entier et collez-le ci-dessous.\n\nLe lien est valable 15 minutes. Votre mot de passe Claude ne passe jamais par Home Assistant.",
+          "title": "Se connecter avec l'abonnement Claude (expérimental)",
+          "description": "**Expérimental.** Ceci utilise votre propre connexion Claude Code : la CLI Claude Code d'Anthropic, non modifiée, se connecte sur le Runtime et conserve elle-même la connexion ; Home Assistant et AI Workspace ne la voient ni ne la stockent jamais. Les chats comptent dans les limites de votre abonnement Claude, y compris les règles d'Anthropic pour l'Agent SDK ([détails](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)) ; Anthropic peut modifier ces conditions. Si vous ne voulez pas de frais supplémentaires, désactivez **extra usage** dans votre compte Claude.\n\n1. Ouvrez ce lien et connectez-vous avec le compte Claude qui a votre abonnement Pro ou Max : [Se connecter avec Claude]({url})\n2. Anthropic affiche ensuite un code. Copiez-le en entier et collez-le ci-dessous ; il va directement dans l'invite de connexion de Claude Code.\n\nLe lien est valable 15 minutes.",
           "data": {
             "code": "Code d'Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Utiliser l’accès existant du Runtime",
             "claude_save": "Enregistrer l'agent",
-            "claude_login": "Se connecter avec l'abonnement Claude",
+            "claude_login": "Se connecter avec l'abonnement Claude (expérimental)",
             "claude_logout": "Se déconnecter du Runtime",
             "claude_back": "Retour aux réglages de l'agent"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Se connecter avec ChatGPT"
+          "title": "Se connecter avec ChatGPT (expérimental)"
         },
         "codex_signed_in": {
           "title": "Connecté",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent mis à jour."
       },
       "progress": {
-        "codex_login": "1. Ouvrez ce lien et connectez-vous avec le compte ChatGPT qui a votre abonnement : [Se connecter avec ChatGPT]({url})\n2. Saisissez-y ce code à usage unique : **{code}**\n3. C'est tout : cette fenêtre continue d'elle-même dès qu'OpenAI confirme le code.\n\nLe code est valable 15 minutes. Votre mot de passe ChatGPT ne passe jamais par Home Assistant. Si OpenAI refuse le code, activez une fois la connexion par code d'appareil dans ChatGPT sous **Paramètres → Sécurité** (pour un compte d'espace de travail, l'administrateur l'autorise)."
+        "codex_login": "**Expérimental.** Ceci utilise votre propre connexion ChatGPT via la CLI Codex d'OpenAI sur le Runtime. Les chats comptent dans les limites de votre abonnement ChatGPT et les [conditions Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) d'OpenAI s'appliquent ; OpenAI peut les modifier.\n\n1. Ouvrez ce lien et connectez-vous avec le compte ChatGPT qui a votre abonnement : [Se connecter avec ChatGPT]({url})\n2. Saisissez-y ce code à usage unique : **{code}**\n3. C'est tout : cette fenêtre continue d'elle-même dès qu'OpenAI confirme le code.\n\nLe code est valable 15 minutes. Votre mot de passe ChatGPT ne passe jamais par Home Assistant. Si OpenAI refuse le code, activez une fois la connexion par code d'appareil dans ChatGPT sous **Paramètres → Sécurité** (pour un compte d'espace de travail, l'administrateur l'autorise)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "L'agent n'utilise plus ce modèle. Rien n'a été modifié."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Reconnecter Claude (nouvelle méthode de connexion)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Reconnecter Claude",
+            "description": "AI Workspace utilise encore un ancien jeton Claude Plan (de `claude setup-token`, conservé sur le Runtime ou sur un agent). Les règles d'Anthropic interdisent aux applications tierces de conserver des jetons de connexion Claude ; la connexion avec l'abonnement Claude passe donc désormais par la connexion propre de Claude Code sur le Runtime. L'ancien jeton fonctionne jusqu'à votre nouvelle connexion.\n\n1. Paramètres → Appareils et services → AI Workspace → votre agent Claude → Modifier l'agent → Valider → **Se connecter avec l'abonnement Claude**.\n2. Ouvrez le lien, connectez-vous, collez le code.\n3. Revenez ici et appuyez sur **Valider** : l'ancien jeton est alors retiré du Runtime et de vos agents."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Le Runtime n'est pas encore connecté via Claude Code. Connectez-vous d'abord sur votre agent Claude (Modifier l'agent → Se connecter avec l'abonnement Claude), puis réessayez."
         }
       }
     }

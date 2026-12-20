@@ -1,9 +1,14 @@
-"""A repair notice a few weeks before the Runtime's Claude plan sign-in runs out.
+"""Repair notices about the Runtime's Claude plan sign-in.
 
-`claude setup-token` gives a token that lasts one year, and nothing renews it: the user signs in
-again on the agent form. The Runtime reports when the token was saved and when it runs out
-(GET /api/auth/claude, never the token). Home Assistant checks that a few times a day while a
-Claude (runtime) agent exists and shows a repair notice from WARN_DAYS before the date.
+1. ``claude_signin_expiring``: a few weeks before the sign-in runs out. The Runtime reports the date
+   Claude Code gives in ``claude auth status`` (GET /api/auth/claude, never a token).
+2. ``claude_relogin`` (1.6.6b2): Claude plan sign-in now runs through the unmodified Claude Code CLI
+   (``claude auth login``), which keeps its own login; Anthropic's rules do not let third-party code
+   hold Claude.ai tokens. Setups from before still use an old Plan token (in the Runtime's data folder
+   or on an agent here). That keeps working, but this notice asks to sign in again. Once the Runtime
+   reports Claude Code's own sign-in, plan tokens are removed from the agents and the notice goes.
+
+Home Assistant checks this a few times a day while a Claude (runtime) agent exists.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_ID = "claude_signin_expiring"
+RELOGIN_ID = "claude_relogin"
 WARN_DAYS = 30
 _CHECK_EVERY = 6 * 3600
 _CHECKED = f"{DOMAIN}_claude_signin_checked"
@@ -60,11 +66,84 @@ def update_issue(hass: HomeAssistant, left: tuple[int, str] | None) -> None:
     )
 
 
-def signed_in_again(hass: HomeAssistant) -> None:
-    """A new sign-in on the agent form: the notice goes now, the next check reads the new date."""
+def is_plan_token(key: object) -> bool:
+    return str(key or "").strip().startswith("sk-ant-oat")
+
+
+def cli_signed_in(status: dict[str, Any] | None) -> bool:
+    """The Runtime runs on Claude Code's own sign-in (1.6.6b2+), not on an old token."""
+    if not isinstance(status, dict) or status.get("credential") != "signed-in" or status.get("legacy"):
+        return False
+    signed = status.get("signed_in")
+    return isinstance(signed, dict) and signed.get("by") == "claude-code"
+
+
+def agents_with_plan_tokens(hass: HomeAssistant) -> list[tuple[Any, Any]]:
+    """(entry, subentry) of every Claude agent that still carries a Plan token from before 1.6.6b2."""
+    from .const import CONF_CLAUDE_API_KEY
+
+    found = []
+    entries = getattr(hass, "config_entries", None)
+    if entries is None:
+        return found
+    for entry in entries.async_entries(DOMAIN):
+        for sub in getattr(entry, "subentries", {}).values():
+            if is_plan_token((sub.data or {}).get(CONF_CLAUDE_API_KEY)):
+                found.append((entry, sub))
+    return found
+
+
+def remove_plan_tokens(hass: HomeAssistant) -> int:
+    """After Claude Code's own sign-in: drop the old Plan tokens from the agents (the sign-in replaces them)."""
+    from .const import CONF_CLAUDE_API_KEY
+
+    removed = 0
+    for entry, sub in agents_with_plan_tokens(hass):
+        hass.config_entries.async_update_subentry(entry, sub, data={**sub.data, CONF_CLAUDE_API_KEY: ""})
+        removed += 1
+    if removed:
+        _LOGGER.info("Removed the old Claude Plan token from %s agent(s); they use the Runtime's sign-in now", removed)
+    return removed
+
+
+def needs_relogin(hass: HomeAssistant, status: dict[str, Any] | None) -> bool:
+    """An old Plan token is still in use: on the Runtime, or on an agent here."""
+    if cli_signed_in(status):
+        return False
+    if isinstance(status, dict) and status.get("legacy"):
+        return True
+    return bool(agents_with_plan_tokens(hass))
+
+
+def update_relogin(hass: HomeAssistant, status: dict[str, Any] | None) -> None:
+    """Show, or clear and clean up, the "sign in to Claude again" notice for this Runtime status."""
+    if cli_signed_in(status):
+        remove_plan_tokens(hass)
+        ir.async_delete_issue(hass, DOMAIN, RELOGIN_ID)
+        return
+    if not needs_relogin(hass, status):
+        ir.async_delete_issue(hass, DOMAIN, RELOGIN_ID)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        RELOGIN_ID,
+        is_fixable=True,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=RELOGIN_ID,
+        learn_more_url="https://code.claude.com/docs/en/legal-and-compliance",
+    )
+
+
+def signed_in_again(hass: HomeAssistant, status: dict[str, Any] | None = None) -> None:
+    """A new sign-in on the agent form: the notices go now, old Plan tokens leave the agents."""
     try:
         hass.data.pop(_CHECKED, None)
         ir.async_delete_issue(hass, DOMAIN, ISSUE_ID)
+        if status is None or cli_signed_in(status):
+            remove_plan_tokens(hass)
+            ir.async_delete_issue(hass, DOMAIN, RELOGIN_ID)
     except Exception:  # noqa: BLE001 - never stop the sign-in step over a notice.
         _LOGGER.debug("Claude sign-in notice not removed", exc_info=True)
 
@@ -74,6 +153,7 @@ async def async_check_claude_signin(hass: HomeAssistant, data: dict, url: str, t
     providers = (data.get("providers") or {}).values()
     if not any(getattr(item, "kind", "") == "claude" for item in providers):
         ir.async_delete_issue(hass, DOMAIN, ISSUE_ID)
+        ir.async_delete_issue(hass, DOMAIN, RELOGIN_ID)
         return
     now = time.monotonic()
     last = hass.data.get(_CHECKED)
@@ -88,3 +168,4 @@ async def async_check_claude_signin(hass: HomeAssistant, data: dict, url: str, t
         _LOGGER.debug("Claude sign-in date not read from the Runtime", exc_info=True)
         return
     update_issue(hass, days_left(status))
+    update_relogin(hass, status)

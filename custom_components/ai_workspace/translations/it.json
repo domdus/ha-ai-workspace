@@ -370,7 +370,7 @@
         "pick_model": "Il server ora elenca i suoi modelli. Scegline uno dall'elenco.",
         "model_rejected": "Il server non consente questo modello con questa chiave: {server_message}",
         "claude_runtime_old": "Aggiorna l'AI Workspace Runtime alla 1.6.0 o successiva per gli agenti Claude SDK.",
-        "claude_key_required": "Aggiungi un token Claude Plan o una chiave API Anthropic in Claude SDK (runtime), oppure impostane uno sull'AI Workspace Runtime.",
+        "claude_key_required": "Aggiungi una chiave API Anthropic in Claude SDK (runtime), usa **Accedi con il piano Claude** nel passo successivo o imposta una chiave sull'AI Workspace Runtime.",
         "runtime_refused": "L'AI Workspace Runtime ha rifiutato la password del Runtime. Controllala in questo modulo.",
         "bad_code": "Non sembra il codice della pagina di Anthropic. Copia tutto il codice e incollalo di nuovo.",
         "code_rejected": "Anthropic non ha accettato il codice. Ecco un nuovo link: accedi di nuovo e incolla il nuovo codice.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Aggiorna il Runtime di AI Workspace alla 1.6.0 o successiva per gli agenti Codex.",
         "codex_key_required": "Aggiungi una chiave API OpenAI in Codex (runtime), oppure accedi con ChatGPT sul Runtime di AI Workspace.",
         "no_code": "Codex non ha ricevuto un codice di accesso da OpenAI. Verifica che il Runtime raggiunga auth.openai.com e riprova.",
-        "codex_login_failed": "OpenAI non ha confermato l'accesso. Se ha rifiutato il codice, consenti una volta l'accesso con codice dispositivo in ChatGPT in Impostazioni → Sicurezza (per un account workspace lo consente l'amministratore), poi riprova."
+        "codex_login_failed": "OpenAI non ha confermato l'accesso. Se ha rifiutato il codice, consenti una volta l'accesso con codice dispositivo in ChatGPT in Impostazioni → Sicurezza (per un account workspace lo consente l'amministratore), poi riprova.",
+        "plan_token_not_allowed": "I token Claude Plan (`sk-ant-oat…`) non sono più accettati qui: le regole di Anthropic non consentono ad app di terze parti di salvare token di accesso Claude. Lascia il campo vuoto e usa **Accedi con il piano Claude** nel passo successivo (l'accesso proprio di Claude Code sul Runtime), oppure incolla una chiave API Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Indirizzo del runtime{runtime_url_mark}",
                 "runtime_token": "Password del runtime",
-                "claude_api_key": "Token Claude Plan o chiave API Anthropic"
+                "claude_api_key": "Chiave API Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "La stessa password dell'AI Workspace Runtime. Lascia vuoto con l'add-on e l'associazione automatica.",
-                "claude_api_key": "Un token Claude Plan (sk-ant-oat…, da `claude setup-token`, usa il tuo abbonamento Claude) o una chiave API Anthropic (sk-ant-api…, addebitata come crediti API). Lascia vuoto per usare quello dell'AI Workspace Runtime, o in modifica per conservare quello salvato. [Ottieni una chiave API]({api_key_url})"
+                "claude_api_key": "Facoltativo: una chiave API Anthropic (`sk-ant-api…`) solo per questo agente, fatturata come uso API; ha la precedenza sull'accesso del Runtime. Per il tuo piano Claude lascia vuoto e usa **Accedi con il piano Claude** nel passo successivo. Lascia vuoto in modifica per mantenere quella salvata. [Chiavi Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Accedi con il piano Claude",
-          "description": "1. Apri questo link e accedi con l'account Claude che ha il tuo piano Pro o Max: [Accedi con Claude]({url})\n2. Anthropic mostra poi un codice. Copialo per intero e incollalo qui sotto.\n\nIl link vale 15 minuti. La tua password Claude non passa mai da Home Assistant.",
+          "title": "Accedi con il piano Claude (sperimentale)",
+          "description": "**Sperimentale.** Usa il tuo accesso Claude Code: la CLI Claude Code di Anthropic, non modificata, accede sul Runtime e conserva da sé l'accesso; Home Assistant e AI Workspace non lo vedono né lo salvano mai. Le chat contano sui limiti del tuo piano Claude, incluse le regole di Anthropic per l'Agent SDK ([dettagli](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic può cambiare queste condizioni. Se non vuoi costi aggiuntivi, disattiva **extra usage** nel tuo account Claude.\n\n1. Apri questo link e accedi con l'account Claude che ha il tuo piano Pro o Max: [Accedi con Claude]({url})\n2. Anthropic mostra poi un codice. Copialo tutto e incollalo qui sotto; va direttamente nella richiesta di accesso di Claude Code.\n\nIl link vale 15 minuti.",
           "data": {
             "code": "Codice di Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Usa l’accesso esistente del Runtime",
             "claude_save": "Salva agente",
-            "claude_login": "Accedi con il piano Claude",
+            "claude_login": "Accedi con il piano Claude (sperimentale)",
             "claude_logout": "Esci dal Runtime",
             "claude_back": "Torna alle impostazioni dell'agente"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Accedi con ChatGPT"
+          "title": "Accedi con ChatGPT (sperimentale)"
         },
         "codex_signed_in": {
           "title": "Accesso effettuato",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agente aggiornato."
       },
       "progress": {
-        "codex_login": "1. Apri questo link e accedi con l'account ChatGPT che ha il tuo piano: [Accedi con ChatGPT]({url})\n2. Inserisci lì questo codice monouso: **{code}**\n3. Fatto: questa finestra prosegue da sola non appena OpenAI conferma il codice.\n\nIl codice vale 15 minuti. La tua password ChatGPT non passa mai da Home Assistant. Se OpenAI rifiuta il codice, attiva una volta l'accesso con codice dispositivo in ChatGPT in **Impostazioni → Sicurezza** (per un account workspace lo consente l'amministratore)."
+        "codex_login": "**Sperimentale.** Usa il tuo accesso ChatGPT tramite la CLI Codex di OpenAI sul Runtime. Le chat contano sui limiti del tuo piano ChatGPT e valgono i [termini di Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) di OpenAI; OpenAI può cambiarli.\n\n1. Apri questo link e accedi con l'account ChatGPT che ha il tuo piano: [Accedi con ChatGPT]({url})\n2. Inserisci lì questo codice monouso: **{code}**\n3. Fatto: questa finestra prosegue da sola non appena OpenAI conferma il codice.\n\nIl codice vale 15 minuti. La tua password ChatGPT non passa mai da Home Assistant. Se OpenAI rifiuta il codice, attiva una volta l'accesso con codice dispositivo in ChatGPT in **Impostazioni → Sicurezza** (per un account workspace lo consente l'amministratore)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "L'agente non usa più questo modello. Non è stato cambiato nulla."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Accedi di nuovo a Claude (nuovo metodo di accesso)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Accedi di nuovo a Claude",
+            "description": "AI Workspace usa ancora un vecchio token Claude Plan (da `claude setup-token`, salvato sul Runtime o su un agente). Le regole di Anthropic non consentono ad app di terze parti di conservare token di accesso Claude, quindi l'accesso con il piano Claude ora passa dall'accesso proprio di Claude Code sul Runtime. Il vecchio token funziona finché non accedi di nuovo.\n\n1. Impostazioni → Dispositivi e servizi → AI Workspace → il tuo agente Claude → Modifica agente → Invia → **Accedi con il piano Claude**.\n2. Apri il link, accedi, incolla il codice.\n3. Torna qui e premi **Invia**: il vecchio token viene allora rimosso dal Runtime e dai tuoi agenti."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Il Runtime non ha ancora effettuato l'accesso tramite Claude Code. Accedi prima sul tuo agente Claude (Modifica agente → Accedi con il piano Claude), poi riprova."
         }
       }
     }

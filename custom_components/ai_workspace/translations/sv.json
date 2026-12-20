@@ -370,7 +370,7 @@
         "pick_model": "Servern listar nu sina modeller. Välj en i listan.",
         "model_rejected": "Servern tillåter inte den här modellen för den här nyckeln: {server_message}",
         "claude_runtime_old": "Uppdatera AI Workspace Runtime till 1.6.0 eller senare för Claude SDK-agenter.",
-        "claude_key_required": "Lägg till en Claude Plan-token eller en Anthropic API-nyckel under Claude SDK (runtime), eller ange en på AI Workspace Runtime.",
+        "claude_key_required": "Lägg till en Anthropic API-nyckel under Claude SDK (runtime), välj **Logga in med Claude-plan** i nästa steg, eller ange en nyckel på AI Workspace Runtime.",
         "runtime_refused": "AI Workspace Runtime nekade Runtime-lösenordet. Kontrollera det i det här formuläret.",
         "bad_code": "Det ser inte ut som koden från Anthropics sida. Kopiera hela koden och klistra in den igen.",
         "code_rejected": "Anthropic godtog inte koden. Här är en ny länk: logga in igen och klistra in den nya koden.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Uppdatera AI Workspace Runtime till 1.6.0 eller senare för Codex-agenter.",
         "codex_key_required": "Lägg till en OpenAI API-nyckel under Codex (runtime), eller logga in med ChatGPT på AI Workspace Runtime.",
         "no_code": "Codex fick ingen inloggningskod från OpenAI. Kontrollera att Runtime når auth.openai.com och försök igen.",
-        "codex_login_failed": "OpenAI bekräftade inte inloggningen. Om koden avvisades, tillåt en gång inloggning med enhetskod i ChatGPT under Inställningar → Säkerhet (för ett arbetsytekonto gör administratören det) och försök igen."
+        "codex_login_failed": "OpenAI bekräftade inte inloggningen. Om koden avvisades, tillåt en gång inloggning med enhetskod i ChatGPT under Inställningar → Säkerhet (för ett arbetsytekonto gör administratören det) och försök igen.",
+        "plan_token_not_allowed": "Claude Plan-tokens (`sk-ant-oat…`) tas inte längre emot här: Anthropics regler tillåter inte tredjepartsappar att spara Claude-inloggningstokens. Lämna fältet tomt och välj **Logga in med Claude-plan** i nästa steg (Claude Codes egen inloggning på Runtime), eller klistra in en Anthropic API-nyckel."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime-adress{runtime_url_mark}",
                 "runtime_token": "Runtime-lösenord",
-                "claude_api_key": "Claude Plan-token eller Anthropic API-nyckel"
+                "claude_api_key": "Anthropic API-nyckel"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Samma lösenord som på AI Workspace Runtime. Lämna tomt när du använder tillägget med automatisk parkoppling.",
-                "claude_api_key": "En Claude Plan-token (sk-ant-oat…, från `claude setup-token`, använder din Claude-prenumeration) eller en Anthropic API-nyckel (sk-ant-api…, debiteras som API-krediter). Lämna tomt för att använda den på AI Workspace Runtime, eller vid redigering för att behålla den sparade. [Hämta API-nyckel]({api_key_url})"
+                "claude_api_key": "Valfritt: en Anthropic API-nyckel (`sk-ant-api…`) bara för denna agent, debiterad som API-användning; den går före Runtimes inloggning. För din Claude-plan lämnar du detta tomt och väljer **Logga in med Claude-plan** i nästa steg. Lämna tomt vid redigering för att behålla den sparade. [Anthropic-nycklar]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Logga in med Claude-plan",
-          "description": "1. Öppna länken och logga in med Claude-kontot som har din Pro- eller Max-plan: [Logga in med Claude]({url})\n2. Anthropic visar sedan en kod. Kopiera hela och klistra in den nedan.\n\nLänken gäller i 15 minuter. Ditt Claude-lösenord går aldrig via Home Assistant.",
+          "title": "Logga in med Claude-plan (experimentellt)",
+          "description": "**Experimentellt.** Detta använder din egen Claude Code-inloggning: Anthropics oförändrade Claude Code-CLI loggar in på Runtime och sparar inloggningen själv; Home Assistant och AI Workspace ser eller sparar den aldrig. Chattar räknas mot din Claude-plans gränser, inklusive Anthropics regler för Agent SDK ([detaljer](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic kan ändra villkoren. Om du inte vill ha extra kostnader, stäng av **extra usage** i ditt Claude-konto.\n\n1. Öppna länken och logga in med Claude-kontot som har din Pro- eller Max-plan: [Logga in med Claude]({url})\n2. Anthropic visar sedan en kod. Kopiera hela och klistra in den nedan; den går direkt till Claude Codes inloggningsprompt.\n\nLänken gäller i 15 minuter.",
           "data": {
             "code": "Kod från Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Använd Runtimes befintliga åtkomst",
             "claude_save": "Spara agent",
-            "claude_login": "Logga in med Claude-plan",
+            "claude_login": "Logga in med Claude-plan (experimentellt)",
             "claude_logout": "Logga ut på Runtime",
             "claude_back": "Tillbaka till agentinställningarna"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Logga in med ChatGPT"
+          "title": "Logga in med ChatGPT (experimentellt)"
         },
         "codex_signed_in": {
           "title": "Inloggad",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agenten har uppdaterats."
       },
       "progress": {
-        "codex_login": "1. Öppna länken och logga in med ChatGPT-kontot som har ditt abonnemang: [Logga in med ChatGPT]({url})\n2. Ange den här engångskoden där: **{code}**\n3. Klart: det här fönstret går vidare av sig självt så snart OpenAI bekräftar koden.\n\nKoden gäller i 15 minuter. Ditt ChatGPT-lösenord går aldrig via Home Assistant. Om OpenAI avvisar koden, slå en gång på inloggning med enhetskod i ChatGPT under **Inställningar → Säkerhet** (för ett arbetsytekonto tillåter administratören det)."
+        "codex_login": "**Experimentellt.** Detta använder din egen ChatGPT-inloggning via OpenAIs Codex-CLI på Runtime. Chattar räknas mot din ChatGPT-plans gränser och OpenAIs [villkor för Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) gäller; OpenAI kan ändra dem.\n\n1. Öppna länken och logga in med ChatGPT-kontot som har ditt abonnemang: [Logga in med ChatGPT]({url})\n2. Ange den här engångskoden där: **{code}**\n3. Klart: det här fönstret går vidare av sig självt så snart OpenAI bekräftar koden.\n\nKoden gäller i 15 minuter. Ditt ChatGPT-lösenord går aldrig via Home Assistant. Om OpenAI avvisar koden, slå en gång på inloggning med enhetskod i ChatGPT under **Inställningar → Säkerhet** (för ett arbetsytekonto tillåter administratören det)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "Agenten använder inte längre den här modellen. Inget ändrades."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Logga in på Claude igen (ny inloggningsmetod)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Logga in på Claude igen",
+            "description": "AI Workspace använder fortfarande en gammal Claude Plan-token (från `claude setup-token`, sparad på Runtime eller hos en agent). Anthropics regler tillåter inte tredjepartsappar att behålla Claude-inloggningstokens, så inloggning med din Claude-plan sker nu via Claude Codes egen inloggning på Runtime. Den gamla token fungerar tills du loggar in igen.\n\n1. Inställningar → Enheter och tjänster → AI Workspace → din Claude-agent → Redigera agent → Skicka → **Logga in med Claude-plan**.\n2. Öppna länken, logga in, klistra in koden.\n3. Kom tillbaka hit och tryck **Skicka**: den gamla token tas då bort från Runtime och från dina agenter."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Runtime är inte inloggad via Claude Code ännu. Logga först in hos din Claude-agent (Redigera agent → Logga in med Claude-plan) och försök sedan igen."
         }
       }
     }

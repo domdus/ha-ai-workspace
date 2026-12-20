@@ -951,9 +951,12 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
         elif status and status.get("ready"):
             # The Runtime already has Claude access (its options, environment or an earlier sign-in).
             options.append("claude_use_runtime")
-        if status and (status.get("login") or {}).get("supported"):
+        login = (status or {}).get("login") or {}
+        # 1.6.6b2: only Claude Code's own `claude auth login`; older Runtimes ran `claude setup-token`
+        # and kept the token themselves, which Anthropic's rules no longer allow.
+        if login.get("supported") and login.get("method") == "claude-code":
             options.append("claude_login")
-        if status and status.get("signed_in"):
+        if status and (status.get("signed_in") or status.get("legacy")):
             options.append("claude_logout")
         options.append("claude_back")
         return self.async_show_menu(
@@ -1042,7 +1045,7 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 self._login = None
                 self._auth = body.get("auth") if isinstance(body.get("auth"), dict) else None
                 provider, data = self._pending
-                # The sign-in is meant to be used: an older token on this agent would win over it.
+                # The sign-in is meant to be used: an old Plan token on this agent is not needed any more.
                 self._pending = (provider, {**data, CONF_CLAUDE_API_KEY: ""})
                 return await self.async_step_claude_signed_in()
         login = self._login if errors.get(CONF_LOGIN_CODE) else await self._fresh_login()
@@ -1065,7 +1068,8 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             return self._finish(*self._pending)
         from .signin_reminder import signed_in_again
 
-        signed_in_again(self.hass)
+        # Claude Code's own sign-in replaces old Plan tokens: they leave every agent, the notice goes.
+        signed_in_again(self.hass, self._auth)
         return self.async_show_form(
             step_id="claude_signed_in",
             data_schema=vol.Schema({}),

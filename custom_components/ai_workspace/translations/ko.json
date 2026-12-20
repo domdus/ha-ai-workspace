@@ -370,7 +370,7 @@
         "pick_model": "이제 서버가 모델 목록을 제공합니다. 목록에서 하나를 고르세요.",
         "model_rejected": "서버가 이 키에 이 모델을 허용하지 않습니다: {server_message}",
         "claude_runtime_old": "Claude SDK 에이전트를 쓰려면 AI Workspace Runtime을 1.6.0 이상으로 업데이트하세요.",
-        "claude_key_required": "Claude SDK(런타임)에 Claude Plan 토큰 또는 Anthropic API 키를 넣거나, AI Workspace Runtime에 설정하세요.",
+        "claude_key_required": "Claude SDK(런타임)에 Anthropic API 키를 추가하거나, 다음 단계에서 **Claude 요금제로 로그인**을 선택하거나, AI Workspace Runtime에 키를 설정하세요.",
         "runtime_refused": "AI Workspace Runtime이 Runtime 비밀번호를 거부했습니다. 이 양식에서 확인하세요.",
         "bad_code": "Anthropic 페이지의 코드가 아닌 것 같습니다. 코드 전체를 복사해 다시 붙여 넣으세요.",
         "code_rejected": "Anthropic이 코드를 받아들이지 않았습니다. 새 링크입니다: 다시 로그인하고 새 코드를 붙여 넣으세요.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Codex 에이전트를 쓰려면 AI Workspace 런타임을 1.6.0 이상으로 업데이트하세요.",
         "codex_key_required": "Codex(런타임) 아래에 OpenAI API 키를 추가하거나 AI Workspace 런타임에서 ChatGPT로 로그인하세요.",
         "no_code": "Codex가 OpenAI에서 로그인 코드를 받지 못했습니다. 런타임이 auth.openai.com에 연결되는지 확인하고 다시 시도하세요.",
-        "codex_login_failed": "OpenAI가 로그인을 확인하지 않았습니다. 코드가 거부되었다면 ChatGPT의 설정 → 보안에서 기기 코드 로그인을 한 번 허용한 뒤(워크스페이스 계정은 관리자가 허용) 다시 시도하세요."
+        "codex_login_failed": "OpenAI가 로그인을 확인하지 않았습니다. 코드가 거부되었다면 ChatGPT의 설정 → 보안에서 기기 코드 로그인을 한 번 허용한 뒤(워크스페이스 계정은 관리자가 허용) 다시 시도하세요.",
+        "plan_token_not_allowed": "Claude Plan 토큰(`sk-ant-oat…`)은 더 이상 여기서 받지 않습니다. Anthropic 규칙상 타사 앱은 Claude 로그인 토큰을 저장할 수 없습니다. 필드를 비워 두고 다음 단계에서 **Claude 요금제로 로그인**(런타임의 Claude Code 자체 로그인)을 선택하거나 Anthropic API 키를 붙여 넣으세요."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "런타임 주소{runtime_url_mark}",
                 "runtime_token": "런타임 비밀번호",
-                "claude_api_key": "Claude Plan 토큰 또는 Anthropic API 키"
+                "claude_api_key": "Anthropic API 키"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "AI Workspace Runtime과 같은 비밀번호입니다. 자동 페어링 애드온을 쓰면 비워 두세요.",
-                "claude_api_key": "Claude Plan 토큰(sk-ant-oat…, `claude setup-token`으로 생성, Claude 구독 사용) 또는 Anthropic API 키(sk-ant-api…, API 크레딧으로 청구)입니다. 비워 두면 AI Workspace Runtime에 설정된 값을 쓰고, 수정 시 비워 두면 저장된 값을 유지합니다. [API 키 받기]({api_key_url})"
+                "claude_api_key": "선택 사항: 이 에이전트 전용 Anthropic API 키(`sk-ant-api…`), API 사용량으로 청구되며 런타임 로그인보다 우선합니다. Claude 요금제를 쓰려면 비워 두고 다음 단계에서 **Claude 요금제로 로그인**을 선택하세요. 편집할 때 비워 두면 저장된 키가 유지됩니다. [Anthropic 키]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Claude 요금제로 로그인",
-          "description": "1. 이 링크를 열고 Pro 또는 Max 요금제가 있는 Claude 계정으로 로그인하세요: [Claude로 로그인]({url})\n2. 그러면 Anthropic이 코드를 보여 줍니다. 전체를 복사해 아래에 붙여 넣으세요.\n\n링크는 15분 동안 유효합니다. Claude 비밀번호는 Home Assistant를 거치지 않습니다.",
+          "title": "Claude 요금제로 로그인 (실험적)",
+          "description": "**실험적 기능.** 사용자 본인의 Claude Code 로그인을 사용합니다. 런타임에서 Anthropic의 수정되지 않은 Claude Code CLI가 로그인하고 로그인 정보를 직접 보관하며, Home Assistant와 AI Workspace는 이를 보거나 저장하지 않습니다. 채팅은 Agent SDK에 대한 Anthropic 규칙을 포함해 Claude 요금제 한도에 포함됩니다([자세히](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). Anthropic은 이 조건을 변경할 수 있습니다. 추가 요금을 원하지 않으면 Claude 계정에서 **extra usage**를 끄세요.\n\n1. 이 링크를 열고 Pro 또는 Max 요금제가 있는 Claude 계정으로 로그인하세요: [Claude로 로그인]({url})\n2. 그러면 Anthropic이 코드를 보여 줍니다. 전체를 복사해 아래에 붙여 넣으세요. 코드는 Claude Code의 로그인 프롬프트로 바로 전달됩니다.\n\n링크는 15분 동안 유효합니다.",
           "data": {
             "code": "Anthropic 코드"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "런타임의 기존 접근 사용",
             "claude_save": "에이전트 저장",
-            "claude_login": "Claude 요금제로 로그인",
+            "claude_login": "Claude 요금제로 로그인 (실험적)",
             "claude_logout": "런타임에서 로그아웃",
             "claude_back": "에이전트 설정으로 돌아가기"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "ChatGPT로 로그인"
+          "title": "ChatGPT로 로그인 (실험적)"
         },
         "codex_signed_in": {
           "title": "로그인됨",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "에이전트가 업데이트되었습니다."
       },
       "progress": {
-        "codex_login": "1. 이 링크를 열고 요금제가 있는 ChatGPT 계정으로 로그인하세요: [ChatGPT로 로그인]({url})\n2. 그곳에 이 일회용 코드를 입력하세요: **{code}**\n3. 끝입니다. OpenAI가 코드를 확인하면 이 창이 자동으로 다음 단계로 넘어갑니다.\n\n코드는 15분 동안 유효합니다. ChatGPT 비밀번호는 Home Assistant를 거치지 않습니다. OpenAI가 코드를 거부하면 ChatGPT의 **설정 → 보안**에서 기기 코드 로그인을 한 번 켜세요(워크스페이스 계정은 관리자가 허용)."
+        "codex_login": "**실험적 기능.** 런타임의 OpenAI Codex CLI를 통해 사용자 본인의 ChatGPT 로그인을 사용합니다. 채팅은 ChatGPT 요금제 한도에 포함되며 OpenAI의 [Sign in with ChatGPT 약관](https://openai.com/policies/sign-in-with-chatgpt-terms/)이 적용됩니다. OpenAI는 이를 변경할 수 있습니다.\n\n1. 이 링크를 열고 요금제가 있는 ChatGPT 계정으로 로그인하세요: [ChatGPT로 로그인]({url})\n2. 그곳에 이 일회용 코드를 입력하세요: **{code}**\n3. 끝입니다. OpenAI가 코드를 확인하면 이 창이 자동으로 다음 단계로 넘어갑니다.\n\n코드는 15분 동안 유효합니다. ChatGPT 비밀번호는 Home Assistant를 거치지 않습니다. OpenAI가 코드를 거부하면 ChatGPT의 **설정 → 보안**에서 기기 코드 로그인을 한 번 켜세요(워크스페이스 계정은 관리자가 허용)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "에이전트가 더 이상 이 모델을 사용하지 않습니다. 변경된 내용이 없습니다."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Claude에 다시 로그인 (새 로그인 방식)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Claude에 다시 로그인",
+            "description": "AI Workspace가 아직 오래된 Claude Plan 토큰(`claude setup-token`에서 받아 런타임이나 에이전트에 저장된 것)을 사용합니다. Anthropic 규칙상 타사 앱은 Claude 로그인 토큰을 보관할 수 없으므로, 이제 Claude 요금제 로그인은 런타임에서 Claude Code 자체 로그인으로 진행됩니다. 다시 로그인할 때까지 오래된 토큰은 계속 작동합니다.\n\n1. 설정 → 기기 및 서비스 → AI Workspace → Claude 에이전트 → 에이전트 편집 → 제출 → **Claude 요금제로 로그인**.\n2. 링크를 열고 로그인한 뒤 코드를 붙여 넣으세요.\n3. 여기로 돌아와 **제출**을 누르세요. 그러면 오래된 토큰이 런타임과 에이전트에서 제거됩니다."
+          }
+        },
+        "abort": {
+          "not_signed_in": "런타임이 아직 Claude Code로 로그인하지 않았습니다. 먼저 Claude 에이전트에서 로그인한 뒤(에이전트 편집 → Claude 요금제로 로그인) 다시 시도하세요."
         }
       }
     }

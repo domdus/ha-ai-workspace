@@ -370,7 +370,7 @@
         "pick_model": "Сервер теперь показывает свои модели. Выберите одну из списка.",
         "model_rejected": "Сервер не разрешает эту модель для этого ключа: {server_message}",
         "claude_runtime_old": "Обновите AI Workspace Runtime до 1.6.0 или новее для агентов Claude SDK.",
-        "claude_key_required": "Добавьте токен Claude Plan или API-ключ Anthropic в разделе Claude SDK (runtime) либо задайте его на AI Workspace Runtime.",
+        "claude_key_required": "Добавьте API-ключ Anthropic в разделе Claude SDK (runtime), выберите **Войти с подпиской Claude** на следующем шаге или задайте ключ в AI Workspace Runtime.",
         "runtime_refused": "AI Workspace Runtime отклонил пароль Runtime. Проверьте его в этой форме.",
         "bad_code": "Это не похоже на код со страницы Anthropic. Скопируйте код целиком и вставьте снова.",
         "code_rejected": "Anthropic не принял этот код. Вот новая ссылка: войдите снова и вставьте новый код.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Обновите AI Workspace Runtime до 1.6.0 или новее для агентов Codex.",
         "codex_key_required": "Добавьте ключ API OpenAI в разделе Codex (runtime) или войдите через ChatGPT на AI Workspace Runtime.",
         "no_code": "Codex не получил код входа от OpenAI. Проверьте, что Runtime доступен auth.openai.com, и попробуйте снова.",
-        "codex_login_failed": "OpenAI не подтвердил вход. Если код отклонён, один раз разрешите вход по коду устройства в ChatGPT в разделе Настройки → Безопасность (для рабочей учётной записи это делает администратор) и попробуйте снова."
+        "codex_login_failed": "OpenAI не подтвердил вход. Если код отклонён, один раз разрешите вход по коду устройства в ChatGPT в разделе Настройки → Безопасность (для рабочей учётной записи это делает администратор) и попробуйте снова.",
+        "plan_token_not_allowed": "Токены Claude Plan (`sk-ant-oat…`) здесь больше не принимаются: правила Anthropic не разрешают сторонним приложениям хранить токены входа Claude. Оставьте поле пустым и выберите **Войти с подпиской Claude** на следующем шаге (собственный вход Claude Code на Runtime) или вставьте API-ключ Anthropic."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Адрес runtime{runtime_url_mark}",
                 "runtime_token": "Пароль runtime",
-                "claude_api_key": "Токен Claude Plan или API-ключ Anthropic"
+                "claude_api_key": "API-ключ Anthropic"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "Тот же пароль, что и на AI Workspace Runtime. Оставьте пустым при использовании надстройки с автоматическим сопряжением.",
-                "claude_api_key": "Токен Claude Plan (sk-ant-oat…, из `claude setup-token`, использует вашу подписку Claude) или API-ключ Anthropic (sk-ant-api…, оплачивается API-кредитами). Оставьте пустым, чтобы использовать указанный на AI Workspace Runtime, или при редактировании, чтобы сохранить сохранённый. [Получить API-ключ]({api_key_url})"
+                "claude_api_key": "Необязательно: API-ключ Anthropic (`sk-ant-api…`) только для этого агента, оплачивается как использование API; он важнее входа Runtime. Для подписки Claude оставьте поле пустым и выберите **Войти с подпиской Claude** на следующем шаге. При редактировании оставьте пустым, чтобы сохранить текущий. [Ключи Anthropic]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Войти с подпиской Claude",
-          "description": "1. Откройте ссылку и войдите в аккаунт Claude с подпиской Pro или Max: [Войти в Claude]({url})\n2. Затем Anthropic покажет код. Скопируйте его целиком и вставьте ниже.\n\nСсылка действует 15 минут. Пароль Claude никогда не проходит через Home Assistant.",
+          "title": "Войти с подпиской Claude (экспериментально)",
+          "description": "**Экспериментально.** Используется ваш собственный вход в Claude Code: неизменённый CLI Claude Code от Anthropic входит на Runtime и сам хранит вход; Home Assistant и AI Workspace его никогда не видят и не сохраняют. Чаты расходуют лимиты вашей подписки Claude, включая правила Anthropic для Agent SDK ([подробнее](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic может изменить эти условия. Если не хотите доплат, отключите **extra usage** в своём аккаунте Claude.\n\n1. Откройте ссылку и войдите в аккаунт Claude с подпиской Pro или Max: [Войти через Claude]({url})\n2. Затем Anthropic покажет код. Скопируйте его целиком и вставьте ниже; он попадает прямо в запрос входа Claude Code.\n\nСсылка действует 15 минут.",
           "data": {
             "code": "Код от Anthropic"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Использовать существующий доступ Runtime",
             "claude_save": "Сохранить агента",
-            "claude_login": "Войти с подпиской Claude",
+            "claude_login": "Войти с подпиской Claude (экспериментально)",
             "claude_logout": "Выйти на Runtime",
             "claude_back": "Назад к настройкам агента"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "Войти через ChatGPT"
+          "title": "Войти через ChatGPT (экспериментально)"
         },
         "codex_signed_in": {
           "title": "Вход выполнен",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Агент обновлён."
       },
       "progress": {
-        "codex_login": "1. Откройте ссылку и войдите в учётную запись ChatGPT с вашим планом: [Войти через ChatGPT]({url})\n2. Введите там этот одноразовый код: **{code}**\n3. Вот и всё: это окно продолжит само, как только OpenAI подтвердит код.\n\nКод действует 15 минут. Пароль ChatGPT никогда не проходит через Home Assistant. Если OpenAI отклоняет код, один раз включите вход по коду устройства в ChatGPT в разделе **Настройки → Безопасность** (для рабочей учётной записи это разрешает администратор)."
+        "codex_login": "**Экспериментально.** Используется ваш собственный вход в ChatGPT через CLI Codex от OpenAI на Runtime. Чаты расходуют лимиты вашей подписки ChatGPT, действуют [условия Sign in with ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) от OpenAI; OpenAI может их изменить.\n\n1. Откройте ссылку и войдите в учётную запись ChatGPT с вашим планом: [Войти через ChatGPT]({url})\n2. Введите там этот одноразовый код: **{code}**\n3. Вот и всё: это окно продолжит само, как только OpenAI подтвердит код.\n\nКод действует 15 минут. Пароль ChatGPT никогда не проходит через Home Assistant. Если OpenAI отклоняет код, один раз включите вход по коду устройства в ChatGPT в разделе **Настройки → Безопасность** (для рабочей учётной записи это разрешает администратор)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "Агент больше не использует эту модель. Ничего не изменено."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Войдите в Claude заново (новый способ входа)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Войдите в Claude заново",
+            "description": "AI Workspace всё ещё использует старый токен Claude Plan (из `claude setup-token`, хранится на Runtime или у агента). Правила Anthropic не разрешают сторонним приложениям хранить токены входа Claude, поэтому вход с подпиской Claude теперь идёт через собственный вход Claude Code на Runtime. Старый токен работает, пока вы не войдёте заново.\n\n1. Настройки → Устройства и службы → AI Workspace → ваш агент Claude → Изменить агента → Отправить → **Войти с подпиской Claude**.\n2. Откройте ссылку, войдите, вставьте код.\n3. Вернитесь сюда и нажмите **Отправить**: старый токен будет удалён с Runtime и из ваших агентов."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Runtime ещё не вошёл через Claude Code. Сначала войдите в своём агенте Claude (Изменить агента → Войти с подпиской Claude), затем попробуйте снова."
         }
       }
     }

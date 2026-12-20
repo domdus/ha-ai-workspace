@@ -96,3 +96,93 @@ def test_a_runtime_that_cannot_answer_changes_nothing(monkeypatch) -> None:
         reminder.async_check_claude_signin(hass, {"providers": {"a": SimpleNamespace(kind="claude")}}, "u", "t")
     )
     assert issues.open == {reminder.ISSUE_ID: {"kept": True}}
+
+
+# --- 1.6.6b2: "sign in to Claude again" (old Plan tokens) ----------------------------------------
+
+
+class FakeSub:
+    def __init__(self, subentry_id: str, data: dict) -> None:
+        self.subentry_id = subentry_id
+        self.data = data
+
+
+class FakeEntries:
+    def __init__(self, subs: list[FakeSub]) -> None:
+        self.entry = SimpleNamespace(subentries={sub.subentry_id: sub for sub in subs})
+        self.updates: list[tuple[str, dict]] = []
+
+    def async_entries(self, domain):
+        return [self.entry]
+
+    def async_update_subentry(self, entry, sub, data):
+        self.updates.append((sub.subentry_id, data))
+        sub.data = data
+
+
+CLI_SIGNED_IN = {
+    "credential": "signed-in",
+    "legacy": False,
+    "signed_in": {"by": "claude-code", "email": "me@example.com", "expires_at": "2027-12-01T00:00:00Z"},
+}
+
+
+def _hass(subs):
+    return SimpleNamespace(data={}, config_entries=FakeEntries(subs))
+
+
+def test_relogin_notice_for_an_old_token_on_the_runtime(monkeypatch) -> None:
+    issues = FakeIssues(monkeypatch)
+    hass = _hass([])
+    reminder.update_relogin(hass, {"credential": "legacy", "legacy": True, "signed_in": None})
+    assert issues.open[reminder.RELOGIN_ID]["is_fixable"] is True
+    assert issues.open[reminder.RELOGIN_ID]["translation_key"] == "claude_relogin"
+    # No old token anywhere: no notice.
+    reminder.update_relogin(hass, {"credential": "settings", "legacy": False})
+    assert reminder.RELOGIN_ID not in issues.open
+
+
+def test_relogin_notice_for_an_old_token_on_an_agent_and_cleanup_after_the_new_sign_in(monkeypatch) -> None:
+    issues = FakeIssues(monkeypatch)
+    plan = FakeSub("a1", {"claude_api_key": "sk-ant-oat01-old", "model": "m"})
+    api = FakeSub("a2", {"claude_api_key": "sk-ant-api03-keep"})
+    hass = _hass([plan, api])
+    # The Runtime runs on its environment; an agent still has a Plan token: the notice shows, nothing breaks.
+    reminder.update_relogin(hass, {"credential": "settings", "legacy": False})
+    assert reminder.RELOGIN_ID in issues.open
+    assert plan.data["claude_api_key"] == "sk-ant-oat01-old"
+    # A Runtime from before 1.6.6b2 that reports "signed-in" for its token file is not the new sign-in.
+    old_runtime = {"credential": "signed-in", "signed_in": {"saved_at": "x", "expires_at": "y"}}
+    reminder.update_relogin(hass, old_runtime)
+    assert reminder.RELOGIN_ID in issues.open
+    # Claude Code's own sign-in: Plan tokens leave the agents, API keys stay, the notice goes.
+    reminder.update_relogin(hass, CLI_SIGNED_IN)
+    assert reminder.RELOGIN_ID not in issues.open
+    assert plan.data == {"claude_api_key": "", "model": "m"}
+    assert api.data["claude_api_key"] == "sk-ant-api03-keep"
+    assert hass.config_entries.updates == [("a1", {"claude_api_key": "", "model": "m"})]
+
+
+def test_signed_in_again_cleans_up_only_after_the_new_sign_in(monkeypatch) -> None:
+    issues = FakeIssues(monkeypatch)
+    plan = FakeSub("a1", {"claude_api_key": "sk-ant-oat01-old"})
+    hass = _hass([plan])
+    issues.open[reminder.RELOGIN_ID] = {}
+    reminder.signed_in_again(hass, {"credential": "legacy", "legacy": True})
+    assert plan.data["claude_api_key"] == "sk-ant-oat01-old" and reminder.RELOGIN_ID in issues.open
+    reminder.signed_in_again(hass, CLI_SIGNED_IN)
+    assert plan.data["claude_api_key"] == "" and reminder.RELOGIN_ID not in issues.open
+
+
+def test_the_check_raises_the_relogin_notice(monkeypatch) -> None:
+    issues = FakeIssues(monkeypatch)
+    from custom_components.ai_workspace import runtime_auth
+
+    async def status(hass, url, token, engine):
+        return {"credential": "legacy", "legacy": True, "signed_in": None}
+
+    monkeypatch.setattr(runtime_auth, "async_auth_status", status)
+    hass = _hass([])
+    data = {"providers": {"c": SimpleNamespace(kind="claude")}}
+    asyncio.run(reminder.async_check_claude_signin(hass, data, "http://rt", "tok"))
+    assert reminder.RELOGIN_ID in issues.open

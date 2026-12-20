@@ -370,7 +370,7 @@
         "pick_model": "Server indi modellərini göstərir. Siyahıdan birini seçin.",
         "model_rejected": "Server bu açar üçün bu modelə icazə vermir: {server_message}",
         "claude_runtime_old": "Claude SDK agentləri üçün AI Workspace Runtime-ı 1.6.0 və ya daha yeni versiyaya yeniləyin.",
-        "claude_key_required": "Claude SDK (runtime) bölməsində Claude Plan tokeni və ya Anthropic API açarı əlavə edin, ya da onu AI Workspace Runtime-da təyin edin.",
+        "claude_key_required": "Claude SDK (runtime) altında Anthropic API açarı əlavə edin, növbəti addımda **Claude planı ilə daxil ol** seçin və ya AI Workspace Runtime-da açar təyin edin.",
         "runtime_refused": "AI Workspace Runtime Runtime parolunu rədd etdi. Bu formada yoxlayın.",
         "bad_code": "Bu Anthropic səhifəsindəki koda oxşamır. Bütün kodu kopyalayıb yenidən yapışdırın.",
         "code_rejected": "Anthropic bu kodu qəbul etmədi. Budur yeni link: yenidən daxil olun və yeni kodu yapışdırın.",
@@ -387,7 +387,8 @@
         "codex_runtime_old": "Codex agentləri üçün AI Workspace Runtime-ı 1.6.0 və ya daha yeni versiyaya yeniləyin.",
         "codex_key_required": "Codex (runtime) altında OpenAI API açarı əlavə edin və ya AI Workspace Runtime-da ChatGPT ilə daxil olun.",
         "no_code": "Codex OpenAI-dan giriş kodu almadı. Runtime-ın auth.openai.com-a çatdığını yoxlayın və yenidən cəhd edin.",
-        "codex_login_failed": "OpenAI girişi təsdiqləmədi. Kod rədd edilibsə, ChatGPT-də Ayarlar → Təhlükəsizlik bölməsində cihaz kodu ilə girişə bir dəfə icazə verin (iş sahəsi hesabında admin icazə verir) və yenidən cəhd edin."
+        "codex_login_failed": "OpenAI girişi təsdiqləmədi. Kod rədd edilibsə, ChatGPT-də Ayarlar → Təhlükəsizlik bölməsində cihaz kodu ilə girişə bir dəfə icazə verin (iş sahəsi hesabında admin icazə verir) və yenidən cəhd edin.",
+        "plan_token_not_allowed": "Claude Plan tokenləri (`sk-ant-oat…`) artıq burada qəbul edilmir: Anthropic-in qaydaları üçüncü tərəf tətbiqlərinə Claude giriş tokenlərini saxlamağa icazə vermir. Sahəni boş saxlayın və növbəti addımda **Claude planı ilə daxil ol** seçin (Runtime-da Claude Code-un öz girişi) və ya Anthropic API açarı yapışdırın."
       },
       "step": {
         "provider": {
@@ -504,12 +505,12 @@
               "data": {
                 "runtime_url": "Runtime ünvanı{runtime_url_mark}",
                 "runtime_token": "Runtime parolu",
-                "claude_api_key": "Claude Plan tokeni və ya Anthropic API açarı"
+                "claude_api_key": "Anthropic API açarı"
               },
               "data_description": {
                 "runtime_url": "{runtime_url_note}",
                 "runtime_token": "AI Workspace Runtime-dakı eyni parol. Avtomatik cütləşmə ilə əlavə modul istifadə edərkən boş buraxın.",
-                "claude_api_key": "Claude Plan tokeni (sk-ant-oat…, `claude setup-token` ilə yaradılır, Claude abunəliyinizdən istifadə edir) və ya Anthropic API açarı (sk-ant-api…, API kreditləri kimi ödənilir). AI Workspace Runtime-da təyin olunanı istifadə etmək üçün və ya redaktə edərkən saxlanmışı saxlamaq üçün boş buraxın. [API açarı al]({api_key_url})"
+                "claude_api_key": "İstəyə bağlı: yalnız bu agent üçün Anthropic API açarı (`sk-ant-api…`), API istifadəsi kimi hesablanır; Runtime girişindən üstündür. Claude planınız üçün boş saxlayın və növbəti addımda **Claude planı ilə daxil ol** seçin. Redaktə edərkən saxlanmış açarı saxlamaq üçün boş qoyun. [Anthropic açarları]({api_key_url})"
               }
             },
             "codex_runtime": {
@@ -661,8 +662,8 @@
           }
         },
         "claude_login": {
-          "title": "Claude planı ilə daxil ol",
-          "description": "1. Bu linki açın və Pro və ya Max planı olan Claude hesabı ilə daxil olun: [Claude ilə daxil ol]({url})\n2. Sonra Anthropic kod göstərəcək. Onu tam kopyalayıb aşağıya yapışdırın.\n\nLink 15 dəqiqə işləyir. Claude parolunuz heç vaxt Home Assistant-dan keçmir.",
+          "title": "Claude planı ilə daxil ol (eksperimental)",
+          "description": "**Eksperimental.** Bu, öz Claude Code girişinizdən istifadə edir: Anthropic-in dəyişdirilməmiş Claude Code CLI-ı Runtime-da daxil olur və girişi özü saxlayır; Home Assistant və AI Workspace onu heç vaxt görmür və saxlamır. Söhbətlər Claude planınızın limitlərinə, o cümlədən Anthropic-in Agent SDK qaydalarına daxildir ([ətraflı](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic bu şərtləri dəyişə bilər. Əlavə ödəniş istəmirsinizsə, Claude hesabınızda **extra usage**-i söndürün.\n\n1. Bu linki açın və Pro və ya Max planı olan Claude hesabı ilə daxil olun: [Claude ilə daxil ol]({url})\n2. Sonra Anthropic kod göstərir. Onu tam kopyalayıb aşağıya yapışdırın; kod birbaşa Claude Code-un giriş sorğusuna gedir.\n\nLink 15 dəqiqə etibarlıdır.",
           "data": {
             "code": "Anthropic kodu"
           },
@@ -676,7 +677,7 @@
           "menu_options": {
             "claude_use_runtime": "Runtime-ın mövcud girişindən istifadə et",
             "claude_save": "Agenti saxla",
-            "claude_login": "Claude planı ilə daxil ol",
+            "claude_login": "Claude planı ilə daxil ol (eksperimental)",
             "claude_logout": "Runtime-dan çıx",
             "claude_back": "Agent ayarlarına qayıt"
           }
@@ -701,7 +702,7 @@
           }
         },
         "codex_login": {
-          "title": "ChatGPT ilə daxil ol"
+          "title": "ChatGPT ilə daxil ol (eksperimental)"
         },
         "codex_signed_in": {
           "title": "Daxil olundu",
@@ -716,7 +717,7 @@
         "reconfigure_successful": "Agent yeniləndi."
       },
       "progress": {
-        "codex_login": "1. Bu linki açın və planınız olan ChatGPT hesabı ilə daxil olun: [ChatGPT ilə daxil ol]({url})\n2. Orada bu birdəfəlik kodu daxil edin: **{code}**\n3. Bu qədər: OpenAI kodu təsdiqlədikdən sonra bu pəncərə özü davam edəcək.\n\nKod 15 dəqiqə etibarlıdır. ChatGPT parolunuz heç vaxt Home Assistant-dan keçmir. OpenAI kodu rədd edərsə, ChatGPT-də **Ayarlar → Təhlükəsizlik** bölməsində cihaz kodu ilə girişi bir dəfə aktiv edin (iş sahəsi hesabında admin icazə verir)."
+        "codex_login": "**Eksperimental.** Bu, Runtime-dakı OpenAI Codex CLI vasitəsilə öz ChatGPT girişinizdən istifadə edir. Söhbətlər ChatGPT planınızın limitlərinə daxildir və OpenAI-ın [Sign in with ChatGPT şərtləri](https://openai.com/policies/sign-in-with-chatgpt-terms/) tətbiq olunur; OpenAI onları dəyişə bilər.\n\n1. Bu linki açın və planınız olan ChatGPT hesabı ilə daxil olun: [ChatGPT ilə daxil ol]({url})\n2. Orada bu birdəfəlik kodu daxil edin: **{code}**\n3. Bu qədər: OpenAI kodu təsdiqlədikdən sonra bu pəncərə özü davam edəcək.\n\nKod 15 dəqiqə etibarlıdır. ChatGPT parolunuz heç vaxt Home Assistant-dan keçmir. OpenAI kodu rədd edərsə, ChatGPT-də **Ayarlar → Təhlükəsizlik** bölməsində cihaz kodu ilə girişi bir dəfə aktiv edin (iş sahəsi hesabında admin icazə verir)."
       }
     }
   },
@@ -1013,6 +1014,20 @@
         },
         "abort": {
           "model_changed": "Agent artıq bu modeldən istifadə etmir. Heç nə dəyişdirilmədi."
+        }
+      }
+    },
+    "claude_relogin": {
+      "title": "Claude-a yenidən daxil olun (yeni giriş üsulu)",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Claude-a yenidən daxil olun",
+            "description": "AI Workspace hələ də köhnə Claude Plan tokenindən istifadə edir (`claude setup-token`-dən, Runtime-da və ya agentdə saxlanılıb). Anthropic-in qaydaları üçüncü tərəf tətbiqlərinə Claude giriş tokenlərini saxlamağa icazə vermir, ona görə Claude planı ilə giriş indi Runtime-da Claude Code-un öz girişi ilə olur. Köhnə token yenidən daxil olana qədər işləyir.\n\n1. Parametrlər → Cihazlar və xidmətlər → AI Workspace → Claude agentiniz → Agenti redaktə et → Göndər → **Claude planı ilə daxil ol**.\n2. Linki açın, daxil olun, kodu yapışdırın.\n3. Bura qayıdın və **Göndər** basın: köhnə token o zaman Runtime-dan və agentlərinizdən silinir."
+          }
+        },
+        "abort": {
+          "not_signed_in": "Runtime hələ Claude Code vasitəsilə daxil olmayıb. Əvvəlcə Claude agentinizdə daxil olun (Agenti redaktə et → Claude planı ilə daxil ol), sonra yenidən cəhd edin."
         }
       }
     }
