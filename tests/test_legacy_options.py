@@ -13,8 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import claude_login, legacy_options
-from app.claude_login import load_token, save_token
-from app.legacy_options import MOVED_MARKER, apply_legacy_options, move_legacy_token, supervisor_options, with_legacy_options
+from app.legacy_options import apply_legacy_options, supervisor_options, with_legacy_options
 from app.main import create_app
 from app.providers.base import ProviderInfo
 from app.providers.claude import credential_source, resolve_model, runtime_credential
@@ -50,53 +49,32 @@ def _from_options(tmp_path: Path, monkeypatch, options: dict) -> Settings:
     return Settings.from_env()
 
 
-# --- the old Plan token becomes a sign-in, once ------------------------------------------------
+# --- the old Plan token keeps working until Claude Code's own sign-in (1.6.6b2) ---------------
 
 
-def test_old_options_plan_token_becomes_the_sign_in(tmp_path, monkeypatch) -> None:
+def test_old_options_plan_token_works_without_being_copied(tmp_path, monkeypatch, claude_cli) -> None:
     settings = _from_options(tmp_path, monkeypatch, {"claude_oauth_token": OLD_TOKEN, "cursor_api_key": ""})
-    assert runtime_credential(settings) == ""  # never used straight from the options
-    assert move_legacy_token(settings) == "moved"
-    assert load_token(settings.claude_token_path) == OLD_TOKEN
-    assert runtime_credential(settings) == OLD_TOKEN and credential_source(settings) == "signed-in"
-    assert (settings.claude_token_path.parent / MOVED_MARKER).is_file()
-    # Next start: nothing to do.
-    assert move_legacy_token(settings) == "done"
+    assert runtime_credential(settings) == OLD_TOKEN and credential_source(settings) == "legacy"
+    assert not settings.claude_token_path.exists()
+    # Claude Code's own sign-in wins and retires it for good.
+    claude_cli.sign_in()
+    assert credential_source(settings) == "signed-in"
+    claude_login.retire_legacy(settings)
+    claude_cli.sign_out()
+    assert runtime_credential(settings) == "" and credential_source(settings) == "none"
 
 
-def test_a_sign_out_after_the_move_stays_signed_out(tmp_path, monkeypatch) -> None:
+def test_an_option_token_moved_by_an_older_runtime_stays_gone_after_a_sign_out(tmp_path, monkeypatch) -> None:
     settings = _from_options(tmp_path, monkeypatch, {"claude_oauth_token": OLD_TOKEN})
-    assert move_legacy_token(settings) == "moved"
-    claude_login.forget_token(settings.claude_token_path)
-    assert move_legacy_token(settings) == "done"
-    assert load_token(settings.claude_token_path) == ""
+    marker = settings.data_dir / "auth" / claude_login.OPTION_MOVED_MARKER
+    marker.parent.mkdir(parents=True)
+    marker.write_text("moved\n", encoding="utf-8")
+    assert runtime_credential(settings) == ""
 
 
-def test_an_existing_sign_in_is_kept(tmp_path, monkeypatch) -> None:
-    settings = _from_options(tmp_path, monkeypatch, {"claude_oauth_token": OLD_TOKEN})
-    save_token(settings.claude_token_path, NEW_TOKEN)
-    assert move_legacy_token(settings) == "kept"
-    assert load_token(settings.claude_token_path) == NEW_TOKEN
-
-
-def test_no_or_a_wrong_old_token_changes_nothing(tmp_path, monkeypatch) -> None:
-    assert move_legacy_token(_settings(tmp_path)) == "none"
+def test_a_wrong_old_token_is_ignored(tmp_path) -> None:
     wrong = _settings(tmp_path, legacy_claude_token="sk-ant-api03-not-a-plan-token")
-    assert move_legacy_token(wrong) == "invalid"
-    assert load_token(wrong.claude_token_path) == ""
-
-
-def test_a_failed_save_is_retried_next_start(tmp_path, monkeypatch) -> None:
-    settings = _settings(tmp_path, legacy_claude_token=OLD_TOKEN)
-
-    def boom(path, token):
-        raise OSError("read-only")
-
-    monkeypatch.setattr(claude_login, "save_token", boom)
-    assert move_legacy_token(settings) == "failed"
-    assert not (settings.claude_token_path.parent / MOVED_MARKER).exists()
-    monkeypatch.undo()
-    assert move_legacy_token(settings) == "moved"
+    assert claude_login.legacy_token(wrong) == ""
 
 
 # --- API key and model: quiet fallback ---------------------------------------------------------
@@ -106,8 +84,13 @@ def test_old_api_key_and_model_still_work_and_a_sign_in_wins(tmp_path, monkeypat
     settings = _from_options(tmp_path, monkeypatch, {"anthropic_api_key": API_KEY, "claude_model": "claude-opus-5-5"})
     assert runtime_credential(settings) == API_KEY and credential_source(settings) == "settings"
     assert resolve_model(settings, "") == "claude-opus-5-5"
-    save_token(settings.claude_token_path, NEW_TOKEN)
-    assert runtime_credential(settings) == NEW_TOKEN and credential_source(settings) == "signed-in"
+    _token_file(settings, NEW_TOKEN)
+    assert runtime_credential(settings) == NEW_TOKEN and credential_source(settings) == "legacy"
+
+
+def _token_file(settings: Settings, token: str) -> None:
+    settings.claude_token_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.claude_token_path.write_text(token + "\n", encoding="utf-8")
 
 
 def test_stored_supervisor_options_fill_what_options_json_no_longer_has(tmp_path) -> None:
@@ -164,11 +147,11 @@ def test_one_info_line_without_secrets(tmp_path, caplog) -> None:
     settings = apply_legacy_options(
         _settings(tmp_path), {"claude_oauth_token": OLD_TOKEN, "anthropic_api_key": API_KEY}
     )
-    assert load_token(settings.claude_token_path) == OLD_TOKEN
+    assert not settings.claude_token_path.exists()  # read, never copied
     lines = [r for r in caplog.records if r.name == "app.legacy_options"]
     assert len(lines) == 1 and lines[0].levelno == logging.INFO
     text = lines[0].getMessage()
-    assert "claude_oauth_token, anthropic_api_key" in text and "sign-in" in text
+    assert "claude_oauth_token, anthropic_api_key" in text and "sign in" in text
     assert OLD_TOKEN not in caplog.text and API_KEY not in caplog.text
     caplog.clear()
     assert apply_legacy_options(_settings(tmp_path / "other"), {}) is not None
@@ -183,15 +166,15 @@ class _Provider:
         self.info = ProviderInfo(name, name, True, None)
 
 
-def test_runtime_start_moves_the_token_and_reads_the_supervisor(tmp_path, monkeypatch) -> None:
+def test_runtime_start_reads_the_supervisor_and_flags_the_old_token(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("SUPERVISOR_TOKEN", "sup-token")
     monkeypatch.setattr(legacy_options, "supervisor_options", lambda timeout=3.0: {"claude_oauth_token": OLD_TOKEN})
     app = create_app(_settings(tmp_path), {"cursor": _Provider("cursor"), "claude": _Provider("claude")})
     with TestClient(app, base_url="http://127.0.0.1") as client:
         status = client.get("/api/auth/claude").json()
-        assert status["credential"] == "signed-in" and status["overridden"] is False
+        assert status["credential"] == "legacy" and status["legacy"] is True and status["overridden"] is False
         assert OLD_TOKEN not in json.dumps(status)
-    assert load_token(app.state.settings.claude_token_path) == OLD_TOKEN
+    assert not app.state.settings.claude_token_path.exists()
 
 
 def test_runtime_start_survives_a_broken_supervisor(tmp_path, monkeypatch) -> None:
@@ -213,7 +196,7 @@ def test_runtime_start_survives_a_broken_supervisor(tmp_path, monkeypatch) -> No
 def test_claude_only_runtime_without_cursor_key(tmp_path, monkeypatch, cursor_key) -> None:
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     settings = _settings(tmp_path, cursor_api_key=cursor_key.strip())
-    save_token(settings.claude_token_path, NEW_TOKEN)
+    _token_file(settings, NEW_TOKEN)
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
         health = client.get("/api/health").json()
         assert health["ok"] is True and health["cursor"] is False
@@ -224,4 +207,4 @@ def test_claude_only_runtime_without_cursor_key(tmp_path, monkeypatch, cursor_ke
         cursor = client.get("/api/auth/cursor").json()
         assert cursor["ready"] is False and cursor["credential"] == "none"
         claude = client.get("/api/auth/claude").json()
-        assert claude["ready"] is True and claude["credential"] == "signed-in"
+        assert claude["ready"] is True and claude["credential"] == "legacy"

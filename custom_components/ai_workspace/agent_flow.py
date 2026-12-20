@@ -171,6 +171,17 @@ def _runtime_section_errors(errors: dict[str, str], provider: str = API_ANTHROPI
     return out
 
 
+def is_plan_token(key: str) -> bool:
+    """A Claude plan token (``sk-ant-oat…`` from ``claude setup-token``)."""
+    return str(key or "").strip().startswith("sk-ant-oat")
+
+
+def _typed_claude_key(user_input: dict | None) -> str:
+    """The Claude key typed into the form now (not the one saved on the agent)."""
+    section = _runtime_section(user_input, API_ANTHROPIC)
+    return str(section.get(CONF_CLAUDE_API_KEY) or (user_input or {}).get(CONF_CLAUDE_API_KEY) or "").strip()
+
+
 def _agent_choices() -> dict[str, str]:
     return {MODE_CURSOR: "Cursor", **API_PROVIDERS}
 
@@ -559,9 +570,9 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 # No credential yet: the next step offers "Sign in with Claude plan".
                 return {}
             return {CONF_CLAUDE_API_KEY: "required"}
-        # A Claude Plan token (claude setup-token) signs in through Claude Code; only API keys
-        # can be checked against Anthropic's key endpoint here.
-        if claude_key and not claude_key.startswith("sk-ant-oat"):
+        # An old Plan token saved before 1.6.6b2 keeps working until the Runtime has Claude Code's own
+        # sign-in; only API keys can be checked against Anthropic's key endpoint here.
+        if claude_key and not is_plan_token(claude_key):
             from .api_provider import async_check_api_key
 
             problem = await async_check_api_key(
@@ -744,6 +755,10 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 errors = _runtime_section_errors(
                     await self._codex_errors(codex_key, str(merged.get(CONF_RUNTIME_URL) or "")), provider
                 )
+            elif use_runtime and is_plan_token(_typed_claude_key(user_input)):
+                # Anthropic's rules: no third party may hold Claude plan credentials. The plan sign-in
+                # runs through Claude Code's own login on the Runtime (next step) instead.
+                errors = {"base": "plan_token_not_allowed"}
             elif use_runtime:
                 errors = _runtime_section_errors(
                     await self._claude_errors(claude_key, str(merged.get(CONF_RUNTIME_URL) or ""))
