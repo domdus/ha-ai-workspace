@@ -71,6 +71,7 @@ except ImportError:
     KEY_HASS = "hass"
 from .redact import redact
 from .small_talk import wants_house_tools
+from .tool_names import name_tool_event
 from .steer import (
     BUSY_STEER,
     FORWARDING,
@@ -2095,6 +2096,8 @@ class ChatView(HomeAssistantView):
             fallback_line: dict | None = None
             # Ids of this turn's worker job tool calls (an end event may only say "tool").
             job_calls: set[str] = set()
+            # Tool names by call id, for end events that come without one (tool_names.py).
+            tool_names: dict[str, str] = {}
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
@@ -2147,6 +2150,8 @@ class ChatView(HomeAssistantView):
                             continue
                         elif kind == "tool":
                             after_tool = True
+                            # The real tool name on end events too (Claude SDK results only say "tool").
+                            event = name_tool_event(event, tool_names)
                             seen_jobs = _jobs_seen_in(hass, session.id, event, job_calls)
                             if "detail" in event or "jobs" in event:
                                 # Arguments and results are for the fallback journal, not the page.
@@ -2157,6 +2162,7 @@ class ChatView(HomeAssistantView):
                                     "phase": event.get("phase"),
                                     "text": event.get("text"),
                                     **({"id": event["id"]} if event.get("id") else {}),
+                                    **({"target": event["target"]} if event.get("target") else {}),
                                     **({"note": event["note"]} if event.get("note") else {}),
                                     **({"failed": True} if event.get("failed") is True else {}),
                                     # Job states the agent saw here: no notice for them (job_followup.py).

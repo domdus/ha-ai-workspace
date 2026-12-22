@@ -113,6 +113,7 @@ const {
   mergeRestored,
 } = await import(`./queue_order.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
+const { chipLabel, isGenericToolName, toolNameFromText } = await import(`./tool_i18n.js${CACHE}`);
 const {
   busyModeOf,
   shouldSteer,
@@ -3415,19 +3416,17 @@ export async function mountAiWorkspace(root, options = {}) {
     return "done";
   }
 
-  function chipName(name) {
-    return String(name || "").replace(/\bmcp\b/gi, "MCP").replace(/\s*\.\.\.\s*$/, "");
+  // The tool's real name: from the event, else from its text ("Calling X..."); "" when neither
+  // says more than "tool" (the Claude SDK's result events carry no name).
+  function chipToolId(event) {
+    const name = String(event?.name || "").trim();
+    if (!isGenericToolName(name)) return name;
+    return toolNameFromText(event?.text);
   }
 
-  function chipToolName(text, name) {
-    const fromEvent = chipName(name);
-    if (fromEvent) return fromEvent;
-    const raw = String(text || "").trim();
-    const calling = raw.match(/^Calling\s+(.+?)\s*$/i);
-    if (calling) return chipName(calling[1]);
-    const finished = raw.match(/^Finished\s+(.+?)\s*$/i);
-    if (finished) return chipName(finished[1]);
-    return chipName(raw);
+  // Readable chip text (in the UI language), with the target entity when known; never just "tool".
+  function chipToolName(event) {
+    return chipLabel(chipToolId(event), event?.target, hassLanguage());
   }
 
   function settleChip(chip) {
@@ -3516,23 +3515,35 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!event?.text || event.type === "image" || event.type === "file") return;
     const list = ensureToolsChrome(tools);
     const kind = chipClass(event);
-    const name = String(event.name || "");
+    // A generic name ("tool", "mcp") never replaces the real one of the call's start chip.
+    const name = chipToolId(event);
     const callId = String(event.id || event.call_id || "");
-    const label = chipToolName(event.text, name);
     if (kind === "done") {
       const chips = [...list.children];
       const pending =
         (callId && chips.find((el) => el.dataset.callId === callId && isPendingChip(el))) ||
         chips.find((el) => name && el.dataset.tool === name && isPendingChip(el)) ||
-        chips.find((el) => name && name.toLowerCase() !== "mcp" && el.dataset.tool === "mcp" && isPendingChip(el));
+        chips.find((el) => name && el.dataset.tool === "mcp" && isPendingChip(el)) ||
+        (!name && !callId ? chips.find((el) => isPendingChip(el)) : null);
       if (pending) {
-        if (name) pending.dataset.tool = name;
+        if (name && (!pending.dataset.tool || isGenericToolName(pending.dataset.tool))) {
+          pending.dataset.tool = name;
+          pending.textContent = chipToolName(event);
+        } else if (event.target && !pending.dataset.target) {
+          pending.dataset.target = String(event.target);
+          pending.textContent = chipLabel(pending.dataset.tool || "", event.target, hassLanguage());
+        }
         if (callId) pending.dataset.callId = callId;
-        if (label) pending.textContent = label;
         settleChip(pending);
         markChipFailed(pending, event);
         syncToolsSummary(tools);
         syncActivityGlyph(tools.closest?.(".bubble"));
+        return;
+      }
+      // The call's chip is already settled (a replayed end event): nothing new to show.
+      if (callId && chips.some((el) => el.dataset.callId === callId)) {
+        const done = chips.find((el) => el.dataset.callId === callId);
+        markChipFailed(done, event);
         return;
       }
     }
@@ -3540,8 +3551,9 @@ export async function mountAiWorkspace(root, options = {}) {
     chip.className = kind;
     if (name) chip.dataset.tool = name;
     if (callId) chip.dataset.callId = callId;
+    if (event.target) chip.dataset.target = String(event.target);
     if (!animate || reduceMotion || kind !== "busy") chip.style.animation = "none";
-    chip.textContent = label;
+    chip.textContent = chipToolName(event);
     markChipFailed(chip, event);
     list.appendChild(chip);
     syncToolsSummary(tools);

@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6b7
+
+- **Tool steps in the chat show the real tool again, not "tool".** With the Claude SDK engine, the result of a tool call comes without the tool's name; the chat replaced the step's name with that generic "tool" (e.g. "1 Tool aufgerufen" → "tool"). The end of a step now keeps the name of its start, live, after a reconnect and in stored chats (older chats show the right name again after the update, no migration needed). Home Assistant also fills the name in from the start event before streaming and storing the step.
+- **Readable tool names** in 15 languages for common tools: e.g. `mcp__mcp__ha_get_state` → "Zustand abfragen", `mcp__notes__workspace_notes` → "Notizen aktualisieren", `mcp__chats__read_chat` → "Chat lesen"; with the target entity when the call names one ("Zustand abfragen · light.kueche"). Other tools show their name without the `mcp__server__` prefix.
+- Runtime unchanged (stays **1.6.6b2**).
+
 ## 1.6.6b6
 
 - **Dictation via a Home Assistant speech engine records with an AudioWorklet** instead of the deprecated ScriptProcessorNode (no more deprecation warning in Brave/Chrome). Browsers without AudioWorklet still use the old path.
