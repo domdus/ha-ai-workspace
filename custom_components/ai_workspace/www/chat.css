@@ -2155,6 +2155,9 @@ ha-button.send ha-icon {
 }
 
 .mic.listening {
+  /* --mic-level (0..1) is set while recording for a Home Assistant speech engine. */
+  box-shadow: 0 0 0 calc(var(--mic-level, 0) * 6px) color-mix(in srgb, var(--primary-color) 35%, transparent);
+  transition: box-shadow 0.1s linear;
   background: var(--ha-color-fill-primary-loud-resting, var(--primary-color));
   color: var(--ha-color-on-primary-loud, var(--text-primary-color, var(--primary-background-color)));
   --md-icon-button-icon-color: var(--ha-color-on-primary-loud, var(--text-primary-color, var(--primary-background-color)));

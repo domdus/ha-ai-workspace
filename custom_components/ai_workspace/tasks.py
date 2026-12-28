@@ -76,6 +76,9 @@ RUN_TASK_SCHEMA = vol.All(
             vol.Optional("chat", default=CHAT_NONE): vol.In([CHAT_NONE, CHAT_TASK]),
             vol.Optional("notify", default=""): cv.string,
             vol.Optional("allow_changes", default=False): cv.boolean,
+            # Web search and page fetch only read: independent of allow_changes. On unless switched off,
+            # also for tasks saved before the option existed.
+            vol.Optional("allow_web", default=True): cv.boolean,
             vol.Optional("timeout", default=DEFAULT_TIMEOUT): vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_TIMEOUT, max=MAX_TIMEOUT)
             ),
@@ -91,12 +94,17 @@ def task_key(name: str) -> str:
     return slug[:80] or "task"
 
 
-def tool_policy(allow_changes: bool) -> dict[str, Any]:
-    """What task_guard enforces for this run."""
-    return {"task": True, "read_only": not allow_changes}
+def tool_policy(allow_changes: bool, allow_web: bool = True) -> dict[str, Any]:
+    """What task_guard enforces for this run. web: web search and page fetch (read-only tools)."""
+    return {"task": True, "read_only": not allow_changes, "web": bool(allow_web)}
 
 
-def task_preamble(name: str, allow_changes: bool, keeps_chat: bool) -> str:
+def agent_web_allowed(provider: Any) -> bool:
+    """The agent's own kill switch for web access (Allow internet in its options)."""
+    return bool(getattr(provider, "allow_internet", False))
+
+
+def task_preamble(name: str, allow_changes: bool, keeps_chat: bool, allow_web: bool = True) -> str:
     """Standing note in front of the task's prompt."""
     label = f" “{name.strip()}”" if str(name or "").strip() else ""
     lines = [
@@ -113,6 +121,17 @@ def task_preamble(name: str, allow_changes: bool, keeps_chat: bool) -> str:
         lines.append(
             "Read-only: only read Home Assistant. Do not try to change anything; say what you would change instead."
         )
+    if allow_web:
+        lines.append(
+            "Use web search and page fetch when the task needs current information from the internet. "
+            "If you have no web tool, say so in one short sentence and answer with what you have."
+        )
+    else:
+        lines.append("Web search is off for this task. If the task needs the internet, say so in one short sentence.")
+    lines.append(
+        "Never suggest turning on “Allow changes” to get web access or research: it only lets a task change "
+        "Home Assistant. Do not start worker jobs for research."
+    )
     lines.append("Never create, edit or delete automations or scripts, and never start AI Workspace tasks.")
     if keeps_chat:
         lines.append("Earlier runs of this task are in this chat; compare with them when it helps.")
@@ -667,6 +686,7 @@ async def async_run_task(hass: HomeAssistant, params: dict[str, Any], caller: st
     key = task_key(name) if name else ""
     keeps_chat = params.get("chat") == CHAT_TASK and bool(name)
     allow_changes = bool(params.get("allow_changes"))
+    allow_web = bool(params.get("allow_web", True))
     started = time.monotonic()
     result = RunResult()
     if key and key in state.running:
@@ -691,8 +711,8 @@ async def async_run_task(hass: HomeAssistant, params: dict[str, Any], caller: st
             "on" if task_fallback_on(data) else "off",
         )
         prompt = str(params.get("prompt") or "").strip()
-        outbound = f"{task_preamble(name, allow_changes, keeps_chat)}\n\n{prompt}"
-        policy = tool_policy(allow_changes)
+        outbound = f"{task_preamble(name, allow_changes, keeps_chat, allow_web)}\n\n{prompt}"
+        policy = tool_policy(allow_changes, allow_web)
         chat_id = str(state.get(key).get("chat_id") or "") if keeps_chat else ""
         title = name or "Task"
         try:
@@ -986,6 +1006,7 @@ def build_automation(form: dict[str, Any], existing: dict[str, Any] | None = Non
     if target in {TARGET_PUSH, TARGET_BOTH}:
         data["notify"] = notify
     data["allow_changes"] = bool(form.get("allow_changes"))
+    data["allow_web"] = bool(form.get("allow_web", True))
     timeout = form.get("timeout")
     if timeout not in (None, ""):
         data["timeout"] = max(MIN_TIMEOUT, min(int(timeout), MAX_TIMEOUT))
@@ -1051,6 +1072,7 @@ def parse_automation(config: dict[str, Any] | None) -> dict[str, Any]:
             "target": TARGET_BOTH if chat and notify else (TARGET_PUSH if notify else TARGET_CHAT),
             "notify": notify,
             "allow_changes": bool(data.get("allow_changes")),
+            "allow_web": bool(data.get("allow_web", True)),
             "timeout": data.get("timeout"),
         }
     )

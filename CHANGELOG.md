@@ -2,6 +2,74 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6
+
+Everything from 1.6.6b1 to 1.6.6b7. Runtime **1.6.6** (same code as 1.6.6b2, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.6`); needed for the new Claude sign-in and for web search in tasks, minimum stays 1.6.3.
+
+**Important: Claude plan users must sign in again**
+- **Claude plan sign-in now runs through Claude Code's own `claude auth login`** (bundled, unmodified CLI on the Runtime), because Anthropic's rules forbid third-party apps to collect, store or pass on Claude.ai tokens. AI Workspace only shows Anthropic's link and passes the pasted code on.
+- Old Plan tokens keep working until then; **Settings → Repairs → Sign in to Claude again (new sign-in method)** shows the steps. After the new sign-in the old tokens are removed from the Runtime and all agents.
+- The agent's key field now takes only Anthropic API keys (`sk-ant-oat…` Plan tokens are refused with an explanation). Sign-in steps for Claude and Codex are marked experimental.
+
+**New**
+- **Web search in read-only tasks**: tasks without "Allow changes" can search the web and fetch pages (e.g. news summaries). New task option **Allow web search** (`allow_web`, on by default); the agent's Allow internet stays the kill switch.
+- **Dictation fallback to a Home Assistant speech-to-text engine** (e.g. Whisper/Wyoming) when the browser cannot dictate (Brave, no Web Speech API, recognizer errors). New option **Fallback speech recognition** (Automatic, None or a specific engine).
+
+**Improved**
+- Tool steps show the **real tool name instead of "tool"**, with readable names in 15 languages (e.g. "Zustand abfragen · light.kueche").
+- HA-engine dictation records with an AudioWorklet (no deprecation warning), sends 16 kHz mono PCM, shows the input level and skips silent recordings.
+- Plan limits come only from what Claude Code reports in the chat (no extra usage calls).
+
+**Fixed**
+- Empty news task runs: task runs got no web tools at all and the agent suggested "Allow changes".
+- HA engines such as Wyoming got 48 kHz audio with a WAV header.
+
+## 1.6.6b7
+
+- **Tool steps in the chat show the real tool again, not "tool".** With the Claude SDK engine, the result of a tool call comes without the tool's name; the chat replaced the step's name with that generic "tool" (e.g. "1 Tool aufgerufen" → "tool"). The end of a step now keeps the name of its start, live, after a reconnect and in stored chats (older chats show the right name again after the update, no migration needed). Home Assistant also fills the name in from the start event before streaming and storing the step.
+- **Readable tool names** in 15 languages for common tools: e.g. `mcp__mcp__ha_get_state` → "Zustand abfragen", `mcp__notes__workspace_notes` → "Notizen aktualisieren", `mcp__chats__read_chat` → "Chat lesen"; with the target entity when the call names one ("Zustand abfragen · light.kueche"). Other tools show their name without the `mcp__server__` prefix.
+- Runtime unchanged (stays **1.6.6b2**).
+
+## 1.6.6b6
+
+- **Dictation via a Home Assistant speech engine records with an AudioWorklet** instead of the deprecated ScriptProcessorNode (no more deprecation warning in Brave/Chrome). Browsers without AudioWorklet still use the old path.
+- Audio always goes out as 16 kHz mono PCM (resampled in the browser when the microphone runs at another rate).
+- The mic button shows the input level while recording; a recording with only silence is not sent to the engine.
+- Runtime unchanged (stays **1.6.6b2**).
+
+## 1.6.6b5
+
+- Fix for 1.6.6b4 (hassfest failed: `ffmpeg` added to after_dependencies for converting webm/ogg recordings). Same features as 1.6.6b4; install this instead. Runtime stays **1.6.6b2**.
+
+## 1.6.6b4
+
+- **Dictation fallback**: with Speech to text = Browser, browsers that cannot dictate (Brave, no Web Speech API, recognizer errors such as `network`/`service-not-allowed`, or no result) now record the microphone and use a Home Assistant speech-to-text engine instead. The switch is remembered in that browser; a one-time hint names the engine. Microphone permission errors still show the permission hint.
+- New option **Fallback speech recognition** next to Speech to text: Automatic (default, local engines like faster-whisper/Wyoming first), None, or a specific HA engine. 15 languages.
+- Recorded audio reaches HA engines as 16 kHz, 16-bit mono PCM with matching metadata (resampled if needed; webm/ogg via ffmpeg). Fixes chosen HA engines such as Wyoming getting 48 kHz audio with a WAV header.
+- Runtime unchanged (stays **1.6.6b2**).
+
+## 1.6.6b3
+
+- Fix for 1.6.6b2 (hassfest failed; sign-in step links moved into description placeholders); removed the unused `/api/oauth/usage` parser. Install this instead of 1.6.6b2. Runtime stays **1.6.6b2**.
+
+## 1.6.6b2
+
+- **Claude plan sign-in now runs through Claude Code's own login** (`claude auth login` of the unmodified, bundled Claude Code CLI on the Runtime). Reason: Anthropic's rules forbid third-party apps to collect, store or pass on Claude.ai tokens ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). Claude Code keeps and refreshes the login itself; AI Workspace only shows Anthropic's link and passes the pasted code to Claude Code's prompt. Status (account e-mail, plan) comes from `claude auth status`.
+- **Re-login required for Claude plan users:** old Plan tokens (from `claude setup-token`, on the Runtime or on an agent) keep working, and Settings → Repairs shows **Sign in to Claude again (new sign-in method)** with the steps. After the new sign-in the old tokens are deleted from the Runtime and removed from all agents.
+- The agent's key field takes only Anthropic API keys; a pasted `sk-ant-oat…` Plan token is refused with an explanation.
+- Sign-in steps for Claude and Codex are labelled **experimental** and say what they mean (own login, plan limits incl. Anthropic's Agent SDK rules / OpenAI's Sign in with ChatGPT terms, terms may change, turn off extra usage), in all 15 languages.
+- Plan limits come only from what Claude Code reports in the chat (no extra usage calls).
+- The sign-in is offered only by Runtimes **1.6.6b2** or newer; older Runtimes show an update hint instead. Minimum Runtime stays 1.6.3.
+
+## 1.6.6b1
+
+- **Web search in read-only tasks**: web search and page fetch only read, so tasks without "Allow changes" can use them (e.g. a news summary). Cause of empty news runs: task runs sent the Runtime no web tools at all (Claude Code got neither WebSearch nor WebFetch); the agent then tried a worker job, was refused, and suggested turning on "Allow changes".
+- New task option **Allow web search** (`allow_web`, default on, also for existing tasks), independent of Allow changes: switch on the Tasks page and field of `ai_workspace.run_task`. Off removes the web tools. The agent's **Allow internet** stays the kill switch (switch greyed out with a hint).
+- Runtime agents get only the engine's web search and page fetch in tasks (Claude `WebSearch`/`WebFetch`, Cursor `webSearch`/`webFetch`, Codex live web search), never shell or file tools.
+- Task guard sorts tools by effect: HA writes, config/script/automation edits, files, shell, remote commands and worker jobs (`agent_run`, whatever the server's hints say) are changes; web, HA reads and chat reads are not. Read-only tasks still cannot start worker jobs.
+- Task guidance: without a web tool the agent says so in one sentence and never recommends "Allow changes" for research; refusal texts no longer point there.
+- Runtime **1.6.6b1** (needed for web search in tasks on Claude, Cursor and Codex; older Runtimes run tasks as before, without web). Minimum stays 1.6.3.
+
 ## 1.6.5
 
 Everything from 1.6.5b1 to 1.6.5b18. Runtime **1.6.5** (same code as 1.6.5b9, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.5`); recommended, minimum stays 1.6.3.

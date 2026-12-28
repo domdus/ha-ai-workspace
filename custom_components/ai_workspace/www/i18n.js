@@ -48,6 +48,8 @@ export const I18N = {
     dictate: "Dictate",
     stop_dictate: "Stop dictation",
     mic_blocked: "Microphone blocked",
+    stt_fallback_hint: "Browser dictation unavailable – using {engine}",
+    stt_failed: "Speech recognition failed. Try again.",
     mic_needs_https:
       "Dictation needs a secure connection. Open Home Assistant over https:// (Nabu Casa or a reverse proxy). Browsers block the microphone on http:// LAN addresses.",
     speak_failed: "Could not play the reply.",
@@ -309,6 +311,8 @@ export const I18N = {
     dictate: "Diktieren",
     stop_dictate: "Diktat beenden",
     mic_blocked: "Mikrofon blockiert",
+    stt_fallback_hint: "Browser-Spracherkennung nicht verfügbar – nutze {engine}",
+    stt_failed: "Spracherkennung fehlgeschlagen. Bitte erneut versuchen.",
     mic_needs_https:
       "Diktieren braucht eine sichere Verbindung. Öffne Home Assistant über https:// (Nabu Casa oder Reverse-Proxy). Browser blockieren das Mikrofon unter http://-LAN-Adressen.",
     speak_failed: "Antwort konnte nicht abgespielt werden.",
@@ -575,6 +579,8 @@ export const I18N = {
     dictate: "Dicter",
     stop_dictate: "Arrêter la dictée",
     mic_blocked: "Microphone bloqué",
+    stt_fallback_hint: "Dictée du navigateur indisponible – utilisation de {engine}",
+    stt_failed: "La reconnaissance vocale a échoué. Réessayez.",
     mic_needs_https:
       "La dictée nécessite une connexion sécurisée. Ouvrez Home Assistant en https:// (Nabu Casa ou un reverse proxy). Les navigateurs bloquent le micro sur les adresses LAN en http://.",
     send: "Envoyer",
@@ -849,6 +855,8 @@ export const I18N = {
     dictate: "Dictar",
     stop_dictate: "Detener dictado",
     mic_blocked: "Micrófono bloqueado",
+    stt_fallback_hint: "Dictado del navegador no disponible: se usa {engine}",
+    stt_failed: "El reconocimiento de voz falló. Inténtalo de nuevo.",
     mic_needs_https:
       "El dictado necesita una conexión segura. Abre Home Assistant por https:// (Nabu Casa o un proxy inverso). Los navegadores bloquean el micrófono en direcciones LAN http://.",
     send: "Enviar",
@@ -1122,6 +1130,8 @@ export const I18N = {
     dictate: "Detta",
     stop_dictate: "Interrompi dettatura",
     mic_blocked: "Microfono bloccato",
+    stt_fallback_hint: "Dettatura del browser non disponibile – uso {engine}",
+    stt_failed: "Riconoscimento vocale non riuscito. Riprova.",
     mic_needs_https:
       "La dettatura richiede una connessione sicura. Apri Home Assistant su https:// (Nabu Casa o un reverse proxy). I browser bloccano il microfono sugli indirizzi LAN http://.",
     send: "Invia",
@@ -1395,6 +1405,8 @@ export const I18N = {
     dictate: "Dicteren",
     stop_dictate: "Dicteren stoppen",
     mic_blocked: "Microfoon geblokkeerd",
+    stt_fallback_hint: "Spraakherkenning van de browser niet beschikbaar – {engine} wordt gebruikt",
+    stt_failed: "Spraakherkenning mislukt. Probeer het opnieuw.",
     mic_needs_https:
       "Dicteren vereist een beveiligde verbinding. Open Home Assistant via https:// (Nabu Casa of een reverse proxy). Browsers blokkeren de microfoon op http://-LAN-adressen.",
     send: "Versturen",
@@ -1668,6 +1680,8 @@ export const I18N = {
     dictate: "Dyktuj",
     stop_dictate: "Zatrzymaj dyktowanie",
     mic_blocked: "Mikrofon zablokowany",
+    stt_fallback_hint: "Dyktowanie w przeglądarce niedostępne – używam {engine}",
+    stt_failed: "Rozpoznawanie mowy nie powiodło się. Spróbuj ponownie.",
     mic_needs_https:
       "Dyktowanie wymaga bezpiecznego połączenia. Otwórz Home Assistant przez https:// (Nabu Casa lub reverse proxy). Przeglądarki blokują mikrofon na adresach LAN http://.",
     send: "Wyślij",
@@ -1941,6 +1955,8 @@ export const I18N = {
     dictate: "Diktovat",
     stop_dictate: "Ukončit diktování",
     mic_blocked: "Mikrofon zablokován",
+    stt_fallback_hint: "Diktování v prohlížeči není dostupné – používám {engine}",
+    stt_failed: "Rozpoznání řeči selhalo. Zkuste to znovu.",
     mic_needs_https:
       "Diktování vyžaduje zabezpečené připojení. Otevřete Home Assistant přes https:// (Nabu Casa nebo reverse proxy). Prohlížeče blokují mikrofon na LAN adresách http://.",
     send: "Odeslat",
@@ -2214,6 +2230,8 @@ export const I18N = {
     dictate: "Diktera",
     stop_dictate: "Stoppa diktering",
     mic_blocked: "Mikrofon blockerad",
+    stt_fallback_hint: "Webbläsarens diktering är inte tillgänglig – använder {engine}",
+    stt_failed: "Taligenkänningen misslyckades. Försök igen.",
     mic_needs_https:
       "Diktering kräver en säker anslutning. Öppna Home Assistant över https:// (Nabu Casa eller en reverse proxy). Webbläsare blockerar mikrofonen på http://-LAN-adresser.",
     send: "Skicka",
@@ -2487,6 +2505,8 @@ export const I18N = {
     dictate: "Диктовать",
     stop_dictate: "Остановить диктовку",
     mic_blocked: "Микрофон заблокирован",
+    stt_fallback_hint: "Распознавание речи в браузере недоступно – используется {engine}",
+    stt_failed: "Не удалось распознать речь. Попробуйте ещё раз.",
     mic_needs_https:
       "Для диктовки нужно защищённое соединение. Откройте Home Assistant по https:// (Nabu Casa или обратный прокси). Браузеры блокируют микрофон на LAN-адресах http://.",
     send: "Отправить",
@@ -2760,6 +2780,8 @@ export const I18N = {
     dictate: "받아쓰기",
     stop_dictate: "받아쓰기 중지",
     mic_blocked: "마이크가 차단됨",
+    stt_fallback_hint: "브라우저 음성 인식을 사용할 수 없어 {engine}을(를) 사용합니다",
+    stt_failed: "음성 인식에 실패했습니다. 다시 시도하세요.",
     mic_needs_https:
       "받아쓰기는 보안 연결이 필요합니다. Home Assistant를 https://로 여세요(Nabu Casa 또는 리버스 프록시). 브라우저는 http:// LAN 주소에서 마이크를 차단합니다.",
     send: "보내기",
@@ -3033,6 +3055,8 @@ export const I18N = {
     dictate: "语音输入",
     stop_dictate: "停止语音输入",
     mic_blocked: "麦克风已被阻止",
+    stt_fallback_hint: "浏览器语音识别不可用，改用 {engine}",
+    stt_failed: "语音识别失败，请重试。",
     mic_needs_https:
       "语音输入需要安全连接。请通过 https:// 打开 Home Assistant（Nabu Casa 或反向代理）。浏览器会在 http:// 局域网地址上拦截麦克风。",
     send: "发送",
@@ -3306,6 +3330,8 @@ export const I18N = {
     dictate: "語音輸入",
     stop_dictate: "停止語音輸入",
     mic_blocked: "麥克風已被封鎖",
+    stt_fallback_hint: "瀏覽器語音辨識無法使用，改用 {engine}",
+    stt_failed: "語音辨識失敗，請再試一次。",
     mic_needs_https:
       "語音輸入需要安全連線。請透過 https:// 開啟 Home Assistant（Nabu Casa 或反向代理）。瀏覽器會在 http:// 區網位址封鎖麥克風。",
     send: "傳送",
@@ -3579,6 +3605,8 @@ export const I18N = {
     dictate: "Diktə et",
     stop_dictate: "Diktəni dayandır",
     mic_blocked: "Mikrofon bloklanıb",
+    stt_fallback_hint: "Brauzerin nitq tanıması əlçatan deyil – {engine} istifadə olunur",
+    stt_failed: "Nitq tanınmadı. Yenidən cəhd edin.",
     mic_needs_https:
       "Diktə üçün təhlükəsiz bağlantı lazımdır. Home Assistant-ı https:// ilə açın (Nabu Casa və ya reverse proxy). Brauzerlər http:// LAN ünvanlarında mikrofonu bloklayır.",
     send: "Göndər",
@@ -3852,6 +3880,8 @@ export const I18N = {
     dictate: "Dikti",
     stop_dictate: "Ĉesi dikton",
     mic_blocked: "Mikrofono blokita",
+    stt_fallback_hint: "Retumila diktado ne disponeblas – uzas {engine}",
+    stt_failed: "Parolrekono malsukcesis. Reprovu.",
     mic_needs_https:
       "Dikto bezonas sekuran konekton. Malfermu Home Assistant per https:// (Nabu Casa aŭ inversa prokurilo). Foliumiloj blokas la mikrofonon ĉe http://-LAN-adresoj.",
     send: "Sendi",

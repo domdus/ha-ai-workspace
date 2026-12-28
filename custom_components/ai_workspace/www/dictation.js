@@ -8,6 +8,11 @@
 //             on its way is welcome (it completes the dictated text).
 // - cancel(): the composer text was sent/consumed; the recognizer is aborted and any
 //             result that is still on its way is dropped.
+//
+// onUnavailable(reason): the browser has a recognizer but it does not work (Brave: "network",
+// "service-not-allowed", …, or sound was heard and no result came within noResultMs). The
+// session ends without onFail; the caller switches to recording for a Home Assistant engine.
+// Permission errors ("not-allowed") go to onBlocked and never count as unavailable.
 
 export function joinSpoken(base, finals, interim) {
   const parts = [base, finals, interim].filter((part) => String(part || "").trim());
@@ -23,8 +28,22 @@ export function createDictation({
   onState = () => {},
   onBlocked = () => {},
   onFail = () => {},
+  onUnavailable = null,
+  unavailable = () => false,
+  noResultMs = 7000,
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = (id) => clearTimeout(id),
 }) {
   let gen = 0;
+  // Watchdog: sound was heard, the recognizer has not answered yet.
+  let watch = 0;
+  // The recognizer answered at least once in this dictation (results or "no-speech").
+  let answered = false;
+
+  function unwatch() {
+    if (watch) clearTimer(watch);
+    watch = 0;
+  }
   let rec = null;
   let listening = false;
   // Final words of the current session that are allowed to arrive after stop().
@@ -36,6 +55,14 @@ export function createDictation({
     target.onresult = null;
     target.onerror = null;
     target.onend = null;
+    target.onsoundstart = null;
+    target.onspeechstart = null;
+  }
+
+  function giveUp(target, reason) {
+    unwatch();
+    end(false);
+    onUnavailable?.(reason);
   }
 
   function setListening(active) {
@@ -63,8 +90,22 @@ export function createDictation({
     target.lang = language();
     base = String(getText() || "").trim();
     draining = false;
+    answered = false;
+    unwatch();
     const live = () => mine === gen && rec === target;
+    const heard = () => {
+      if (!live() || !listening || answered || watch || !onUnavailable || !(noResultMs > 0)) return;
+      watch = setTimer(() => {
+        watch = 0;
+        if (!live() || !listening || answered) return;
+        giveUp(target, "no-result");
+      }, noResultMs);
+    };
+    target.onsoundstart = heard;
+    target.onspeechstart = heard;
     target.onresult = (event) => {
+      answered = true;
+      unwatch();
       if (!live() || (!listening && !draining)) return;
       let finals = "";
       let interim = "";
@@ -80,8 +121,19 @@ export function createDictation({
     };
     target.onerror = (event) => {
       if (!live()) return;
-      if (event?.error === "not-allowed") onBlocked();
-      if (event?.error !== "no-speech") end(false);
+      const code = event?.error;
+      if (code === "no-speech") {
+        // The recognizer is alive; only nobody spoke.
+        answered = true;
+        unwatch();
+        return;
+      }
+      if (code === "not-allowed") onBlocked();
+      else if (onUnavailable && unavailable(code)) {
+        giveUp(target, code);
+        return;
+      }
+      end(false);
     };
     target.onend = () => {
       if (!live()) return;
@@ -112,6 +164,7 @@ export function createDictation({
   }
 
   function end(keepFinal) {
+    unwatch();
     const target = rec;
     setListening(false);
     if (!target) return;

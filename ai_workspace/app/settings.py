@@ -114,13 +114,13 @@ class Settings:
     auth_mode: str
     host: str
     port: int
-    # Docker: CLAUDE_CODE_OAUTH_TOKEN. A sign-in on the agent wins over it.
+    # Docker: CLAUDE_CODE_OAUTH_TOKEN, set by the user himself. Claude Code's own sign-in wins over it.
     claude_oauth_token: str = field(default="", repr=False)
     # Docker: ANTHROPIC_API_KEY, else the old App option (legacy, not shown any more).
     anthropic_api_key: str = field(default="", repr=False)
     # Docker: CLAUDE_MODEL, else the old App option (legacy).
     claude_model: str = ""
-    # The old App option claude_oauth_token: only moved into the sign-in once, never used directly.
+    # The old App option claude_oauth_token: used like the old token file until the first CLI sign-in.
     legacy_claude_token: str = field(default="", repr=False)
     # Which of LEGACY_CLAUDE_OPTIONS came from the old App options (names only, for one log line).
     legacy_claude_options: tuple[str, ...] = ()
@@ -150,8 +150,13 @@ class Settings:
 
     @property
     def claude_token_path(self) -> Path:
-        """Claude Plan token from "Sign in with Claude" (owner-only file in the persistent data folder)."""
+        """Old Plan token file (up to 1.6.6b1). Only read until the first sign-in through the CLI deletes it."""
         return self.data_dir / "auth" / "claude-oauth-token"
+
+    @property
+    def claude_config_dir(self) -> Path:
+        """CLAUDE_CONFIG_DIR of the Runtime's Claude Code: its own stored sign-in, sessions and state."""
+        return self.data_dir / "claude-config"
 
     def open_without_token(self) -> bool:
         """Only a runtime bound to loopback may answer without the shared token."""

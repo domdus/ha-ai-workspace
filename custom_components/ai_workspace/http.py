@@ -71,6 +71,7 @@ except ImportError:
     KEY_HASS = "hass"
 from .redact import redact
 from .small_talk import wants_house_tools
+from .tool_names import name_tool_event
 from .steer import (
     BUSY_STEER,
     FORWARDING,
@@ -516,9 +517,12 @@ async def _runtime_chat(
     if tool_policy:
         # Agent task run: no shell or file tools, only the MCP servers Home Assistant sends (all behind
         # the Runtime's proxy, which refuses calls by task_guard), and always with tools attached.
+        # web_tools: the engine's own web search and page fetch (read-only, no shell) when the task
+        # allows web search and the agent's Allow internet is on. Runtimes before 1.6.6b1 ignore it.
         payload["tool_policy"] = dict(tool_policy)
         payload["full_tools"] = False
         payload["allow_internet"] = False
+        payload["web_tools"] = bool(tool_policy.get("web", True)) and bool(allow_internet)
         payload["fresh"] = True
         if isinstance(payload.get("mcp"), dict):
             payload["mcp"] = {**payload["mcp"], "exclusive": True}
@@ -995,13 +999,17 @@ class UiView(HomeAssistantView):
         user = _signed_in(request)
         runtime = _runtime(_hass(request))
         settings = runtime["settings"]
-        from .voice import overlay_tts_heavy
+        from .voice import overlay_tts_heavy, stt_fallback_engine
 
+        fallback, fallback_name = stt_fallback_engine(_hass(request), settings)
         return self.json(
             {
                 "dictate": bool(settings.enable_dictate),
                 "allowed": bool(getattr(user, "is_admin", False) or settings.allow_users),
                 "stt": settings.stt_engine,
+                # HA engine the chat records with when the browser cannot dictate (Brave).
+                "stt_fallback": fallback,
+                "stt_fallback_name": fallback_name,
                 "tts": settings.tts_engine,
                 "speak": bool(settings.speak_replies),
                 "tts_heavy": overlay_tts_heavy(_hass(request), settings.tts_engine),
@@ -2088,6 +2096,8 @@ class ChatView(HomeAssistantView):
             fallback_line: dict | None = None
             # Ids of this turn's worker job tool calls (an end event may only say "tool").
             job_calls: set[str] = set()
+            # Tool names by call id, for end events that come without one (tool_names.py).
+            tool_names: dict[str, str] = {}
             # Messages sent while this turn runs (steer.py); the agent code marks when it can take them.
             tap = SteerTap(hass, session.id, live)
             tap_token = set_tap(tap)
@@ -2140,6 +2150,8 @@ class ChatView(HomeAssistantView):
                             continue
                         elif kind == "tool":
                             after_tool = True
+                            # The real tool name on end events too (Claude SDK results only say "tool").
+                            event = name_tool_event(event, tool_names)
                             seen_jobs = _jobs_seen_in(hass, session.id, event, job_calls)
                             if "detail" in event or "jobs" in event:
                                 # Arguments and results are for the fallback journal, not the page.
@@ -2150,6 +2162,7 @@ class ChatView(HomeAssistantView):
                                     "phase": event.get("phase"),
                                     "text": event.get("text"),
                                     **({"id": event["id"]} if event.get("id") else {}),
+                                    **({"target": event["target"]} if event.get("target") else {}),
                                     **({"note": event["note"]} if event.get("note") else {}),
                                     **({"failed": True} if event.get("failed") is True else {}),
                                     # Job states the agent saw here: no notice for them (job_followup.py).
@@ -2838,13 +2851,13 @@ class SpeechView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         _user_id(request)
-        from .const import STT_BROWSER
-        from .voice import async_transcribe
+        from .voice import async_transcribe, recording_engine
 
         settings = _runtime(_hass(request))["settings"]
-        engine = str(settings.stt_engine or "")
-        if not engine or engine == STT_BROWSER:
-            raise web.HTTPBadRequest(text="Speech-to-text is set to the browser.")
+        # The chosen HA engine, or (browser dictation) the fallback engine for browsers without it.
+        engine = recording_engine(_hass(request), settings)
+        if not engine:
+            raise web.HTTPBadRequest(text="Speech-to-text is set to the browser and has no fallback engine.")
         audio = await request.read()
         if not audio:
             raise web.HTTPBadRequest(text="No audio.")

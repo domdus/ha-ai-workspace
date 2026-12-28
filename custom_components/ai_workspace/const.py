@@ -943,6 +943,11 @@ def is_builtin_assist_agent(agent_id: str, platform: str = "") -> bool:
 
 
 CONF_STT_ENGINE = "stt_engine"
+# HA speech-to-text engine the chat uses when browser dictation is unavailable (Brave, no Web
+# Speech API). "auto" picks one (local Wyoming/Whisper first), "none" turns the fallback off.
+CONF_STT_FALLBACK = "stt_fallback"
+STT_FALLBACK_AUTO = "auto"
+STT_FALLBACK_NONE = "none"
 CONF_TTS_ENGINE = "tts_engine"
 CONF_SPEAK_REPLIES = "speak_replies"
 CONF_TTS_NATURAL = "tts_natural"
@@ -1080,6 +1085,8 @@ TASK_RULES = (
     "AI Workspace task and uses ai_workspace.run_task, not conversation.process or another way to call the agent. "
     "The prompt must be self-contained; the agent remembers no earlier runs. "
     "allow_changes defaults to false (read-only); set it true only if the user wants the agent to change things. "
+    "allow_web (web search and page fetch, read-only) defaults to true and is independent of allow_changes; "
+    "never turn on allow_changes just for web research. "
     "With a response_variable (for example x) the result is {{ x.response }}, and {{ x.status }} is 'ok' on success; "
     "the optional notify field sends the result as a short text message. "
     "AI Workspace adds the label ai_workspace to new task automations itself; check it and add it only if missing."

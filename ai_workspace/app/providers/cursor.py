@@ -54,6 +54,8 @@ _BRIDGE_RESTART_COOLDOWN = 60.0
 _RESTRICTED_TOOLS = ("mcp",)
 # Admin chats on an agent without Allow internet. Shell goes too: curl or python would reach the web anyway.
 _OFFLINE_TOOLS = ("webSearch", "webFetch", "shell")
+# Task runs with Allow web search: MCP plus web search and page fetch, no shell or files.
+_WEB_TASK_TOOLS = ("mcp", "webSearch", "webFetch")
 
 
 class CursorRuntime:
@@ -302,6 +304,7 @@ class CursorProvider:
         no_tools: bool = False,
         _retry: bool = True,
         steer: bool = False,
+        web_tools: bool = False,
     ) -> AsyncIterator[dict]:
         key = (api_key or "").strip() or self.settings.cursor_api_key
         if not key:
@@ -330,7 +333,7 @@ class CursorProvider:
             )
         used_model = (model or "").strip() or self.settings.model
         key_tag = hashlib.sha256(key.encode()).hexdigest()[:16] if key else ""
-        tools = [] if no_tools else (None if full_tools else list(_RESTRICTED_TOOLS))
+        tools = [] if no_tools else (None if full_tools else list(_WEB_TASK_TOOLS if web_tools else _RESTRICTED_TOOLS))
         blocked = list(_OFFLINE_TOOLS) if full_tools and not allow_internet else None
         config_key = _agent_fingerprint(mcp_servers, used_model, effort, key_tag, tools, blocked)
         wrapped = self.runtime.wrap_mcp(mcp_servers, session.id)
@@ -455,6 +458,7 @@ class CursorProvider:
                     no_tools=no_tools,
                     _retry=False,
                     steer=steer,
+                    web_tools=web_tools,
                 ):
                     yield event
                 return

@@ -119,7 +119,7 @@ async def async_refresh_runtime_plan_quota(hass: HomeAssistant) -> None:
     """Pull the Runtime's latest plan snapshots (from /api/health) when the Usage page opens.
 
     The chat stream already carries them (plan_usage events); this also picks up what the Runtime
-    read on its own after a turn (app.claude_usage) and what came in while HA was not listening.
+    reported in its stream and what came in while HA was not listening.
     """
     import time
 

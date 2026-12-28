@@ -68,6 +68,7 @@ from .const import (
     CONF_RUNTIME_URL,
     CONF_SPEAK_REPLIES,
     CONF_STT_ENGINE,
+    CONF_STT_FALLBACK,
     CONF_SYSTEM_PROMPT,
     CONF_TTS_ENGINE,
     CONF_TTS_NATURAL,
@@ -86,6 +87,7 @@ from .const import (
     MODE_CLAUDE,
     MODE_CURSOR,
     STT_BROWSER,
+    STT_FALLBACK_AUTO,
     SUBENTRY_AGENT,
     SUBENTRY_MCP,
     SUBENTRY_USAGE,
@@ -97,7 +99,7 @@ from .const import (
 from .mcp_config import server_slug
 from .mcp_flow import McpConnectionFlow
 from .mcp_resolve import async_detect_mcp_kinds, async_resolve_mcp_url, default_mcp_url, mcp_kind_of
-from .voice import async_speech_engines
+from .voice import async_speech_engines, stt_fallback_options
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -570,11 +572,16 @@ class _SideBySide(Selector):
 
 
 def _voice_schema(defaults: dict, stt: list, tts: list) -> vol.Schema:
+    fallback = stt_fallback_options(stt)
     return vol.Schema(
         {
             vol.Optional(CONF_STT_ENGINE, default=str(defaults.get(CONF_STT_ENGINE) or STT_BROWSER)): SelectSelector(
                 SelectSelectorConfig(options=stt, mode="dropdown")
             ),
+            # Used only while "Speech to text" is the browser and the browser cannot dictate (Brave).
+            vol.Optional(
+                CONF_STT_FALLBACK, default=str(defaults.get(CONF_STT_FALLBACK) or STT_FALLBACK_AUTO)
+            ): SelectSelector(SelectSelectorConfig(options=fallback, mode="dropdown", translation_key="stt_fallback")),
             vol.Optional(CONF_TTS_ENGINE, default=str(defaults.get(CONF_TTS_ENGINE) or TTS_OFF)): SelectSelector(
                 SelectSelectorConfig(options=tts, mode="dropdown")
             ),
@@ -599,8 +606,12 @@ async def _shared_form(
     tts_ids = {item.get("value") for item in tts}
     if saved_tts not in tts_ids:
         saved_tts = TTS_OFF
+    saved_fallback = str(defaults.get(CONF_STT_FALLBACK) or STT_FALLBACK_AUTO)
+    if saved_fallback not in {item.get("value") for item in stt_fallback_options(stt)}:
+        saved_fallback = STT_FALLBACK_AUTO
     voice = {
         CONF_STT_ENGINE: str(defaults.get(CONF_STT_ENGINE) or STT_BROWSER),
+        CONF_STT_FALLBACK: saved_fallback,
         CONF_TTS_ENGINE: saved_tts,
         CONF_SPEAK_REPLIES: bool(defaults.get(CONF_SPEAK_REPLIES, False)),
         CONF_TTS_NATURAL: bool(defaults.get(CONF_TTS_NATURAL, True)),

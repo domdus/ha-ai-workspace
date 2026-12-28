@@ -151,15 +151,22 @@ def mcp_config(servers: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], list
 
 
 def tool_policy(
-    *, no_tools: bool, full_tools: bool, allow_internet: bool, servers: dict[str, dict[str, Any]], sandbox_mode: str = "container"
+    *,
+    no_tools: bool,
+    full_tools: bool,
+    allow_internet: bool,
+    servers: dict[str, dict[str, Any]],
+    sandbox_mode: str = "container",
+    web_tools: bool = False,
 ) -> tuple[str, dict[str, Any]]:
-    """(sandbox preset name, thread config) for one turn."""
+    """(sandbox preset name, thread config) for one turn. web_tools (task runs): live web search, no shell."""
+    web = not no_tools and ((full_tools and allow_internet) or web_tools)
     features: dict[str, Any] = dict(_ALWAYS_OFF)
     config: dict[str, Any] = {
         # No instructions from files in the workspace or CODEX_HOME.
         "project_doc_max_bytes": 0,
         "skills": {"bundled": {"enabled": False}},
-        "web_search": "live" if full_tools and allow_internet and not no_tools else "disabled",
+        "web_search": "live" if web else "disabled",
     }
     own_sandbox = sandbox_mode == "codex"
     if no_tools or not full_tools:
@@ -484,6 +491,7 @@ class CodexProvider:
         fresh: bool = False,
         no_tools: bool = False,
         steer: bool = False,
+        web_tools: bool = False,
         **_kwargs,
     ) -> AsyncIterator[dict]:
         if not sdk_installed():
@@ -527,6 +535,7 @@ class CodexProvider:
             allow_internet=allow_internet,
             servers=run_servers,
             sandbox_mode=self.settings.codex_sandbox,
+            web_tools=web_tools,
         )
         used_model = resolve_model(self.settings, model or "")
         common = {

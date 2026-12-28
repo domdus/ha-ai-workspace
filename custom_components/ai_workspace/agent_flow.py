@@ -98,6 +98,10 @@ from .discovery import (
     runtime_form_placeholders,
 )
 
+# Terms linked from the sign-in steps (hassfest forbids URLs inside translation strings).
+SDK_TERMS_URL = "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan"
+CHATGPT_TERMS_URL = "https://openai.com/policies/sign-in-with-chatgpt-terms/"
+
 _URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
 
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -169,6 +173,17 @@ def _runtime_section_errors(errors: dict[str, str], provider: str = API_ANTHROPI
         if code:
             out["base"] = f"{RUNTIME_ENGINE.get(provider, ENGINE_CLAUDE)}_key_required" if code == "required" else code
     return out
+
+
+def is_plan_token(key: str) -> bool:
+    """A Claude plan token (``sk-ant-oat…`` from ``claude setup-token``)."""
+    return str(key or "").strip().startswith("sk-ant-oat")
+
+
+def _typed_claude_key(user_input: dict | None) -> str:
+    """The Claude key typed into the form now (not the one saved on the agent)."""
+    section = _runtime_section(user_input, API_ANTHROPIC)
+    return str(section.get(CONF_CLAUDE_API_KEY) or (user_input or {}).get(CONF_CLAUDE_API_KEY) or "").strip()
 
 
 def _agent_choices() -> dict[str, str]:
@@ -559,9 +574,9 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 # No credential yet: the next step offers "Sign in with Claude plan".
                 return {}
             return {CONF_CLAUDE_API_KEY: "required"}
-        # A Claude Plan token (claude setup-token) signs in through Claude Code; only API keys
-        # can be checked against Anthropic's key endpoint here.
-        if claude_key and not claude_key.startswith("sk-ant-oat"):
+        # An old Plan token saved before 1.6.6b2 keeps working until the Runtime has Claude Code's own
+        # sign-in; only API keys can be checked against Anthropic's key endpoint here.
+        if claude_key and not is_plan_token(claude_key):
             from .api_provider import async_check_api_key
 
             problem = await async_check_api_key(
@@ -744,6 +759,10 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 errors = _runtime_section_errors(
                     await self._codex_errors(codex_key, str(merged.get(CONF_RUNTIME_URL) or "")), provider
                 )
+            elif use_runtime and is_plan_token(_typed_claude_key(user_input)):
+                # Anthropic's rules: no third party may hold Claude plan credentials. The plan sign-in
+                # runs through Claude Code's own login on the Runtime (next step) instead.
+                errors = {"base": "plan_token_not_allowed"}
             elif use_runtime:
                 errors = _runtime_section_errors(
                     await self._claude_errors(claude_key, str(merged.get(CONF_RUNTIME_URL) or ""))
@@ -936,9 +955,12 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
         elif status and status.get("ready"):
             # The Runtime already has Claude access (its options, environment or an earlier sign-in).
             options.append("claude_use_runtime")
-        if status and (status.get("login") or {}).get("supported"):
+        login = (status or {}).get("login") or {}
+        # 1.6.6b2: only Claude Code's own `claude auth login`; older Runtimes ran `claude setup-token`
+        # and kept the token themselves, which Anthropic's rules no longer allow.
+        if login.get("supported") and login.get("method") == "claude-code":
             options.append("claude_login")
-        if status and status.get("signed_in"):
+        if status and (status.get("signed_in") or status.get("legacy")):
             options.append("claude_logout")
         options.append("claude_back")
         return self.async_show_menu(
@@ -1027,7 +1049,7 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
                 self._login = None
                 self._auth = body.get("auth") if isinstance(body.get("auth"), dict) else None
                 provider, data = self._pending
-                # The sign-in is meant to be used: an older token on this agent would win over it.
+                # The sign-in is meant to be used: an old Plan token on this agent is not needed any more.
                 self._pending = (provider, {**data, CONF_CLAUDE_API_KEY: ""})
                 return await self.async_step_claude_signed_in()
         login = self._login if errors.get(CONF_LOGIN_CODE) else await self._fresh_login()
@@ -1037,7 +1059,7 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             step_id="claude_login",
             data_schema=vol.Schema({vol.Required(CONF_LOGIN_CODE): TextSelector(TextSelectorConfig())}),
             errors=errors,
-            description_placeholders={"url": str(login.get("url") or "")},
+            description_placeholders={"url": str(login.get("url") or ""), "sdk_terms_url": SDK_TERMS_URL},
         )
 
     async def async_step_claude_signed_in(self, user_input=None):
@@ -1050,7 +1072,8 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             return self._finish(*self._pending)
         from .signin_reminder import signed_in_again
 
-        signed_in_again(self.hass)
+        # Claude Code's own sign-in replaces old Plan tokens: they leave every agent, the notice goes.
+        signed_in_again(self.hass, self._auth)
         return self.async_show_form(
             step_id="claude_signed_in",
             data_schema=vol.Schema({}),
@@ -1169,7 +1192,11 @@ class AgentSubentryFlow(config_entries.ConfigSubentryFlow):
             return self.async_show_progress(
                 step_id="codex_login",
                 progress_action="codex_login",
-                description_placeholders={"url": str(login.get("url") or ""), "code": str(login.get("user_code") or "")},
+                description_placeholders={
+                    "url": str(login.get("url") or ""),
+                    "code": str(login.get("user_code") or ""),
+                    "chatgpt_terms_url": CHATGPT_TERMS_URL,
+                },
                 progress_task=self._device_wait,
             )
         task, self._device_wait = self._device_wait, None

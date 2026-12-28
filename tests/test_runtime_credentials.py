@@ -9,7 +9,6 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.claude_login import save_token
 from app.credentials import claude_credential, codex_credential, cursor_credential, engine_credentials
 from app.main import create_app
 from app.plan_quota import PlanQuotaBook, credential_id, merge_snapshots
@@ -67,9 +66,19 @@ def test_claude_both_follow_the_runtime_precedence(tmp_path) -> None:
     env = claude_subprocess_env(settings, used)
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == PLAN
     assert env["ANTHROPIC_API_KEY"] == "" and env["ANTHROPIC_AUTH_TOKEN"] == ""
-    # A sign-in beats both.
-    save_token(settings.claude_token_path, SIGNED)
-    assert claude_credential(settings) == {"kind": "subscription", "source": "signed-in", "id": credential_id(SIGNED)}
+    # An old token file (up to 1.6.6b1) beats both until the new sign-in.
+    settings.claude_token_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.claude_token_path.write_text(SIGNED + "\n", encoding="utf-8")
+    assert claude_credential(settings) == {"kind": "subscription", "source": "legacy", "id": credential_id(SIGNED)}
+
+
+def test_claude_code_sign_in_wins_and_its_id_comes_from_the_account(tmp_path, claude_cli) -> None:
+    settings = _settings(tmp_path, claude_oauth_token=PLAN, anthropic_api_key=API)
+    claude_cli.sign_in(email="me@example.com")
+    row = claude_credential(settings)
+    assert row == {"kind": "subscription", "source": "signed-in", "id": credential_id("claude-cli:me@example.com")}
+    claude_cli.sign_in(email="other@example.com")
+    assert claude_credential(settings)["id"] != row["id"]
 
 
 def test_claude_without_credential(tmp_path) -> None:

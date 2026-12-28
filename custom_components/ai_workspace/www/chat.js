@@ -6,6 +6,11 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
+const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
+const { startPcmCapture, encodeWav, worthSending } = await import(`./mic_capture.js${CACHE}`);
+// AudioWorklet module for HA-engine dictation: same origin, next to chat.js (works behind
+// ingress and with HA's CSP; no Blob URL).
+const PCM_WORKLET_URL = new URL(`./pcm_worklet.js${CACHE}`, import.meta.url).href;
 const {
   MAX_ATTACH,
   MAX_QUEUE,
@@ -108,6 +113,7 @@ const {
   mergeRestored,
 } = await import(`./queue_order.js${CACHE}`);
 const { toolProgressText, progressChip } = await import(`./tool_progress.js${CACHE}`);
+const { chipLabel, isGenericToolName, toolNameFromText } = await import(`./tool_i18n.js${CACHE}`);
 const {
   busyModeOf,
   shouldSteer,
@@ -3410,19 +3416,17 @@ export async function mountAiWorkspace(root, options = {}) {
     return "done";
   }
 
-  function chipName(name) {
-    return String(name || "").replace(/\bmcp\b/gi, "MCP").replace(/\s*\.\.\.\s*$/, "");
+  // The tool's real name: from the event, else from its text ("Calling X..."); "" when neither
+  // says more than "tool" (the Claude SDK's result events carry no name).
+  function chipToolId(event) {
+    const name = String(event?.name || "").trim();
+    if (!isGenericToolName(name)) return name;
+    return toolNameFromText(event?.text);
   }
 
-  function chipToolName(text, name) {
-    const fromEvent = chipName(name);
-    if (fromEvent) return fromEvent;
-    const raw = String(text || "").trim();
-    const calling = raw.match(/^Calling\s+(.+?)\s*$/i);
-    if (calling) return chipName(calling[1]);
-    const finished = raw.match(/^Finished\s+(.+?)\s*$/i);
-    if (finished) return chipName(finished[1]);
-    return chipName(raw);
+  // Readable chip text (in the UI language), with the target entity when known; never just "tool".
+  function chipToolName(event) {
+    return chipLabel(chipToolId(event), event?.target, hassLanguage());
   }
 
   function settleChip(chip) {
@@ -3511,23 +3515,35 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!event?.text || event.type === "image" || event.type === "file") return;
     const list = ensureToolsChrome(tools);
     const kind = chipClass(event);
-    const name = String(event.name || "");
+    // A generic name ("tool", "mcp") never replaces the real one of the call's start chip.
+    const name = chipToolId(event);
     const callId = String(event.id || event.call_id || "");
-    const label = chipToolName(event.text, name);
     if (kind === "done") {
       const chips = [...list.children];
       const pending =
         (callId && chips.find((el) => el.dataset.callId === callId && isPendingChip(el))) ||
         chips.find((el) => name && el.dataset.tool === name && isPendingChip(el)) ||
-        chips.find((el) => name && name.toLowerCase() !== "mcp" && el.dataset.tool === "mcp" && isPendingChip(el));
+        chips.find((el) => name && el.dataset.tool === "mcp" && isPendingChip(el)) ||
+        (!name && !callId ? chips.find((el) => isPendingChip(el)) : null);
       if (pending) {
-        if (name) pending.dataset.tool = name;
+        if (name && (!pending.dataset.tool || isGenericToolName(pending.dataset.tool))) {
+          pending.dataset.tool = name;
+          pending.textContent = chipToolName(event);
+        } else if (event.target && !pending.dataset.target) {
+          pending.dataset.target = String(event.target);
+          pending.textContent = chipLabel(pending.dataset.tool || "", event.target, hassLanguage());
+        }
         if (callId) pending.dataset.callId = callId;
-        if (label) pending.textContent = label;
         settleChip(pending);
         markChipFailed(pending, event);
         syncToolsSummary(tools);
         syncActivityGlyph(tools.closest?.(".bubble"));
+        return;
+      }
+      // The call's chip is already settled (a replayed end event): nothing new to show.
+      if (callId && chips.some((el) => el.dataset.callId === callId)) {
+        const done = chips.find((el) => el.dataset.callId === callId);
+        markChipFailed(done, event);
         return;
       }
     }
@@ -3535,8 +3551,9 @@ export async function mountAiWorkspace(root, options = {}) {
     chip.className = kind;
     if (name) chip.dataset.tool = name;
     if (callId) chip.dataset.callId = callId;
+    if (event.target) chip.dataset.target = String(event.target);
     if (!animate || reduceMotion || kind !== "busy") chip.style.animation = "none";
-    chip.textContent = label;
+    chip.textContent = chipToolName(event);
     markChipFailed(chip, event);
     list.appendChild(chip);
     syncToolsSummary(tools);
@@ -5514,7 +5531,16 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelLists = new Map();
   // Default model per agent from its loaded list (the swipe preview shows it without a request).
   const modelDefaults = new Map();
-  let voice = { dictate: true, stt: "browser", speak: false, tts: false, ttsHeavy: false, ttsNatural: true };
+  let voice = {
+    dictate: true,
+    stt: "browser",
+    sttFallback: "",
+    sttFallbackName: "",
+    speak: false,
+    tts: false,
+    ttsHeavy: false,
+    ttsNatural: true,
+  };
   let turnHasHistory = false;
   const chatHistory = createHistoryState();
   let historyLoadMoreEl = null;
@@ -7129,6 +7155,8 @@ export async function mountAiWorkspace(root, options = {}) {
   let dictationEpoch = 0;
   let listening = false;
   let dictation = null;
+  // This page switched browser dictation to the HA fallback engine (stt_fallback.js).
+  let sttFallbackOn = false;
 
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -7409,7 +7437,9 @@ export async function mountAiWorkspace(root, options = {}) {
     captureTicket += 1;
     const active = capture;
     capture = null;
-    active?.stop().catch(() => {});
+    // Sent, switched chat or cancelled: the recording is dropped, never transcribed.
+    active?.cancel();
+    setMicLevel(0);
   }
 
   function clearMicHelp() {
@@ -7434,8 +7464,48 @@ export async function mountAiWorkspace(root, options = {}) {
     }, 6000);
   }
 
+  function storage() {
+    try {
+      return window.localStorage;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  // Browser dictation is set, but this browser cannot do it: record for the HA engine instead.
+  function useSttFallback() {
+    if (voice.stt && voice.stt !== "browser") return false;
+    if (sttFallbackOn) return true;
+    const reason = fallbackReason({
+      engine: voice.sttFallback,
+      Recognition: SpeechRecognitionAPI,
+      nav: navigator,
+      storage: storage(),
+    });
+    if (!reason) return false;
+    switchToSttFallback(reason);
+    return true;
+  }
+
+  function switchToSttFallback(reason) {
+    sttFallbackOn = true;
+    rememberFallback(storage(), reason);
+    if (!takeHint(storage()) || !bannerEl) return;
+    bannerEl.classList.add("mic-help");
+    bannerEl.hidden = false;
+    bannerEl.textContent = t("stt_fallback_hint").replace("{engine}", voice.sttFallbackName || voice.sttFallback);
+    if (micNoticeTimer) clearTimeout(micNoticeTimer);
+    micNoticeTimer = window.setTimeout(() => {
+      clearMicHelp();
+    }, 6000);
+  }
+
   function startSpeech() {
     if (!primaryMicButton()) return;
+    if (useSttFallback()) {
+      startEngineSpeech().catch(() => showMicHelp());
+      return;
+    }
     if (!SpeechRecognitionAPI || !window.isSecureContext) {
       showMicHelp();
       return;
@@ -7460,6 +7530,17 @@ export async function mountAiWorkspace(root, options = {}) {
           for (const btn of composerControls(".mic")) btn.label = t("mic_blocked");
         },
         onFail: showMicHelp,
+        unavailable: errorNeedsFallback,
+        // Only with an HA engine to switch to; without one a failing browser keeps its old behaviour.
+        onUnavailable: (reason) => {
+          if (!voice.sttFallback) {
+            showMicHelp();
+            return;
+          }
+          switchToSttFallback(reason);
+          // Same tap, other path: start recording for the HA engine right away.
+          startEngineSpeech().catch(() => showMicHelp());
+        },
       });
     }
     dictation.start();
@@ -7538,35 +7619,9 @@ export async function mountAiWorkspace(root, options = {}) {
     if (String(replyAudio.src || "").startsWith("data:")) releaseAudio(replyAudio);
   }
 
-  function encodeWav(chunks, sampleRate) {
-    const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const buffer = new ArrayBuffer(44 + length * 2);
-    const view = new DataView(buffer);
-    const write = (offset, text) => {
-      for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
-    };
-    write(0, "RIFF");
-    view.setUint32(4, 36 + length * 2, true);
-    write(8, "WAVE");
-    write(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    write(36, "data");
-    view.setUint32(40, length * 2, true);
-    let offset = 44;
-    for (const chunk of chunks) {
-      for (let i = 0; i < chunk.length; i += 1) {
-        const sample = Math.max(-1, Math.min(1, chunk[i]));
-        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-        offset += 2;
-      }
-    }
-    return new Blob([buffer], { type: "audio/wav" });
+  function setMicLevel(level) {
+    const value = String(Math.round(Math.max(0, Math.min(1, level)) * 100) / 100);
+    for (const btn of composerControls(".mic")) btn.style.setProperty("--mic-level", value);
   }
 
   async function startEngineSpeech() {
@@ -7586,25 +7641,49 @@ export async function mountAiWorkspace(root, options = {}) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      ctx = new AudioContext();
-      const source = ctx.createMediaStreamSource(stream);
-      const proc = ctx.createScriptProcessor(4096, 1, 1);
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const chunks = [];
-      proc.onaudioprocess = (event) => {
-        chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      // 16 kHz is what HA speech engines (Wyoming faster-whisper) take; browsers that cannot
+      // record at 16 kHz use their own rate and mic_capture.js resamples to 16 kHz.
+      let source;
+      try {
+        ctx = new AudioContext({ sampleRate: 16000 });
+        source = ctx.createMediaStreamSource(stream);
+      } catch (_err) {
+        ctx?.close().catch(() => {});
+        ctx = new AudioContext();
+        source = ctx.createMediaStreamSource(stream);
+      }
+      // AudioWorklet (pcm_worklet.js); ScriptProcessorNode only where that is unavailable.
+      const recorder = await startPcmCapture({
+        ctx,
+        source,
+        workletUrl: PCM_WORKLET_URL,
+        onLevel: setMicLevel,
+      });
+      if (ticket !== captureTicket) {
+        // Stopped or sent while the worklet module was loading.
+        recorder.cancel();
+        stream.getTracks().forEach((track) => track.stop());
+        ctx.close().catch(() => {});
+        return;
+      }
+      const audioCtx = ctx;
+      const stopInput = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        audioCtx.close().catch(() => {});
       };
-      source.connect(proc);
-      proc.connect(gain);
-      gain.connect(ctx.destination);
       capture = {
+        // 16 kHz mono WAV, or null when nothing but silence was recorded.
         async stop() {
-          proc.disconnect();
-          source.disconnect();
-          stream.getTracks().forEach((track) => track.stop());
-          await ctx.close();
-          return encodeWav(chunks, ctx.sampleRate || 16000);
+          try {
+            const result = await recorder.stop();
+            return worthSending(result) ? new Blob([encodeWav(result.samples, result.sampleRate)], { type: "audio/wav" }) : null;
+          } finally {
+            stopInput();
+          }
+        },
+        cancel() {
+          recorder.cancel();
+          stopInput();
         },
       };
       listening = true;
@@ -7631,22 +7710,41 @@ export async function mountAiWorkspace(root, options = {}) {
       showMicHelp();
       return;
     }
-    const response = await apiFetch(`${API}/stt`, {
-      method: "POST",
-      headers: { "Content-Type": "audio/wav", "X-Speech-Language": speechLanguage() },
-      body: wav,
-    });
+    // Only silence: nothing to recognize, no request.
+    if (!wav) return;
+    let response = null;
+    try {
+      response = await apiFetch(`${API}/stt`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav", "X-Speech-Language": speechLanguage() },
+        body: wav,
+      });
+    } catch (_err) {
+      response = null;
+    }
     if (!response?.ok) {
-      showMicHelp();
+      // The microphone worked; the engine did not (not "microphone blocked").
+      if (epoch === dictationEpoch) showSttFailed();
       return;
     }
-    const body = await response.json();
+    const body = await response.json().catch(() => ({}));
     const said = String(body.text || "").trim();
     // Sent (or the chat changed) while the text was being recognized: not for this composer.
     if (!said || epoch !== dictationEpoch) return;
     const base = messageEl.value.trim();
     setComposerText([base, said].filter(Boolean).join(" "));
     resizeComposer();
+  }
+
+  function showSttFailed() {
+    if (!bannerEl) return;
+    bannerEl.classList.add("mic-help");
+    bannerEl.hidden = false;
+    bannerEl.textContent = t("stt_failed");
+    if (micNoticeTimer) clearTimeout(micNoticeTimer);
+    micNoticeTimer = window.setTimeout(() => {
+      clearMicHelp();
+    }, 6000);
   }
 
   function showSpeakHelp() {
@@ -8295,6 +8393,8 @@ export async function mountAiWorkspace(root, options = {}) {
         voice = {
           dictate: show,
           stt: body.stt || "browser",
+          sttFallback: String(body.stt_fallback || ""),
+          sttFallbackName: String(body.stt_fallback_name || ""),
           speak: body.speak === true,
           tts: Boolean(body.tts) && body.tts !== "off",
           ttsHeavy: body.tts_heavy === true,
@@ -9680,7 +9780,8 @@ export async function mountAiWorkspace(root, options = {}) {
     event.stopPropagation();
     const engine = voice.stt && voice.stt !== "browser";
     if (listening) {
-      if (engine) finishEngineSpeech();
+      // Recording for an HA engine (chosen, or the browser fallback): stop and transcribe.
+      if (capture) finishEngineSpeech();
       else stopSpeech();
       return;
     }

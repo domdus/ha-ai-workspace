@@ -23,7 +23,7 @@ See [`docker-compose.runtime.yml`](../docker-compose.runtime.yml) in the repo ro
 
 - Pull: `docker compose -f docker-compose.runtime.yml up -d` → `ghcr.io/domdus/ha-ai-workspace-runtime:latest`
 - Build from this checkout: `docker compose -f docker-compose.runtime.yml up -d --build`
-- Claude SDK agents: use **Sign in with Claude plan** on the agent, as on the App. For a headless setup the container also takes `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` (and `CLAUDE_MODEL`); these exist for Docker only, and a sign-in on the agent wins over them. Codex agents: **Sign in with ChatGPT** on the agent; headless, `OPENAI_API_KEY` or `CODEX_AUTH_JSON` (see [Codex agents](../docs/codex-runtime.md#runtime-options-docker)).
+- Claude SDK agents: use **Sign in with Claude plan** on the agent, as on the App: it runs Claude Code's own `claude auth login`, and Claude Code keeps the login in `/data/claude-config` (headless: `docker exec -it ai-workspace-runtime python -m app.claude_login`). Or set `ANTHROPIC_API_KEY` (and `CLAUDE_MODEL`). `CLAUDE_CODE_OAUTH_TOKEN` still works if you manage such a token yourself, but is no longer recommended; Claude Code's own sign-in wins over it. Codex agents: **Sign in with ChatGPT** on the agent; headless, `OPENAI_API_KEY` or `CODEX_AUTH_JSON` (see [Codex agents](../docs/codex-runtime.md#runtime-options-docker)).
 
 The compose file uses host networking and binds to `127.0.0.1`, so only this machine reaches port 8090. On loopback the token is optional.
 

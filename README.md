@@ -223,16 +223,16 @@ A **Claude (Anthropic)** agent can run Claude Code on the AI Workspace Runtime, 
 1. Install the Runtime as in [Cursor AI](#cursor-ai-advanced), Option A or B. A Cursor API key is not needed for Claude only.
 2. **Add agent → Claude (Anthropic)**. Open **Advanced**, turn on **Use Claude SDK (runtime) (experimental)**, and press **OK**. The form comes back with the Runtime fields instead of the API key field.
 3. Leave the key field empty and submit.
-4. On the **Claude account** step, pick **Sign in with Claude plan**. Open the link, sign in with the Claude account that has your plan, and paste the code Anthropic shows. If the Runtime already has a Claude sign-in, pick **Use the Runtime's existing access** instead.
+4. On the **Claude account** step, pick **Sign in with Claude plan (experimental)**. Open the link, sign in with the Claude account that has your plan, and paste the code Anthropic shows. If the Runtime already has a Claude sign-in, pick **Use the Runtime's existing access** instead.
 
-The **Usage** page then shows the plan's session and week limits. Details: [Claude SDK agents](docs/claude-runtime.md).
-
-The sign-in lasts one year. A Home Assistant repair notice reminds you 30 days before it runs out; sign in again on the agent form.
+The **Usage** page then shows the plan's limits as far as Claude Code reports them in the chat. Details: [Claude SDK agents](docs/claude-runtime.md).
 
 > [!NOTE]
-> **How it uses your plan.** The Runtime runs Anthropic's official [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the Claude Code CLI that comes with it. The sign-in is Anthropic's own `claude setup-token`, run by that CLI: no copied tokens, no faked headers, nothing that pretends to be Claude Code. It runs on your hardware, with your own account, for you alone.
+> **How the sign-in works, and why.** Anthropic does not allow third-party apps to collect, store or pass on Claude.ai credentials or session tokens; a sign-in must run through Anthropic's own flow ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), *Authentication and credential use*). Allowed is that you sign in to the **unmodified Claude Code** with your own subscription. So since 1.6.6b2 the Runtime runs the Claude Code CLI that ships with Anthropic's [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), unmodified, with `claude auth login`. Claude Code owns and refreshes the login in its own folder on the Runtime; AI Workspace only shows Anthropic's sign-in link and types the code you paste into Claude Code's prompt. It never reads, copies or stores a Claude token, and Home Assistant never sees one. Claude plan tokens (`sk-ant-oat…`) are no longer accepted on the agent.
 >
-> Anthropic says that Agent SDK and third-party app usage draws from your plan's usage limits ([Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). The Agent SDK docs also say: *"Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products."* AI Workspace has no such approval. Anthropic has announced changes to Agent SDK usage on plans before and paused them, so check that page now and then. If you prefer to be independent of this, use an **Anthropic API key** on the same agent: same switch, paste the key (`sk-ant-api…`) into the key field.
+> Chats count against your plan's limits and Anthropic's rules for the Agent SDK apply ([Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)); Anthropic may change them. Turn off **extra usage** in your Claude account if you don't want overage charges. To be independent of plan rules, use an **Anthropic API key** on the same agent instead (`sk-ant-api…` in the key field).
+>
+> **Updating from 1.6.6b1 or older:** an existing Plan token keeps working, and Settings → Repairs shows **Sign in to Claude again (new sign-in method)**. Sign in once on the agent as above; the old token is then deleted.
 
 ### ChatGPT plan: Codex on the Runtime
 
@@ -246,7 +246,7 @@ An **OpenAI** agent can run OpenAI Codex on the AI Workspace Runtime, signed in 
 The **Usage** page then shows the plan's limits when Codex reports them. Details: [Codex agents](docs/codex-runtime.md).
 
 > [!WARNING]
-> **Experimental.** A ChatGPT plan is for your own use with your own account. Check OpenAI's [terms](https://openai.com/policies/) for your plan. To be on the safe side, paste an **OpenAI API key** on the same agent instead.
+> **Experimental.** This uses your own ChatGPT sign-in through OpenAI's Codex CLI on the Runtime; chats count against your ChatGPT plan's limits and OpenAI's [Sign in with ChatGPT terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) apply (OpenAI may change them). To be on the safe side, paste an **OpenAI API key** on the same agent instead.
 
 Codex can also do coding work for any chat agent through [Agent Worker](https://github.com/domdus/agent-worker), a separate container added as an MCP connection. Its jobs count on the **Usage** page under **Worker: OpenAI Codex**.
 

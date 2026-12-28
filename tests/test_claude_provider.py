@@ -721,39 +721,59 @@ def test_plan_turn_reports_plan_usage(tmp_path, monkeypatch) -> None:
     captured: dict = {}
     monkeypatch.setattr("claude_agent_sdk.query", _fake_query(captured, lambda: [_rate_limit_event(), _result()]))
     provider = ClaudeProvider(settings, runtime)
-    reads: list[str] = []
-    monkeypatch.setattr(provider.usage_reader, "refresh_in_background", lambda book, token: reads.append(token))
     events, _ = _run(provider, _session())
     usage = [e for e in events if e["type"] == "plan_usage"]
     assert len(usage) == 1
     assert usage[0]["engine"] == "claude"
     assert (usage[0]["session_percent"], usage[0]["week_percent"]) == (23, 41)
     assert runtime.plan_quota.get("claude")["week_reset_at"] == 1775300000
-    assert reads == []  # the stream had the numbers: no extra read
 
 
 @needs_sdk
-def test_plan_turn_without_event_reads_usage(tmp_path, monkeypatch) -> None:
+def test_plan_turn_without_event_makes_no_extra_call(tmp_path, monkeypatch) -> None:
+    # 1.6.6b2: no /api/oauth/usage with a token we hold; without a rate_limit_event there is simply nothing.
+    import urllib.request
+
     settings = _settings(tmp_path, oauth=PLAN)
     runtime = CursorRuntime(settings)
     monkeypatch.setattr("claude_agent_sdk.query", _fake_query({}, lambda: [_result()]))
-    provider = ClaudeProvider(settings, runtime)
-    reads: list[str] = []
-    monkeypatch.setattr(provider.usage_reader, "refresh_in_background", lambda book, token: reads.append(token))
-    _run(provider, _session())
-    assert reads == [PLAN]
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no call")))
+    events, _ = _run(ClaudeProvider(settings, runtime), _session())
+    assert not [e for e in events if e["type"] == "plan_usage"]
+    assert not [e for e in events if e["type"] == "error"]
+    assert not hasattr(ClaudeProvider(settings, runtime), "usage_reader")
 
 
 @needs_sdk
-def test_api_key_turn_never_reads_plan_usage(tmp_path, monkeypatch) -> None:
-    settings = _settings(tmp_path, anthropic=API_KEY)
+def test_cli_login_turn_has_no_token_and_the_runtime_config_dir(tmp_path, monkeypatch, claude_cli) -> None:
+    # Claude Code's own sign-in: no token reaches the subprocess, only CLAUDE_CONFIG_DIR, and the
+    # Docker CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY are blanked so the stored login is used.
+    claude_cli.sign_in(email="me@example.com", plan="max")
+    settings = _settings(tmp_path, oauth=PLAN, anthropic=API_KEY)
     runtime = CursorRuntime(settings)
-    monkeypatch.setattr("claude_agent_sdk.query", _fake_query({}, lambda: [_result()]))
-    provider = ClaudeProvider(settings, runtime)
-    reads: list[str] = []
-    monkeypatch.setattr(provider.usage_reader, "refresh_in_background", lambda book, token: reads.append(token))
-    _run(provider, _session())
-    assert reads == []
+    captured: dict = {}
+    monkeypatch.setattr("claude_agent_sdk.query", _fake_query(captured, lambda: [_rate_limit_event(), _result()]))
+    events, _ = _run(ClaudeProvider(settings, runtime), _session(), no_tools=True)
+    env = captured["options"].env
+    assert env["CLAUDE_CONFIG_DIR"] == str(settings.data_dir / "claude-config")
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "" and env["ANTHROPIC_API_KEY"] == "" and env["ANTHROPIC_AUTH_TOKEN"] == ""
+    assert not any(str(value).startswith("sk-ant") for value in env.values())
+    # The status came from the CLI with the same config folder the chat uses.
+    assert claude_cli.calls and claude_cli.calls[0][1] == env["CLAUDE_CONFIG_DIR"]
+    usage = [e for e in events if e["type"] == "plan_usage"]
+    assert usage and usage[0]["session_percent"] == 23
+
+
+@needs_sdk
+def test_cli_login_wins_over_an_old_agent_plan_token_but_not_an_agent_api_key(tmp_path, monkeypatch, claude_cli) -> None:
+    claude_cli.sign_in()
+    settings = _settings(tmp_path)
+    captured: dict = {}
+    monkeypatch.setattr("claude_agent_sdk.query", _fake_query(captured, lambda: [_result()]))
+    _run(ClaudeProvider(settings, CursorRuntime(settings)), _session(), api_key=PLAN, no_tools=True)
+    assert captured["options"].env["CLAUDE_CODE_OAUTH_TOKEN"] == ""
+    _run(ClaudeProvider(settings, CursorRuntime(settings)), _session(), api_key=AGENT_KEY, no_tools=True)
+    assert captured["options"].env["ANTHROPIC_API_KEY"] == AGENT_KEY
 
 
 @needs_sdk

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { I18N, stringsFor } from "../custom_components/ai_workspace/www/i18n.js";
 import { TASK_I18N } from "../custom_components/ai_workspace/www/tasks_i18n.js";
+import { TOOL_I18N } from "../custom_components/ai_workspace/www/tool_i18n.js";
 
 const base = new URL("../custom_components/ai_workspace/", import.meta.url);
 const SHIPPED = readdirSync(new URL("translations/", base))
@@ -42,6 +43,7 @@ function checkTable(name, table) {
 
 checkTable("I18N", I18N);
 checkTable("TASK_I18N", TASK_I18N);
+checkTable("TOOL_I18N", TOOL_I18N);
 
 // The approval card and plan limits read in German, not English.
 const de = stringsFor("de");

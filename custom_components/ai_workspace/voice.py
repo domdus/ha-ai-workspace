@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import base64
 import re
+import sys
 import wave
+from array import array
 from io import BytesIO
 
 from homeassistant.core import HomeAssistant
@@ -338,8 +340,9 @@ def speech_text(text: str, *, natural: bool = True) -> str:
     return "\n".join(line for line in lines if line).strip()[:4000]
 
 
-async def async_speech_engines(hass: HomeAssistant, kind: str) -> list[dict[str, str]]:
-    options = [{"value": STT_BROWSER if kind == "stt" else TTS_OFF, "label": "Browser" if kind == "stt" else "Off"}]
+def _speech_rows(hass: HomeAssistant, kind: str) -> list[tuple[str, str, str]]:
+    """(engine id, label, platform) of every HA speech engine of one kind (stt / tts)."""
+    rows: list[tuple[str, str, str]] = []
     try:
         if kind == "stt":
             from homeassistant.components.stt import DATA_COMPONENT, DATA_PROVIDERS
@@ -351,7 +354,7 @@ async def async_speech_engines(hass: HomeAssistant, kind: str) -> list[dict[str,
             manager = hass.data.get(DATA_TTS_MANAGER)
             legacy = getattr(manager, "providers", {}) if manager is not None else {}
     except ImportError:
-        return options
+        return rows
     component = hass.data.get(DATA_COMPONENT)
     entities = getattr(component, "entities", []) if component is not None else []
     for entity in entities:
@@ -369,11 +372,91 @@ async def async_speech_engines(hass: HomeAssistant, kind: str) -> list[dict[str,
             name = f"{device_name} {name}"
         elif device_name:
             name = device_name
-        options.append({"value": entity_id, "label": name})
+        platform = str(getattr(getattr(entity, "platform", None), "platform_name", "") or "")
+        rows.append((entity_id, name, platform))
     for engine_id, provider in legacy.items():
         label = str(getattr(provider, "name", "") or engine_id)
-        options.append({"value": str(engine_id), "label": label})
+        rows.append((str(engine_id), label, str(engine_id)))
+    return rows
+
+
+async def async_speech_engines(hass: HomeAssistant, kind: str) -> list[dict[str, str]]:
+    options = [{"value": STT_BROWSER if kind == "stt" else TTS_OFF, "label": "Browser" if kind == "stt" else "Off"}]
+    options.extend({"value": value, "label": label} for value, label, _platform in _speech_rows(hass, kind))
     return options
+
+
+# Fallback dictation: engines that run in the house first (Wyoming faster-whisper, Vosk, …),
+# then anything unknown, cloud services last.
+_LOCAL_STT = ("wyoming", "whisper", "vosk", "speech_to_phrase", "speech-to-phrase", "sherpa", "local")
+_CLOUD_STT = ("cloud", "google", "azure", "openai", "deepgram", "elevenlabs", "gemini", "assemblyai", DOMAIN)
+
+
+def stt_rank(entity_id: str, label: str = "", platform: str = "") -> int:
+    """0 = local engine, 1 = unknown, 2 = cloud service."""
+    hay = f"{platform} {entity_id} {label}".casefold()
+    if any(key in hay for key in _LOCAL_STT):
+        return 0
+    if any(key in hay for key in _CLOUD_STT):
+        return 2
+    return 1
+
+
+def stt_fallback_options(stt: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Choices for the fallback field: Automatic, None, then every HA speech-to-text engine."""
+    from .const import STT_FALLBACK_AUTO, STT_FALLBACK_NONE
+
+    options = [
+        {"value": STT_FALLBACK_AUTO, "label": "Automatic"},
+        {"value": STT_FALLBACK_NONE, "label": "None"},
+    ]
+    options.extend(item for item in stt if item.get("value") and item.get("value") != STT_BROWSER)
+    return options
+
+
+def pick_stt_fallback(choice: str, rows: list[tuple[str, str, str]], down: set[str] | None = None) -> str:
+    """Engine id for the fallback setting. "none" = off; a saved engine that is gone = automatic."""
+    from .const import STT_FALLBACK_AUTO, STT_FALLBACK_NONE
+
+    chosen = str(choice or "").strip() or STT_FALLBACK_AUTO
+    if chosen == STT_FALLBACK_NONE:
+        return ""
+    ids = [row[0] for row in rows]
+    if chosen != STT_FALLBACK_AUTO and chosen in ids:
+        return chosen
+    down = down or set()
+    ranked = sorted(rows, key=lambda row: (row[0] in down, stt_rank(*row)))
+    return ranked[0][0] if ranked else ""
+
+
+def stt_fallback_engine(hass: HomeAssistant, settings) -> tuple[str, str]:
+    """(engine id, label) the chat records with when browser dictation fails; ("", "") when none.
+
+    Only while "Speech to text" is the browser: a chosen HA engine never needs a fallback.
+    """
+    if str(getattr(settings, "stt_engine", "") or STT_BROWSER) != STT_BROWSER:
+        return "", ""
+    rows = _speech_rows(hass, "stt")
+    down = set()
+    for entity_id, _label, _platform in rows:
+        state = hass.states.get(entity_id) if "." in entity_id else None
+        if state is not None and state.state == "unavailable":
+            down.add(entity_id)
+    engine = pick_stt_fallback(str(getattr(settings, "stt_fallback", "") or ""), rows, down)
+    if not engine:
+        return "", ""
+    label = next((row[1] for row in rows if row[0] == engine), engine)
+    state = hass.states.get(engine) if "." in engine else None
+    friendly = str(state.attributes.get("friendly_name") or "") if state is not None else ""
+    return engine, friendly or label
+
+
+def recording_engine(hass: HomeAssistant, settings) -> str:
+    """HA engine for recorded audio: the chosen engine, or the browser fallback."""
+    engine = str(getattr(settings, "stt_engine", "") or "")
+    if engine and engine != STT_BROWSER:
+        return engine
+    return stt_fallback_engine(hass, settings)[0]
 
 
 def _tts_engine_exists(hass: HomeAssistant, engine: str) -> bool:
@@ -433,9 +516,166 @@ def overlay_tts_heavy(hass: HomeAssistant, engine: str) -> bool:
     return str(getattr(row, "platform", "") or "") == DOMAIN
 
 
-def _wav_meta(audio: bytes) -> tuple[int, int, int]:
+STT_RATE = 16000
+_FFMPEG_TIMEOUT = 60
+
+
+def wav_pcm(audio: bytes) -> tuple[bytes, int, int, int]:
+    """(frames, sample rate, channels, sample width in bytes) of a WAV file."""
     with wave.open(BytesIO(audio), "rb") as handle:
-        return handle.getnchannels(), handle.getframerate(), handle.getsampwidth() * 8
+        return (
+            handle.readframes(handle.getnframes()),
+            handle.getframerate(),
+            handle.getnchannels(),
+            handle.getsampwidth(),
+        )
+
+
+def _samples(pcm: bytes, width: int) -> list[int]:
+    """Signed 16-bit samples from 8/16/24/32-bit little-endian PCM (8-bit WAV is unsigned)."""
+    if width == 2:
+        data = array("h")
+        data.frombytes(pcm[: len(pcm) - len(pcm) % 2])
+        if sys.byteorder == "big":
+            data.byteswap()
+        return data.tolist()
+    if width == 1:
+        return [(byte - 128) << 8 for byte in pcm]
+    if width in (3, 4):
+        out = []
+        for i in range(0, len(pcm) - width + 1, width):
+            out.append(int.from_bytes(pcm[i : i + width], "little", signed=True) >> (8 * (width - 2)))
+        return out
+    raise RuntimeError("Recorded audio has a sample size this engine does not accept.")
+
+
+def pcm16_mono(pcm: bytes, rate: int, channels: int, width: int, target_rate: int = STT_RATE) -> bytes:
+    """16-bit mono PCM at target_rate: what Home Assistant speech engines take (Wyoming: 16 kHz)."""
+    samples = _samples(pcm, width)
+    channels = max(1, int(channels or 1))
+    if channels > 1:
+        frames = len(samples) // channels
+        samples = [sum(samples[i * channels : (i + 1) * channels]) // channels for i in range(frames)]
+    rate = int(rate or target_rate)
+    if rate != target_rate and samples:
+        samples = _resample(samples, rate, target_rate)
+    out = array("h", (max(-32768, min(32767, int(value))) for value in samples))
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
+
+
+def _resample(samples: list[int], src: int, dst: int) -> list[int]:
+    """Linear resampling; going down first averages over the step so speech keeps no aliasing hiss."""
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    count = max(1, int(round(len(samples) * dst / src)))
+    step = src / dst
+    if np is not None:
+        data = np.asarray(samples, dtype=np.float64)
+        width = int(round(step))
+        if width > 1:
+            data = np.convolve(data, np.ones(width) / width, mode="same")
+        where = np.arange(count) * step
+        return np.rint(np.interp(where, np.arange(len(data)), data)).astype(np.int64).tolist()
+    width = int(round(step))
+    if width > 1:
+        smooth = []
+        total = 0
+        for i, value in enumerate(samples):
+            total += value
+            if i >= width:
+                total -= samples[i - width]
+            smooth.append(total / min(i + 1, width))
+        samples = smooth
+    last = len(samples) - 1
+    out = []
+    for i in range(count):
+        pos = i * step
+        left = int(pos)
+        if left >= last:
+            out.append(int(samples[last]))
+            continue
+        frac = pos - left
+        out.append(int(round(samples[left] * (1 - frac) + samples[left + 1] * frac)))
+    return out
+
+
+def is_wav(audio: bytes) -> bool:
+    return len(audio) >= 12 and audio[:4] == b"RIFF" and audio[8:12] == b"WAVE"
+
+
+async def _ffmpeg_pcm(hass: HomeAssistant, audio: bytes, rate: int) -> bytes:
+    """Decode compressed recordings (MediaRecorder webm/opus, ogg, mp4) to 16-bit mono PCM."""
+    import asyncio
+
+    binary = "ffmpeg"
+    try:
+        from homeassistant.components.ffmpeg import get_ffmpeg_manager
+
+        binary = get_ffmpeg_manager(hass).binary or binary
+    except Exception:
+        pass
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            binary,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            "pipe:0",
+            "-f",
+            "s16le",
+            "-acodec",
+            "pcm_s16le",
+            "-ac",
+            "1",
+            "-ar",
+            str(rate),
+            "pipe:1",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:
+        raise RuntimeError("This recording format needs ffmpeg, which is not available.") from exc
+    try:
+        out, _err = await asyncio.wait_for(proc.communicate(audio), _FFMPEG_TIMEOUT)
+    except asyncio.TimeoutError as exc:
+        proc.kill()
+        raise RuntimeError("Converting the recording took too long.") from exc
+    if proc.returncode != 0 or not out:
+        raise RuntimeError("Could not read the recorded audio.")
+    return out
+
+
+def pick_sample_rate(supported, current: int = 0) -> int:
+    """16 kHz when the engine takes it (Whisper's own rate), else the recording's, else the nearest."""
+    rates = sorted({int(item) for item in supported or []})
+    if not rates or STT_RATE in rates:
+        return STT_RATE
+    if current in rates:
+        return current
+    return min(rates, key=lambda value: (abs(value - STT_RATE), value))
+
+
+async def async_stt_pcm(hass: HomeAssistant, audio: bytes, supported_rates=None) -> tuple[bytes, int]:
+    """(16-bit mono PCM, sample rate) for a recording (WAV of any rate/width, or webm/ogg via ffmpeg)."""
+    if not audio:
+        raise RuntimeError("No audio.")
+    if is_wav(audio):
+        try:
+            pcm, rate, channels, width = wav_pcm(audio)
+        except (wave.Error, EOFError) as exc:
+            raise RuntimeError("Could not read the recorded audio.") from exc
+        target = pick_sample_rate(supported_rates, rate)
+        if rate == target and channels == 1 and width == 2:
+            return pcm, target
+        return await hass.async_add_executor_job(pcm16_mono, pcm, rate, channels, width, target), target
+    target = pick_sample_rate(supported_rates)
+    return await _ffmpeg_pcm(hass, audio, target), target
 
 
 def _engine_language(engine, requested: str, fallback: str) -> str:
@@ -445,6 +685,12 @@ def _engine_language(engine, requested: str, fallback: str) -> str:
 
 
 async def async_transcribe(hass: HomeAssistant, engine_id: str, audio: bytes, language: str) -> str:
+    """Recorded audio through a Home Assistant speech-to-text engine.
+
+    Engines take raw PCM chunks with metadata (format WAV, codec PCM), like the Assist pipeline
+    sends them; Wyoming (faster-whisper) reads them as 16 kHz, 16-bit mono whatever the header says,
+    so the recording is converted to exactly that first.
+    """
     from homeassistant.components.stt import (
         AudioBitRates,
         AudioChannels,
@@ -459,24 +705,26 @@ async def async_transcribe(hass: HomeAssistant, engine_id: str, audio: bytes, la
     engine = async_get_speech_to_text_engine(hass, engine_id)
     if engine is None:
         raise RuntimeError("That speech-to-text engine is not available.")
-    channels, rate, bits = _wav_meta(audio)
-    channel = AudioChannels.CHANNEL_MONO if channels == 1 else AudioChannels.CHANNEL_STEREO
+    pcm, rate = await async_stt_pcm(hass, audio, getattr(engine, "supported_sample_rates", None))
+    if not pcm:
+        raise RuntimeError("No audio.")
     sample = next((item for item in AudioSampleRates if int(item) == rate), None)
-    bit = next((item for item in AudioBitRates if int(item) == bits), None)
-    if sample is None or bit is None:
+    if sample is None:
         raise RuntimeError("Recorded audio is not a sample rate this engine accepts.")
     spoken = _engine_language(engine, language, str(hass.config.language or "en"))
 
     async def chunks():
-        yield audio
+        step = rate * 2  # one second per chunk
+        for start in range(0, len(pcm), step):
+            yield pcm[start : start + step]
 
     metadata = SpeechMetadata(
         language=spoken or hass.config.language or "en",
         format=AudioFormats.WAV,
         codec=AudioCodecs.PCM,
-        bit_rate=bit,
+        bit_rate=AudioBitRates.BITRATE_16,
         sample_rate=sample,
-        channel=channel,
+        channel=AudioChannels.CHANNEL_MONO,
     )
     result = await engine.async_process_audio_stream(metadata, chunks())
     if getattr(result, "result", None) != SpeechResultState.SUCCESS:

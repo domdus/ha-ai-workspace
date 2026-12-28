@@ -150,6 +150,7 @@ class Settings:
     effort: str = ""
     azure_api_version: str = "2024-10-21"
     stt_engine: str = "browser"
+    stt_fallback: str = "auto"
     tts_engine: str = "off"
     speak_replies: bool = False
     tts_natural: bool = True

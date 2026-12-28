@@ -325,7 +325,32 @@ def test_turning_the_switch_on_shows_the_runtime_fields_before_saving(monkeypatc
     assert calls["saved"] == [] and calls["key_checks"] == []
     shown = _names(result["data_schema"])
     assert agent_flow.SECTION_CLAUDE_RUNTIME in shown and "api_key" not in shown
-    # Second submit with the section filled in saves a Claude SDK agent with the Plan token.
+    # Second submit with the section filled in saves a Claude SDK agent with its own API key.
+    result = _step(
+        flow,
+        {
+            agent_flow.SECTION_CLAUDE_RUNTIME: {CONF_RUNTIME_URL: "", "runtime_token": "", CONF_CLAUDE_API_KEY: "sk-ant-api03-k"},
+            "model": "",
+            "effort": "high",
+            "advanced": {CONF_USE_CLAUDE_RUNTIME: True},
+        },
+    )
+    # Claude SDK: the Claude account step comes first; the agent's own key is enough to save.
+    assert result["type"] == "menu" and result["step_id"] == "claude_account"
+    assert "claude_save" in result["menu_options"] and calls["saved"] == []
+    result = asyncio.run(flow.async_step_claude_save())
+    assert result["type"] == "create_entry" and result["title"] == "Claude"
+    data = result["data"]
+    assert data["mode"] == MODE_CLAUDE and data["api_provider"] == API_ANTHROPIC and data[CONF_USE_CLAUDE_RUNTIME]
+    assert data[CONF_CLAUDE_API_KEY] == "sk-ant-api03-k" and data["api_key"] == ""
+    assert data["effort"] == "high" and "cache_1h" not in data
+    assert calls["runtime_stored"] == [("", "")]
+
+
+def test_a_typed_plan_token_is_refused_with_an_explanation(monkeypatch) -> None:
+    # 1.6.6b2: Claude plan tokens are not taken on the agent (Anthropic's rules); sign in on the Runtime.
+    flow, calls = _form(monkeypatch, health={"cursor": True, "claude": True})
+    _step(flow, _cloud_input(runtime=True))
     result = _step(
         flow,
         {
@@ -335,16 +360,8 @@ def test_turning_the_switch_on_shows_the_runtime_fields_before_saving(monkeypatc
             "advanced": {CONF_USE_CLAUDE_RUNTIME: True},
         },
     )
-    # Claude SDK: the Claude account step comes first; the agent's own token is enough to save.
-    assert result["type"] == "menu" and result["step_id"] == "claude_account"
-    assert "claude_save" in result["menu_options"] and calls["saved"] == []
-    result = asyncio.run(flow.async_step_claude_save())
-    assert result["type"] == "create_entry" and result["title"] == "Claude"
-    data = result["data"]
-    assert data["mode"] == MODE_CLAUDE and data["api_provider"] == API_ANTHROPIC and data[CONF_USE_CLAUDE_RUNTIME]
-    assert data[CONF_CLAUDE_API_KEY] == "sk-ant-oat01-p" and data["api_key"] == ""
-    assert data["effort"] == "high" and "cache_1h" not in data
-    assert calls["runtime_stored"] == [("", "")]
+    assert result["type"] == "form" and result["errors"] == {"base": "plan_token_not_allowed"}
+    assert calls["saved"] == [] and calls["key_checks"] == []
 
 
 def test_turning_the_switch_off_shows_the_api_key_field_without_an_error(monkeypatch) -> None:

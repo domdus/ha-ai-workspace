@@ -30,6 +30,10 @@ run_task:
       default: false
       selector:
         boolean:
+    allow_web:
+      default: true
+      selector:
+        boolean:
     timeout:
       default: 600
       selector:

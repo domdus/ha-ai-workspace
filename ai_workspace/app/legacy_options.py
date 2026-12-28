@@ -1,12 +1,13 @@
 """Claude fields that left the App options in 1.6.0b12: read the old values once more, quietly.
 
 Up to 1.6.0b11 the App had claude_oauth_token, anthropic_api_key and claude_model. Since then
-Claude signs in on the agent in Home Assistant (the Plan token lives in DATA_DIR/auth), and Docker
+Claude signs in on the agent in Home Assistant (Claude Code keeps its own login), and Docker
 runtimes use CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY / CLAUDE_MODEL.
 
 So nobody loses Claude on update:
 
-* A Plan token in the old options moves into the sign-in once, when nobody signed in yet.
+* A Plan token in the old options keeps working (read, never copied) until the user signs in through
+  Claude Code's own login (app.claude_login), which retires it.
 * An old Anthropic API key and Claude model keep working as a fallback, without a field.
 
 The Supervisor writes /data/options.json through the App's schema on every start, so fields that
@@ -28,8 +29,6 @@ from app.settings import LEGACY_CLAUDE_OPTIONS, Settings
 
 logger = logging.getLogger(__name__)
 
-# One file per data folder: the old Plan token was handled, do not bring it back after a sign-out.
-MOVED_MARKER = "claude-options-token-moved"
 _SUPERVISOR = "http://supervisor"
 
 
@@ -82,47 +81,10 @@ def with_legacy_options(settings: Settings, stored: dict[str, Any] | None) -> Se
     return replace(settings, **changes, legacy_claude_options=ordered)
 
 
-def move_legacy_token(settings: Settings) -> str:
-    """Move the old options Plan token into the sign-in, once.
-
-    Returns what happened: ``none`` (no old token), ``done`` (handled on an earlier start),
-    ``moved``, ``kept`` (someone signed in already; that sign-in stays), ``invalid`` (not a Plan
-    token) or ``failed`` (could not be saved).
-    """
-    from app.claude_login import LoginError, load_token, save_token
-
-    token = (settings.legacy_claude_token or "").strip()
-    if not token:
-        return "none"
-    marker = settings.claude_token_path.parent / MOVED_MARKER
-    if marker.exists():
-        return "done"
-    if load_token(settings.claude_token_path):
-        outcome = "kept"
-    else:
-        try:
-            save_token(settings.claude_token_path, token)
-        except LoginError:
-            # Not an sk-ant-oat… token. Nothing to move; the agent form asks for a sign-in.
-            outcome = "invalid"
-        except OSError:
-            return "failed"
-        else:
-            outcome = "moved"
-    try:
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(outcome + "\n", encoding="utf-8")
-    except OSError:
-        logger.debug("could not write %s", marker.name)
-    return outcome
-
-
-_TOKEN_NOTE = {
-    "moved": "the Plan token now counts as a sign-in with Claude",
-    "kept": "the Plan token was not needed; the existing sign-in with Claude stays",
-    "invalid": "the Plan token is not a Claude Plan token (sk-ant-oat…) and was ignored",
-    "failed": "the Plan token could not be saved; sign in with Claude on the agent",
-}
+_TOKEN_NOTE = (
+    "the old Plan token keeps working until you sign in with Claude again on the agent "
+    "(the new sign-in runs Claude Code's own login and then retires the old token)"
+)
 
 
 def apply_legacy_options(settings: Settings, stored: dict[str, Any] | None = None) -> Settings:
@@ -131,8 +93,7 @@ def apply_legacy_options(settings: Settings, stored: dict[str, Any] | None = Non
     found = list(settings.legacy_claude_options)
     if not found:
         return settings
-    outcome = move_legacy_token(settings)
-    notes = [_TOKEN_NOTE[outcome]] if outcome in _TOKEN_NOTE else []
+    notes = [_TOKEN_NOTE] if "claude_oauth_token" in found else []
     if "anthropic_api_key" in found:
         notes.append("the Anthropic API key is still used when nobody signed in")
     if "claude_model" in found:
