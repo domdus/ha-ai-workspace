@@ -13,7 +13,9 @@ const grab = (name) => {
   const end = src.indexOf("\n  }\n", start);
   return src.slice(start, end + 4);
 };
-const planSnapForAgent = new Function(`${grab("planHasPercent")}\n${grab("planSnapForAgent")}\nreturn planSnapForAgent;`)();
+const planSnapForAgent = new Function(
+  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planHasPercent")}\n${grab("planSnapForAgent")}\nreturn planSnapForAgent;`,
+)();
 
 const quota = {
   claude: { session_percent: 12, week_percent: 16, credential: "cRUNTIME" },
@@ -42,5 +44,95 @@ assert.equal(
 );
 // A matching snapshot without percentages: nothing to show.
 assert.equal(planSnapForAgent(runtimePlan, { claude: { status: "allowed", credential: "cRUNTIME" } }), null);
+
+// A snapshot whose only window is 0 % without a reset time (no limit): nothing to show either.
+assert.equal(
+  planSnapForAgent(runtimePlan, { claude: { session_percent: 0, credential: "cRUNTIME" } }),
+  null,
+);
+
+// The chip: every window its own color; a window that is no limit is left out.
+class El {
+  constructor(tag) {
+    this.tagName = tag;
+    this.children = [];
+    this.dataset = {};
+    this.attrs = {};
+    this.className = "";
+    this.title = "";
+    this._text = "";
+  }
+  appendChild(child) {
+    this.children.push(child);
+    return child;
+  }
+  setAttribute(name, value) {
+    this.attrs[name] = String(value);
+  }
+  set textContent(value) {
+    this._text = String(value);
+    this.children = [];
+  }
+  get textContent() {
+    return this._text + this.children.map((c) => c.textContent).join("");
+  }
+}
+const STRINGS = {
+  usage_plan_unknown: "—",
+  usage_plan_session: "Session",
+  usage_plan_week: "Week",
+  usage_plan_opus_week: "Week (Opus)",
+  usage_plan_sonnet_week: "Week (Sonnet)",
+  usage_plan_reset: "resets",
+  usage_plan_rolled_over: "reset",
+  usage_plan_overage: "overage",
+  chat_plan_session_short: "5h {percent}",
+  chat_plan_week_short: "W {percent}",
+  chat_plan_opus_week_short: "W Opus {percent}",
+  chat_plan_sonnet_week_short: "W Sonnet {percent}",
+};
+const t = (key, vars = {}) => String(STRINGS[key] ?? key).replace(/\{(\w+)\}/g, (_m, k) => vars[k]);
+const planChip = new Function(
+  "document",
+  "t",
+  "planResetSmartLabel",
+  "planResetDayLabel",
+  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planLevel")}\n${grab("planChip")}\nreturn planChip;`,
+)({ createElement: (tag) => new El(tag) }, t, () => "18:00", () => "Mon");
+const windows = (chip) => chip.children.filter((c) => c.className === "chat-plan-window");
+const future = Math.floor(Date.now() / 1000) + 3600;
+
+// The reported case: 5h 0 % with no reset time next to W 67 %. Only W shows, and only W is yellow.
+let chip = planChip({ session_percent: 0, week_percent: 67, week_reset_at: future });
+assert.equal(chip.textContent, "W 67%");
+assert.deepEqual(windows(chip).map((w) => [w.dataset.window, w.dataset.level]), [["week", "mid"]]);
+
+// A real but empty 5h window (0 % with a reset time) stays, green, next to a yellow week.
+chip = planChip({ session_percent: 0, session_reset_at: future, week_percent: 67, week_reset_at: future });
+assert.equal(chip.textContent, "5h 0% · W 67%");
+assert.deepEqual(
+  windows(chip).map((w) => w.dataset.level),
+  ["ok", "mid"],
+);
+assert.match(chip.title, /^Session: 0% \(resets 18:00\)\nWeek: 67% \(resets Mon\)$/);
+assert.equal(chip.attrs["aria-label"], "Session: 0% (resets 18:00). Week: 67% (resets Mon)");
+
+// The Runtime says the plan has no session window: hidden even with an old stored value.
+chip = planChip({ session_absent: true, session_percent: 12, session_reset_at: future, week_percent: 90, week_reset_at: future });
+assert.equal(chip.textContent, "W 90%");
+assert.equal(windows(chip)[0].dataset.level, "high");
+
+// Model weeks: their own segments and colors.
+chip = planChip({
+  session_percent: 90, session_reset_at: future,
+  week_percent: 10, week_reset_at: future,
+  opus_week_percent: 61, opus_week_reset_at: future,
+});
+assert.equal(chip.textContent, "5h 90% · W 10% · W Opus 61%");
+assert.deepEqual(windows(chip).map((w) => w.dataset.level), ["high", "ok", "mid"]);
+
+// Codex-style snapshot without a session window.
+chip = planChip({ session_absent: true, week_percent: 40, week_reset_at: future });
+assert.equal(chip.textContent, "W 40%");
 
 console.log("test_plan_header: ok");

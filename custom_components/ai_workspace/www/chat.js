@@ -2230,18 +2230,38 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function planHasPercent(snap) {
-    return Boolean(snap) && (snap.session_percent != null || snap.week_percent != null);
+    return planWindows(snap).some((w) => w.value.percent != null);
   }
 
-  // One window of a snapshot: percent (0 once the window has rolled over), reset, rolled over.
+  // One window of a snapshot: percent (0 once the window has rolled over), reset, rolled over, and
+  // whether it applies at all. A window the engine did not report, one the Runtime marked absent
+  // (session_absent: the plan has no 5-hour limit), or one at 0 % without any reset time is no limit
+  // and is not shown. 0 % with a reset time is a real, just empty window.
   function planWindow(snap, name) {
     const raw = snap?.[`${name}_percent`];
     const reset = snap?.[`${name}_reset_at`];
     const gone = reset != null && Number(reset) > 0 && Number(reset) <= Date.now() / 1000;
     let percent = raw == null || raw === "" ? null : Math.max(0, Math.min(100, Math.round(Number(raw))));
     if (!Number.isFinite(percent)) percent = null;
+    const hasReset = reset != null && reset !== "" && Number(reset) > 0;
+    const applies =
+      Boolean(snap) && !(name === "session" && snap.session_absent === true) && (hasReset || Boolean(percent));
     if (gone && percent != null) percent = 0;
-    return { percent, reset: reset == null || gone ? null : reset, gone };
+    return { percent, reset: reset == null || gone ? null : reset, gone, applies };
+  }
+
+  // The windows to show, in order: 5 hours, week, then the model weeks (Opus, Sonnet) when reported.
+  // Each one carries its own level (planLevel of its own percent): never colored by another window.
+  function planWindows(snap) {
+    if (!snap) return [];
+    return [
+      { name: "session", label: "usage_plan_session", short: "chat_plan_session_short", smart: true },
+      { name: "week", label: "usage_plan_week", short: "chat_plan_week_short", smart: false },
+      { name: "opus_week", label: "usage_plan_opus_week", short: "chat_plan_opus_week_short", smart: false },
+      { name: "sonnet_week", label: "usage_plan_sonnet_week", short: "chat_plan_sonnet_week_short", smart: false },
+    ]
+      .map((def) => ({ ...def, value: planWindow(snap, def.name) }))
+      .filter((w) => w.value.applies);
   }
 
   // Same thresholds for the Usage cards and the chat header: yellow from 60 %, red from 85 %.
@@ -2272,27 +2292,36 @@ export async function mountAiWorkspace(root, options = {}) {
     return new Set(providerItems.filter((item) => planSnapForAgent(item, quota)).map((item) => item.id));
   }
 
-  // Header text where the chat's $ used to be: "5h 12% · W 16%", colored by the higher window.
-  function planChip(snap, costText) {
-    const session = planWindow(snap, "session");
-    const week = planWindow(snap, "week");
-    const fmt = (value) => (value.percent == null ? t("usage_plan_unknown") : `${value.percent}%`);
+  // Header text where the chat's $ used to be: "5h 12% · W 16%". Every window is its own span with
+  // its own color (data-level from its own percent); a window that does not apply is left out.
+  function planChip(snap) {
     const chip = document.createElement("span");
     chip.className = "chat-plan";
-    chip.dataset.level = planLevel(Math.max(session.percent ?? -1, week.percent ?? -1));
-    chip.textContent = t("chat_plan_short", { session: fmt(session), week: fmt(week) });
-    const resetText = (value, label) =>
-      value.gone ? t("usage_plan_rolled_over") : value.reset != null ? `${t("usage_plan_reset")} ${label(value.reset)}` : "";
-    const line = (name, value, label) => {
-      const reset = resetText(value, label);
-      const pct = value.percent == null ? t("usage_plan_unknown") : `${value.percent}%`;
-      return `${name}: ${pct}${reset ? ` (${reset})` : ""}`;
-    };
-    const lines = [
-      line(t("usage_plan_session"), session, planResetSmartLabel),
-      line(t("usage_plan_week"), week, planResetDayLabel),
-    ];
-    if (snap.overage) lines.push(t("usage_plan_overage"));
+    const lines = [];
+    planWindows(snap).forEach((w, index) => {
+      if (index) {
+        const sep = document.createElement("span");
+        sep.className = "chat-plan-sep";
+        sep.textContent = " · ";
+        chip.appendChild(sep);
+      }
+      const pct = w.value.percent == null ? t("usage_plan_unknown") : `${w.value.percent}%`;
+      const part = document.createElement("span");
+      part.className = "chat-plan-window";
+      part.dataset.window = w.name;
+      part.dataset.level = planLevel(w.value.percent);
+      part.textContent = t(w.short, { percent: pct });
+      const reset = w.value.gone
+        ? t("usage_plan_rolled_over")
+        : w.value.reset != null
+          ? `${t("usage_plan_reset")} ${(w.smart ? planResetSmartLabel : planResetDayLabel)(w.value.reset)}`
+          : "";
+      const line = `${t(w.label)}: ${pct}${reset ? ` (${reset})` : ""}`;
+      part.title = line;
+      chip.appendChild(part);
+      lines.push(line);
+    });
+    if (snap?.overage) lines.push(t("usage_plan_overage"));
     chip.title = lines.join("\n");
     chip.setAttribute("aria-label", lines.join(". "));
     return chip;
@@ -2333,7 +2362,7 @@ export async function mountAiWorkspace(root, options = {}) {
       chip = planChip(snap);
     } else if (plan) {
       chip = document.createElement("span");
-      chip.className = "chat-plan";
+      chip.className = "chat-plan chat-plan-window";
       chip.textContent = t("chat_plan_label");
     }
     const items = usageLineItems({
@@ -2431,10 +2460,9 @@ export async function mountAiWorkspace(root, options = {}) {
     title.textContent = t(`usage_plan_${engine}`);
     card.appendChild(title);
     if (planHasPercent(snap)) {
-      card.append(
-        planBar(t("usage_plan_session"), planWindow(snap, "session"), planResetSmartLabel),
-        planBar(t("usage_plan_week"), planWindow(snap, "week"), planResetDayLabel),
-      );
+      for (const w of planWindows(snap)) {
+        card.append(planBar(t(w.label), w.value, w.smart ? planResetSmartLabel : planResetDayLabel));
+      }
     } else {
       const line = document.createElement("p");
       line.className = "usage-card-meta";
@@ -2478,27 +2506,24 @@ export async function mountAiWorkspace(root, options = {}) {
     return card;
   }
 
-  // One line per plan: session % (reset), week % (reset). Status only (the SDK sent no percent): say so.
+  // One line per plan: each window that applies, % (reset). Status only (no percent): say so.
   function planUsageLine(snap) {
-    const nowSec = Date.now() / 1000;
-    const hasPercent = snap.session_percent != null || snap.week_percent != null;
-    if (!hasPercent) {
+    if (!planHasPercent(snap)) {
       if (snap.status === "rejected") return t("usage_plan_status_rejected");
       if (snap.status === "allowed_warning") return t("usage_plan_status_warning");
       return t("usage_plan_below_warning");
     }
-    const parts = [];
-    const sessionGone = snap.session_reset_at != null && Number(snap.session_reset_at) <= nowSec;
-    const weekGone = snap.week_reset_at != null && Number(snap.week_reset_at) <= nowSec;
-    let session = snap.session_percent == null ? t("usage_plan_unknown") : `${snap.session_percent}%`;
-    if (sessionGone) session = t("usage_plan_rolled_over");
-    else if (snap.session_reset_at != null) session += ` (${t("usage_plan_reset")} ${planResetLabel(snap.session_reset_at)})`;
-    parts.push(`${t("usage_plan_session")}: ${session}`);
-    let week = snap.week_percent == null ? t("usage_plan_unknown") : `${snap.week_percent}%`;
-    if (weekGone) week = t("usage_plan_rolled_over");
-    else if (snap.week_reset_at != null) week += ` (${t("usage_plan_reset")} ${planResetDayLabel(snap.week_reset_at)})`;
-    parts.push(`${t("usage_plan_week")}: ${week}`);
-    return parts.join(" · ");
+    return planWindows(snap)
+      .map((w) => {
+        let text = w.value.percent == null ? t("usage_plan_unknown") : `${w.value.percent}%`;
+        if (w.value.gone) text = t("usage_plan_rolled_over");
+        else if (w.value.reset != null) {
+          const label = w.smart ? planResetLabel : planResetDayLabel;
+          text += ` (${t("usage_plan_reset")} ${label(w.value.reset)})`;
+        }
+        return `${t(w.label)}: ${text}`;
+      })
+      .join(" · ");
   }
 
   function planEngineTitle(engine) {

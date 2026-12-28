@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.7b1
+
+- **Plan limits in the chat header: every window has its own color.** "5h 0% · W 67%" colored both values yellow (the chip took the higher window's color); now 5h, W and the model weeks are each green, yellow (from 60 %) or red (from 85 %) by their own percentage, as on the Usage page bars.
+- **The 5-hour window is hidden when it is no limit**: when Claude Code / Codex does not report it, reports it as no limit, or reports only 0 % without a reset time (plans without a 5-hour limit). A real window at 0 % with a reset time stays. Usage page, tooltips and aria labels follow the same rule.
+- Claude's **Opus / Sonnet week windows** (`seven_day_opus`, `seven_day_sonnet`) show as their own items ("W Opus 61%") when Claude Code reports them; before, such a reading could end up in the 5h value.
+- Runtime **1.6.7b1** (parser: windows by type, `session_absent`, model weeks). Recommended, not required: with an older Runtime the header already colors per window and hides 0 % without a reset time; minimum stays 1.6.3.
+
 ## 1.6.6
 
 Everything from 1.6.6b1 to 1.6.6b7. Runtime **1.6.6** (same code as 1.6.6b2, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.6`); needed for the new Claude sign-in and for web search in tasks, minimum stays 1.6.3.
