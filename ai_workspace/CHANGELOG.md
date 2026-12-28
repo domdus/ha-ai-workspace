@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.6
+
+Everything from 1.6.6b1 to 1.6.6b2; code identical to 1.6.6b2.
+
+- Claude plan sign-in through Claude Code's own `claude auth login`; the Runtime never reads, copies or stores a token. Old Plan tokens keep working until the first new sign-in, which deletes them.
+- Agent tasks: web search and page fetch for tasks with Allow web search (no shell or file tools); worker jobs always count as changes in read-only tasks.
+- Removed the token-returning login API and the `/api/oauth/usage` read.
+
 ## 1.6.6b2
 
 - Claude plan sign-in runs the bundled, unmodified Claude Code CLI's own `claude auth login --claudeai` (CLAUDE_CONFIG_DIR = `/data/claude-config`, the folder chats use). The Runtime relays the link to Anthropic and the pasted code into the CLI's prompt; it never reads, copies or stores a token. Status from `claude auth status`, sign-out with `claude auth logout`. `python -m app.claude_login` runs the CLI's interactive login.

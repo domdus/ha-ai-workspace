@@ -2,6 +2,28 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.6
+
+Everything from 1.6.6b1 to 1.6.6b7. Runtime **1.6.6** (same code as 1.6.6b2, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.6`); needed for the new Claude sign-in and for web search in tasks, minimum stays 1.6.3.
+
+**Important: Claude plan users must sign in again**
+- **Claude plan sign-in now runs through Claude Code's own `claude auth login`** (bundled, unmodified CLI on the Runtime), because Anthropic's rules forbid third-party apps to collect, store or pass on Claude.ai tokens. AI Workspace only shows Anthropic's link and passes the pasted code on.
+- Old Plan tokens keep working until then; **Settings → Repairs → Sign in to Claude again (new sign-in method)** shows the steps. After the new sign-in the old tokens are removed from the Runtime and all agents.
+- The agent's key field now takes only Anthropic API keys (`sk-ant-oat…` Plan tokens are refused with an explanation). Sign-in steps for Claude and Codex are marked experimental.
+
+**New**
+- **Web search in read-only tasks**: tasks without "Allow changes" can search the web and fetch pages (e.g. news summaries). New task option **Allow web search** (`allow_web`, on by default); the agent's Allow internet stays the kill switch.
+- **Dictation fallback to a Home Assistant speech-to-text engine** (e.g. Whisper/Wyoming) when the browser cannot dictate (Brave, no Web Speech API, recognizer errors). New option **Fallback speech recognition** (Automatic, None or a specific engine).
+
+**Improved**
+- Tool steps show the **real tool name instead of "tool"**, with readable names in 15 languages (e.g. "Zustand abfragen · light.kueche").
+- HA-engine dictation records with an AudioWorklet (no deprecation warning), sends 16 kHz mono PCM, shows the input level and skips silent recordings.
+- Plan limits come only from what Claude Code reports in the chat (no extra usage calls).
+
+**Fixed**
+- Empty news task runs: task runs got no web tools at all and the agent suggested "Allow changes".
+- HA engines such as Wyoming got 48 kHz audio with a WAV header.
+
 ## 1.6.6b7
 
 - **Tool steps in the chat show the real tool again, not "tool".** With the Claude SDK engine, the result of a tool call comes without the tool's name; the chat replaced the step's name with that generic "tool" (e.g. "1 Tool aufgerufen" → "tool"). The end of a step now keeps the name of its start, live, after a reconnect and in stored chats (older chats show the right name again after the update, no migration needed). Home Assistant also fills the name in from the start event before streaming and storing the step.
