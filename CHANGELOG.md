@@ -2,6 +2,11 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b4
+
+- **Phone keyboard**: the prompt field no longer jerks in several steps when the on-screen keyboard opens or closes (Android Companion app). Since 1.6.7b2 the panel handles the safe area itself, and the app changes the bottom inset (gesture bar) in a different frame than the keyboard resize. While the keyboard is up the panel now uses no bottom inset (the keyboard covers the gesture bar), switched in the same animation frame as the composer offset; it returns only once the screen is full height again. The top fix from 1.6.7b2 is unchanged; desktop is not affected.
+- Frontend only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b3
 
 - **Effort picker** under the prompt: no icon in front of the level any more; it now looks like the agent and model pickers next to it (text and dropdown arrow). The task form had no icon and is unchanged.
