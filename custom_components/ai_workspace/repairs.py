@@ -1,5 +1,5 @@
 """Repair flows: switch an agent from a deprecated or retired model to its replacement, on confirm;
-sign in to Claude again through Claude Code's own login (1.6.6b2)."""
+sign in to Claude again through Claude Code's own login (1.6.6b2); restrict Assist without a user (1.6.7)."""
 
 from __future__ import annotations
 
@@ -61,6 +61,33 @@ class ClaudeReloginFlow(RepairsFlow):
         return self.async_show_form(step_id="confirm")
 
 
+class AssistWithoutUserFlow(RepairsFlow):
+    """Installs from before 1.6.7 keep the administrator's tools for Assist without a user.
+
+    Submit restricts it; Ignore (in Repairs) keeps it. Either way the choice stays in the options.
+    """
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> data_entry_flow.FlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> data_entry_flow.FlowResult:
+        from .const import ASSIST_RESTRICTED, ASSIST_WITHOUT_USER_ISSUE, CONF_ASSIST_WITHOUT_USER
+
+        if user_input is not None:
+            entries = self.hass.config_entries.async_entries(DOMAIN)
+            if not entries:
+                return self.async_abort(reason="not_set_up")
+            for entry in entries:
+                if entry.options.get(CONF_ASSIST_WITHOUT_USER) != ASSIST_RESTRICTED:
+                    # The entry's update listener reloads AI Workspace with the new setting.
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, CONF_ASSIST_WITHOUT_USER: ASSIST_RESTRICTED}
+                    )
+            ir.async_delete_issue(self.hass, DOMAIN, ASSIST_WITHOUT_USER_ISSUE)
+            return self.async_create_entry(data={})
+        return self.async_show_form(step_id="confirm")
+
+
 async def _claude_status(hass: HomeAssistant) -> dict[str, Any] | None:
     """GET /api/auth/claude on the bound Runtime, or None."""
     from .runtime_auth import RuntimeAuthError, async_auth_status
@@ -83,4 +110,8 @@ async def async_create_fix_flow(
         return ModelReplaceFlow(issue_id, data)
     if issue_id == "claude_relogin":
         return ClaudeReloginFlow()
+    from .const import ASSIST_WITHOUT_USER_ISSUE
+
+    if issue_id == ASSIST_WITHOUT_USER_ISSUE:
+        return AssistWithoutUserFlow()
     return ConfirmRepairFlow()

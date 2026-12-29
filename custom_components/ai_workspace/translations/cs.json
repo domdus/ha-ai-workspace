@@ -48,6 +48,7 @@
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
               "allow_users": "Povolit běžné uživatele",
+              "assist_without_user": "Assist bez uživatele",
               "ui_theme": "Použít komponenty HA",
               "cross_chat": "Mezi chaty",
               "keep_chats": "Chaty k uchování"
@@ -65,6 +66,7 @@
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
               "allow_users": "Vypnuto: jen správci. Zapnuto: uživatelé bez oprávnění správce dostanou plovoucí chat se stejným přístupem k Home Assistant jako jejich vlastní účet. Plná stránka AI Workspace zůstane jen pro správce. Zapněte jen, pokud věříte všem, kdo mají účet.",
+              "assist_without_user": "Pro požadavky Assist bez přihlášené osoby: hlasové satelity a conversation.process v automatizacích. Omezeno (výchozí): žádné nástroje Home Assistant, poznámky, katalog konfigurace ani webové vyhledávání; agent může jen odpovídat. Nástroje správce: zde nastavená připojení MCP, poznámky, katalog konfigurace a webové vyhledávání, jako pro správce (nikdy shell ani soubory). Zvolte to jen tehdy, pokud každý, kdo může mluvit se satelitem, smí ovládat celý dům.",
               "ui_theme": "Ve výchozím stavu vypnuto. Změní jen pole zprávy a výběr agenta a modelu na styl Home Assistant. Zprávy mají vždy standardní vzhled.",
               "cross_chat": "Ve výchozím stavu vypnuto. Když je zapnuto, otázka může použít krátký výňatek z jiného chatu, jehož název má společná slova, aniž byste ho zmínili. Pomáhá, když jste už o stejné místnosti nebo automatizaci mluvili. Druhý chat se nemění.",
               "keep_chats": "Nejnovější nepřipnuté chaty uchované na osobu. Starší se mažou, aby seznam nerostl donekonečna. Připnuté chaty zůstanou vždy. Výchozí 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Zobrazit plovoucí tlačítko AI",
               "enable_dictate": "Zobrazit tlačítko diktování",
               "allow_users": "Povolit běžné uživatele",
+              "assist_without_user": "Assist bez uživatele",
               "ui_theme": "Použít komponenty HA",
               "cross_chat": "Mezi chaty",
               "keep_chats": "Chaty k uchování"
@@ -212,6 +215,7 @@
               "enable_overlay": "Kulaté tlačítko AI v rohu každé stránky Home Assistant, takže se můžete zeptat bez opuštění stránky. Na stránkách Nastavení je výš, aby nepřekrývalo jiná tlačítka.",
               "enable_dictate": "Tlačítko mikrofonu v poli zprávy. Skryjte ho, pokud nikdy nediktujete.",
               "allow_users": "Vypnuto: jen správci. Zapnuto: uživatelé bez oprávnění správce dostanou plovoucí chat se stejným přístupem k Home Assistant jako jejich vlastní účet. Plná stránka AI Workspace zůstane jen pro správce. Zapněte jen, pokud věříte všem, kdo mají účet.",
+              "assist_without_user": "Pro požadavky Assist bez přihlášené osoby: hlasové satelity a conversation.process v automatizacích. Omezeno (výchozí): žádné nástroje Home Assistant, poznámky, katalog konfigurace ani webové vyhledávání; agent může jen odpovídat. Nástroje správce: zde nastavená připojení MCP, poznámky, katalog konfigurace a webové vyhledávání, jako pro správce (nikdy shell ani soubory). Zvolte to jen tehdy, pokud každý, kdo může mluvit se satelitem, smí ovládat celý dům.",
               "ui_theme": "Ve výchozím stavu vypnuto. Změní jen pole zprávy a výběr agenta a modelu na styl Home Assistant. Zprávy mají vždy standardní vzhled.",
               "cross_chat": "Ve výchozím stavu vypnuto. Když je zapnuto, otázka může použít krátký výňatek z jiného chatu, jehož název má společná slova, aniž byste ho zmínili. Pomáhá, když jste už o stejné místnosti nebo automatizaci mluvili. Druhý chat se nemění.",
               "keep_chats": "Nejnovější nepřipnuté chaty uchované na osobu. Starší se mažou, aby seznam nerostl donekonečna. Připnuté chaty zůstanou vždy. Výchozí 30."
@@ -793,6 +797,12 @@
         "auto": "Automaticky",
         "none": "Žádné"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Omezeno (bez nástrojů)",
+        "admin_tools": "Nástroje správce"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "Runtime ještě není přihlášen přes Claude Code. Nejprve se přihlaste u svého agenta Claude (Upravit agenta → Přihlásit se předplatným Claude) a pak to zkuste znovu."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist bez uživatele stále dostává nástroje správce",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Omezit Assist bez uživatele?",
+            "description": "Až do AI Workspace 1.6.6 dostával každý požadavek Assist bez přihlášené osoby (hlasové satelity, conversation.process v automatizacích) nástroje správce: připojení MCP, poznámky, katalog konfigurace a webové vyhledávání. Vaše instalace si to ponechává, aby vaše hlasové satelity dál fungovaly.\n\nStiskněte **Odeslat** pro omezení: takové požadavky pak nedostanou žádné nástroje Home Assistant. Chcete-li zachovat současné chování, zvolte **Ignorovat**. Změnit to můžete kdykoli: Nastavení → Zařízení a služby → AI Workspace → Nastavit → Chat → Assist bez uživatele."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace není nastaven."
         }
       }
     }

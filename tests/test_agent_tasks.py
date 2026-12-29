@@ -396,7 +396,7 @@ def run_env(monkeypatch):
     sessions: list = []
     monkeypatch.setattr(tasks, "task_state", lambda hass: state)
 
-    async def user(hass, caller):
+    async def user(hass, caller, context=None):
         return "owner"
 
     async def open_session(hass, data, provider, user_id, chat_id, title):

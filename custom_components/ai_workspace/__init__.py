@@ -41,6 +41,11 @@ from .const import (
     CONF_ENABLE_OVERLAY,
     CONF_ENABLE_SIDEBAR,
     CONF_ALLOW_USERS,
+    ASSIST_ADMIN_TOOLS,
+    ASSIST_RESTRICTED,
+    ASSIST_WITHOUT_USER_ISSUE,
+    CONF_ASSIST_WITHOUT_USER,
+    assist_without_user_of,
     CONF_HOUSE_MAP,
     CONF_NOTES,
     CONF_SHORTEN_MCP_RESULTS,
@@ -226,6 +231,7 @@ async def _build_settings(hass: HomeAssistant, entry: ConfigEntry) -> Settings:
         enable_sidebar=bool(data.get(CONF_ENABLE_SIDEBAR, True)),
         enable_dictate=bool(data.get(CONF_ENABLE_DICTATE, True)),
         allow_users=bool(data.get(CONF_ALLOW_USERS, False)),
+        assist_without_user=assist_without_user_of(data.get(CONF_ASSIST_WITHOUT_USER)),
         house_map=house_map,
         notes=notes,
         notes_text=await _notes_text(hass),
@@ -381,6 +387,39 @@ def _move_tuning_to_agents(hass: HomeAssistant, entry: ConfigEntry) -> None:
         options={key: value for key, value in entry.options.items() if key not in moved},
     )
     _LOGGER.info("Moved Reduce token usage (%s) and Check the house (%s) onto each agent", mode, check)
+
+
+def _keep_assist_without_user(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """1.6.7: "Assist without a user". Installs from before keep what they had, and are told once.
+
+    Before 1.6.7 every Assist turn without a signed-in person (voice satellite, conversation.process
+    from an automation) got the administrator's tools. New installs start restricted; an existing one
+    gets "admin_tools" written once, so its voice satellites keep working, plus a repair notice that
+    offers to restrict it. Choosing restricted (here or in the options) removes the notice.
+    """
+    from homeassistant.helpers import issue_registry as ir
+
+    current = {**entry.data, **entry.options}
+    if CONF_ASSIST_WITHOUT_USER not in current:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_ASSIST_WITHOUT_USER: ASSIST_ADMIN_TOOLS}
+        )
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            ASSIST_WITHOUT_USER_ISSUE,
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ASSIST_WITHOUT_USER_ISSUE,
+        )
+        _LOGGER.warning(
+            "Assist without a signed-in user keeps the administrator's tools as before 1.6.7. "
+            "Review it under Settings → Repairs or in the AI Workspace options (Assist without a user)"
+        )
+        return
+    if assist_without_user_of(current.get(CONF_ASSIST_WITHOUT_USER)) == ASSIST_RESTRICTED:
+        ir.async_delete_issue(hass, DOMAIN, ASSIST_WITHOUT_USER_ISSUE)
 
 
 _TUNING_SIMPLE = "agent_tuning_simple"
@@ -623,6 +662,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _move_tuning_to_agents(hass, entry)
     _migrate_unified_claude_agent(hass, entry)
     _simplify_agent_tuning(hass, entry)
+    _keep_assist_without_user(hass, entry)
     settings = await _build_settings(hass, entry)
     await hass.async_add_executor_job(settings.ensure_dirs)
     store = await hass.async_add_executor_job(Store, settings.data_dir / "ai-workspace.sqlite")

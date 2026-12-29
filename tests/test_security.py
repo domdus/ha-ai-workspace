@@ -300,8 +300,9 @@ def test_unknown_assist_user_is_not_admin() -> None:
     async def get_user(user_id):
         return {"admin-1": SimpleNamespace(is_admin=True), "kid": SimpleNamespace(is_admin=False)}.get(user_id)
 
-    hass = SimpleNamespace(auth=SimpleNamespace(async_get_user=get_user))
+    hass = SimpleNamespace(auth=SimpleNamespace(async_get_user=get_user), data={})
     assert asyncio.run(_is_admin(hass, "admin-1"))
     assert not asyncio.run(_is_admin(hass, "kid"))
     assert not asyncio.run(_is_admin(hass, "deleted-user"))
-    assert asyncio.run(_is_admin(hass, "assist"))
+    # Without a person: restricted unless the option allows the administrator's tools (1.6.7).
+    assert not asyncio.run(_is_admin(hass, "assist"))

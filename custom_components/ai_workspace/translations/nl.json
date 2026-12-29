@@ -48,6 +48,7 @@
               "enable_overlay": "Zwevende AI-knop tonen",
               "enable_dictate": "Dicteerknop tonen",
               "allow_users": "Gewone gebruikers toestaan",
+              "assist_without_user": "Assist zonder gebruiker",
               "ui_theme": "HA-componenten gebruiken",
               "cross_chat": "Tussen chats",
               "keep_chats": "Chats bewaren"
@@ -65,6 +66,7 @@
               "enable_overlay": "Een ronde AI-knop in de hoek van elke Home Assistant-pagina, zodat je iets kunt vragen zonder de pagina te verlaten. Op Instellingen-pagina's staat hij hoger zodat hij geen andere knoppen bedekt.",
               "enable_dictate": "Microfoonknop in het berichtveld. Verberg hem als je nooit dicteert.",
               "allow_users": "Uit: alleen beheerders. Aan: gebruikers zonder beheerdersrechten krijgen de zwevende chat, met dezelfde Home Assistant-toegang als hun eigen account. De volledige AI Workspace-pagina blijft alleen voor beheerders. Zet dit alleen aan als je iedereen met een account vertrouwt.",
+              "assist_without_user": "Voor Assist-verzoeken zonder aangemelde persoon: spraaksatellieten en conversation.process in automatiseringen. Beperkt (standaard): geen Home Assistant-tools, notities, configuratiecatalogus of webzoekopdrachten; de agent kan alleen antwoorden. Beheerderstools: de hier ingestelde MCP-verbindingen, notities, configuratiecatalogus en webzoekopdrachten, zoals voor een beheerder (nooit shell of bestanden). Kies dit alleen als iedereen die met een satelliet kan praten het hele huis mag bedienen.",
               "ui_theme": "Standaard uit. Verandert alleen het berichtveld en de agent- en modelkiezer naar de stijl van Home Assistant. Berichten houden altijd het standaarduiterlijk.",
               "cross_chat": "Standaard uit. Als het aan staat, kan een vraag een kort fragment gebruiken uit een andere chat waarvan de titel woorden deelt, zonder dat je die chat noemt. Handig als je het al over dezelfde ruimte of automatisering hebt gehad. De andere chat wordt niet gewijzigd.",
               "keep_chats": "Nieuwste niet-vastgezette chats die per persoon bewaard blijven. Oudere worden verwijderd zodat de lijst niet eindeloos groeit. Vastgezette chats blijven altijd. Standaard 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Zwevende AI-knop tonen",
               "enable_dictate": "Dicteerknop tonen",
               "allow_users": "Gewone gebruikers toestaan",
+              "assist_without_user": "Assist zonder gebruiker",
               "ui_theme": "HA-componenten gebruiken",
               "cross_chat": "Tussen chats",
               "keep_chats": "Chats bewaren"
@@ -212,6 +215,7 @@
               "enable_overlay": "Een ronde AI-knop in de hoek van elke Home Assistant-pagina, zodat je iets kunt vragen zonder de pagina te verlaten. Op Instellingen-pagina's staat hij hoger zodat hij geen andere knoppen bedekt.",
               "enable_dictate": "Microfoonknop in het berichtveld. Verberg hem als je nooit dicteert.",
               "allow_users": "Uit: alleen beheerders. Aan: gebruikers zonder beheerdersrechten krijgen de zwevende chat, met dezelfde Home Assistant-toegang als hun eigen account. De volledige AI Workspace-pagina blijft alleen voor beheerders. Zet dit alleen aan als je iedereen met een account vertrouwt.",
+              "assist_without_user": "Voor Assist-verzoeken zonder aangemelde persoon: spraaksatellieten en conversation.process in automatiseringen. Beperkt (standaard): geen Home Assistant-tools, notities, configuratiecatalogus of webzoekopdrachten; de agent kan alleen antwoorden. Beheerderstools: de hier ingestelde MCP-verbindingen, notities, configuratiecatalogus en webzoekopdrachten, zoals voor een beheerder (nooit shell of bestanden). Kies dit alleen als iedereen die met een satelliet kan praten het hele huis mag bedienen.",
               "ui_theme": "Standaard uit. Verandert alleen het berichtveld en de agent- en modelkiezer naar de stijl van Home Assistant. Berichten houden altijd het standaarduiterlijk.",
               "cross_chat": "Standaard uit. Als het aan staat, kan een vraag een kort fragment gebruiken uit een andere chat waarvan de titel woorden deelt, zonder dat je die chat noemt. Handig als je het al over dezelfde ruimte of automatisering hebt gehad. De andere chat wordt niet gewijzigd.",
               "keep_chats": "Nieuwste niet-vastgezette chats die per persoon bewaard blijven. Oudere worden verwijderd zodat de lijst niet eindeloos groeit. Vastgezette chats blijven altijd. Standaard 30."
@@ -793,6 +797,12 @@
         "auto": "Automatisch",
         "none": "Geen"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Beperkt (geen tools)",
+        "admin_tools": "Beheerderstools"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "De Runtime is nog niet via Claude Code aangemeld. Meld je eerst aan bij je Claude-agent (Agent bewerken → Aanmelden met Claude-abonnement) en probeer het daarna opnieuw."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist zonder gebruiker krijgt nog beheerderstools",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Assist zonder gebruiker beperken?",
+            "description": "Tot en met AI Workspace 1.6.6 kreeg elk Assist-verzoek zonder aangemelde persoon (spraaksatellieten, conversation.process in automatiseringen) de tools van de beheerder: de MCP-verbindingen, notities, configuratiecatalogus en webzoekopdrachten. Je installatie houdt dit zo, zodat je spraaksatellieten blijven werken.\n\nDruk op **Verzenden** om het te beperken: zulke verzoeken krijgen dan geen Home Assistant-tools meer. Kies **Negeren** om het huidige gedrag te houden. Je kunt het altijd wijzigen: Instellingen → Apparaten & diensten → AI Workspace → Configureren → Chat → Assist zonder gebruiker."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace is niet ingesteld."
         }
       }
     }

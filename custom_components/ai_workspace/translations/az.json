@@ -48,6 +48,7 @@
               "enable_overlay": "Üzən AI düyməsini göstər",
               "enable_dictate": "Diktə düyməsini göstər",
               "allow_users": "Adi istifadəçilərə icazə ver",
+              "assist_without_user": "İstifadəçisiz Assist",
               "ui_theme": "HA komponentlərindən istifadə et",
               "cross_chat": "Söhbətlər arası",
               "keep_chats": "Saxlanılacaq söhbətlər"
@@ -65,6 +66,7 @@
               "enable_overlay": "Hər Home Assistant səhifəsinin küncündə dairəvi AI düyməsi: səhifədən çıxmadan sual verə bilərsiniz. Ayarlar səhifələrində digər düymələri örtməmək üçün daha yuxarıda durur.",
               "enable_dictate": "Mesaj qutusunda mikrofon düyməsi. Heç vaxt diktə etmirsinizsə, gizlədin.",
               "allow_users": "Sönülü: yalnız idarəçilər. Açıq: idarəçi olmayan istifadəçilər üzən söhbəti öz hesablarının Home Assistant icazələri ilə alır. Tam AI Workspace səhifəsi yalnız idarəçilər üçün qalır. Bunu yalnız hesabı olan hər kəsə etibar edirsinizsə açın.",
+              "assist_without_user": "Daxil olmuş şəxs olmadan gələn Assist sorğuları üçün: səs peykləri və avtomatlaşdırmalarda conversation.process. Məhdud (standart): Home Assistant alətləri, qeydlər, konfiqurasiya kataloqu və veb axtarış yoxdur; agent yalnız danışa bilər. Administrator alətləri: burada qurulmuş MCP bağlantıları, qeydlər, konfiqurasiya kataloqu və veb axtarış, administrator üçün olduğu kimi (heç vaxt shell və ya fayllar yox). Bunu yalnız peyklə danışa bilən hər kəsin bütün evi idarə etməsinə icazə verirsinizsə seçin.",
               "ui_theme": "Defolt olaraq sönülüdür. Yalnız mesaj sahəsini və agent və model seçicilərini Home Assistant üslubuna keçirir. Mesajlar həmişə standart görünüşdədir.",
               "cross_chat": "Defolt olaraq sönülüdür. Açıq olanda sual, başlığında ortaq sözlər olan başqa söhbətdən qısa parçanı, siz o söhbəti xatırlatmasanız belə, istifadə edə bilər. Eyni otaq və ya avtomatlaşdırma barədə artıq danışmısınızsa, kömək edir. Digər söhbət dəyişmir.",
               "keep_chats": "Hər şəxs üçün saxlanılan ən yeni sancılmamış söhbətlər. Siyahı sonsuz böyüməsin deyə köhnələri silinir. Sancılmış söhbətlər həmişə saxlanılır. Defolt 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Üzən AI düyməsini göstər",
               "enable_dictate": "Diktə düyməsini göstər",
               "allow_users": "Adi istifadəçilərə icazə ver",
+              "assist_without_user": "İstifadəçisiz Assist",
               "ui_theme": "HA komponentlərindən istifadə et",
               "cross_chat": "Söhbətlər arası",
               "keep_chats": "Saxlanılacaq söhbətlər"
@@ -212,6 +215,7 @@
               "enable_overlay": "Hər Home Assistant səhifəsinin küncündə dairəvi AI düyməsi: səhifədən çıxmadan sual verə bilərsiniz. Ayarlar səhifələrində digər düymələri örtməmək üçün daha yuxarıda durur.",
               "enable_dictate": "Mesaj qutusunda mikrofon düyməsi. Heç vaxt diktə etmirsinizsə, gizlədin.",
               "allow_users": "Sönülü: yalnız idarəçilər. Açıq: idarəçi olmayan istifadəçilər üzən söhbəti öz hesablarının Home Assistant icazələri ilə alır. Tam AI Workspace səhifəsi yalnız idarəçilər üçün qalır. Bunu yalnız hesabı olan hər kəsə etibar edirsinizsə açın.",
+              "assist_without_user": "Daxil olmuş şəxs olmadan gələn Assist sorğuları üçün: səs peykləri və avtomatlaşdırmalarda conversation.process. Məhdud (standart): Home Assistant alətləri, qeydlər, konfiqurasiya kataloqu və veb axtarış yoxdur; agent yalnız danışa bilər. Administrator alətləri: burada qurulmuş MCP bağlantıları, qeydlər, konfiqurasiya kataloqu və veb axtarış, administrator üçün olduğu kimi (heç vaxt shell və ya fayllar yox). Bunu yalnız peyklə danışa bilən hər kəsin bütün evi idarə etməsinə icazə verirsinizsə seçin.",
               "ui_theme": "Defolt olaraq sönülüdür. Yalnız mesaj sahəsini və agent və model seçicilərini Home Assistant üslubuna keçirir. Mesajlar həmişə standart görünüşdədir.",
               "cross_chat": "Defolt olaraq sönülüdür. Açıq olanda sual, başlığında ortaq sözlər olan başqa söhbətdən qısa parçanı, siz o söhbəti xatırlatmasanız belə, istifadə edə bilər. Eyni otaq və ya avtomatlaşdırma barədə artıq danışmısınızsa, kömək edir. Digər söhbət dəyişmir.",
               "keep_chats": "Hər şəxs üçün saxlanılan ən yeni sancılmamış söhbətlər. Siyahı sonsuz böyüməsin deyə köhnələri silinir. Sancılmış söhbətlər həmişə saxlanılır. Defolt 30."
@@ -793,6 +797,12 @@
         "auto": "Avtomatik",
         "none": "Heç biri"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Məhdud (alət yoxdur)",
+        "admin_tools": "Administrator alətləri"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "Runtime hələ Claude Code vasitəsilə daxil olmayıb. Əvvəlcə Claude agentinizdə daxil olun (Agenti redaktə et → Claude planı ilə daxil ol), sonra yenidən cəhd edin."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "İstifadəçisiz Assist hələ də administrator alətlərini alır",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "İstifadəçisiz Assist məhdudlaşdırılsın?",
+            "description": "AI Workspace 1.6.6-ya qədər daxil olmuş şəxs olmadan gələn hər Assist sorğusu (səs peykləri, avtomatlaşdırmalarda conversation.process) administratorun alətlərini alırdı: MCP bağlantıları, qeydlər, konfiqurasiya kataloqu və veb axtarış. Quraşdırmanız bunu saxlayır ki, səs peykləriniz işləməyə davam etsin.\n\nMəhdudlaşdırmaq üçün **Göndər** düyməsini basın: belə sorğular artıq Home Assistant alətləri almayacaq. Cari davranışı saxlamaq üçün **İqnor et** seçin. Bunu istənilən vaxt dəyişə bilərsiniz: Parametrlər → Cihazlar və xidmətlər → AI Workspace → Konfiqurasiya et → Söhbət → İstifadəçisiz Assist."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace qurulmayıb."
         }
       }
     }

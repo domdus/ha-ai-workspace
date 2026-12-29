@@ -24,9 +24,10 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
 
@@ -469,14 +470,26 @@ def task_state(hass: HomeAssistant) -> TaskState:
     return state
 
 
-async def _task_user(hass: HomeAssistant, user_id: str | None) -> str:
-    """Whose chats and login a task uses: the admin who called it, else the owner, else any admin."""
+async def _task_user(hass: HomeAssistant, user_id: str | None, context: Context | None = None) -> str:
+    """Whose chats and login a task uses. Refuses callers who are not administrators.
+
+    A call with a user (Developer tools, a script started from a dashboard, the REST or WebSocket
+    API, an MCP client) must come from an administrator, and the task then runs as that
+    administrator. Only a call without any user (an automation, which Home Assistant always runs
+    without one, also when someone triggers it by hand; a system call) runs as the owner, else as
+    the first active administrator. A system-generated administrator (Supervisor) is no person:
+    its calls run as the owner too.
+    """
     if user_id:
         user = await hass.auth.async_get_user(user_id)
-        if user is not None and user.is_admin and not user.system_generated:
+        if user is None:
+            raise UnknownUser(context=context, user_id=user_id)
+        if not user.is_admin:
+            raise Unauthorized(context=context, user_id=user_id)
+        if not user.system_generated and user.is_active:
             return user.id
     owner = await hass.auth.async_get_owner()
-    if owner is not None:
+    if owner is not None and owner.is_active:
         return owner.id
     for user in await hass.auth.async_get_users():
         if user.is_admin and not user.system_generated and user.is_active:
@@ -675,11 +688,19 @@ async def async_notify(
         _LOGGER.warning("AI Workspace task: notify %s failed: %s", target, exc)
 
 
-async def async_run_task(hass: HomeAssistant, params: dict[str, Any], caller: str | None = None) -> RunResult:
-    """Run one task turn and return its result. Never raises for agent failures."""
+async def async_run_task(
+    hass: HomeAssistant, params: dict[str, Any], caller: str | None = None, context: Context | None = None
+) -> RunResult:
+    """Run one task turn and return its result. Never raises for agent failures.
+
+    Raises Unauthorized (UnknownUser) when ``caller`` is set and is not an administrator: the task
+    would otherwise run with the owner's login and admin tools (see _task_user).
+    """
     data = hass.data.get(DOMAIN)
     if not isinstance(data, dict) or "store" not in data:
         raise HomeAssistantError("AI Workspace is not set up.", translation_domain=DOMAIN, translation_key="not_set_up")
+    # Before anything else: a refused caller must not even mark the task as running.
+    user_id = await _task_user(hass, caller, context)
     state = task_state(hass)
     await state.load()
     name = str(params.get("task_name") or "").strip()
@@ -702,7 +723,6 @@ async def async_run_task(hass: HomeAssistant, params: dict[str, Any], caller: st
     if job is not None:
         jobs.add(job)
     try:
-        user_id = await _task_user(hass, caller)
         chain = task_agent_chain(hass, data, str(params.get("agent") or ""))
         _LOGGER.info(
             "AI Workspace task %s: agent %s (fallback %s)",
@@ -869,13 +889,15 @@ async def _run_chain(
 async def _handle_run_task(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
     params = dict(call.data)
     caller = call.context.user_id
+    # Refuse before a run starts in the background, so the caller gets the error (Unauthorized).
+    await _task_user(hass, caller, call.context)
     if call.return_response:
-        result = await async_run_task(hass, params, caller)
+        result = await async_run_task(hass, params, caller, call.context)
         return result.payload()
 
     async def _background() -> None:
         try:
-            await async_run_task(hass, params, caller)
+            await async_run_task(hass, params, caller, call.context)
         except Exception:  # noqa: BLE001 - nobody waits for this run; log it.
             _LOGGER.exception("AI Workspace task failed")
 
@@ -886,14 +908,23 @@ async def _handle_run_task(hass: HomeAssistant, call: ServiceCall) -> ServiceRes
 
 
 def async_register_services(hass: HomeAssistant) -> None:
+    """ai_workspace.run_task is an admin service: Home Assistant refuses calls by non-admin users.
+
+    Automations (no user) may call it; _task_user checks the caller once more for every run.
+    """
     if hass.services.has_service(DOMAIN, SERVICE_RUN_TASK):
         return
 
     async def _run(call: ServiceCall) -> ServiceResponse:
         return await _handle_run_task(hass, call)
 
-    hass.services.async_register(
-        DOMAIN, SERVICE_RUN_TASK, _run, schema=RUN_TASK_SCHEMA, supports_response=SupportsResponse.OPTIONAL
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_RUN_TASK,
+        _run,
+        schema=RUN_TASK_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
 

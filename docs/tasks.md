@@ -57,6 +57,15 @@ Without it the task runs in the background and the automation goes on at once.
 - **Allow web search (`allow_web`, on by default):** web search and page fetch only read, so they work in read-only tasks too; you never need Allow changes for research such as a news summary. Off removes them. The agent's own **Allow internet** option is the kill switch: when it is off the task has no web either, and the Tasks page shows the switch greyed out with a hint. Runtime agents get only the engine's web search and page fetch (Claude `WebSearch`/`WebFetch`, Cursor `webSearch`/`webFetch`, Codex live web search), never the shell; this needs Runtime 1.6.6b1 or newer.
 - **Always, either way (loop protection):** a task can never start `ai_workspace.run_task`, trigger an automation, or create, edit or delete automations or scripts. Runtime agents (Claude, Cursor, Codex) also get no shell or file tools during a task. The same task never runs twice at once, and at most three tasks run at the same time.
 
+### Who can run a task
+
+`ai_workspace.run_task` is an administrator action, and a task always runs with an administrator's tools and login. So:
+
+- **A call with a user** (Developer tools, a script started from a dashboard, the REST or WebSocket API, an MCP client) must come from an **administrator**. The task then runs as that administrator, and its task chat belongs to them. A call from a non-admin user is refused with *Unauthorized* (since 1.6.7), also when no response is requested.
+- **A call without a user** runs as the **owner** of Home Assistant (without an owner: the first active administrator). That is every automation: Home Assistant starts automations without a user, also when someone triggers one by hand. The **Run now** button triggers the task's automation, so it runs as the owner too. Calls by a system user such as the Supervisor count as calls without a user.
+
+Who can edit the automation decides what it runs: only administrators can create or change automations, and the prompt and **Allow changes** are part of the automation. A script that runs a task and is started by a non-admin user from a dashboard is refused; let an automation run the task instead (for example triggered by a helper the user may switch).
+
 Cloud agents apply these rules in their tool loop. Runtime agents apply them in the Runtime's MCP proxy, so the Runtime App must be 1.6.1b6 or newer; an older Runtime cannot take tasks (with Fallback on the list moves on to the next agent).
 
 Task runs show on the **Usage** page like chat turns and are tagged as tasks. A reload of AI Workspace waits for running tasks the same way it waits for chat replies.

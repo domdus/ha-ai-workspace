@@ -2,6 +2,18 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.7b3
+
+**Security**
+- **`ai_workspace.run_task` is an administrator action.** A non-admin user could call it (Developer tools, a dashboard script, the API) and the task then ran with the owner's login and admin tools, with `allow_changes` and the result returned to the caller. The action is now registered as an admin service, and the run itself refuses a caller with a user who is not an administrator (*Unauthorized*, also without a response). An administrator's call runs as that administrator. Only a call without any user runs as the owner (else the first active administrator): every automation, also one triggered by hand or by **Run now** on the Tasks page, and system calls such as the Supervisor's. A script started by a non-admin user is refused.
+- **New option "Assist without a user"** (Configure → Chat): what Assist requests without a signed-in person get (voice satellites, `conversation.process` in automations). **Restricted** (default for new installations): no Home Assistant tools, notes, config catalog or web search, and the agent says that an administrator can allow it. **Administrator tools**: the MCP connections, notes, config catalog and web search set up here, never shell or files, as every request without a user got before. Existing installations keep **Administrator tools**, so voice satellites keep working, and get a notice under **Settings → Repairs** (**Submit** restricts it, **Ignore** keeps it). Texts in all 15 languages.
+- **Change History rollback no longer adds registry entries of other integrations.** Restoring an entity's settings finds it by entity id or, when renamed, by its unique id; a registry entry that is gone is only added back for AI Workspace's own entities, under its own config entry. A taken entity id is a rollback error instead of an exception.
+
+**Improved**
+- Web page fetch and web search of cloud agents parse the page (up to 2 MB of HTML) in Home Assistant's executor, no longer in the event loop.
+
+- Runtime unchanged (1.6.7b1); no App update.
+
 ## 1.6.7b2
 
 - **No empty band below the status bar in the AI Workspace panel on phones** (Android Companion app, also iOS). Home Assistant 2026.9 and newer pads every custom panel by the safe-area insets unless the panel opts out; AI Workspace draws its toolbar with Home Assistant's own `ha-top-app-bar-fixed`, which already pads by the inset like a dashboard, so the inset was applied twice (top, and at the bottom below the composer). The panel is now registered with `handle_safe_area` on Home Assistant versions that know the option; older versions are unchanged. Desktop and the overlay drawer are not affected.

@@ -63,15 +63,48 @@ async def _login_token(hass: HomeAssistant, user_id: str) -> str | None:
         return None
 
 
+def _no_user_gets_admin_tools(hass: HomeAssistant) -> bool:
+    """Option "Assist without a user": administrator tools only when the administrator chose so."""
+    from .const import ASSIST_ADMIN_TOOLS, assist_without_user_of
+
+    settings = (hass.data.get(DOMAIN) or {}).get("settings")
+    return assist_without_user_of(getattr(settings, "assist_without_user", None)) == ASSIST_ADMIN_TOOLS
+
+
 async def _is_admin(hass: HomeAssistant, user_id: str) -> bool:
-    """Voice satellites run without a user and get the tools the administrator set up."""
+    """Whether this Assist turn gets the administrator's tools.
+
+    A signed-in person: their own administrator flag. No person (a voice satellite, conversation.process
+    from an automation, a system user such as Supervisor): only when "Assist without a user" is set to
+    administrator tools; restricted by default (1.6.7). Shell and file tools never go to a turn without
+    a person (http._full_tools).
+    """
     if not user_id or user_id == "assist":
-        return True
+        return _no_user_gets_admin_tools(hass)
     try:
         user = await hass.auth.async_get_user(user_id)
     except Exception:
         return False
-    return user is not None and bool(user.is_admin)
+    if user is None or not user.is_admin:
+        return False
+    if getattr(user, "system_generated", False):
+        return _no_user_gets_admin_tools(hass)
+    return True
+
+
+async def _no_user_note(hass: HomeAssistant, user_id: str, admin: bool) -> str:
+    """The agent's hint for a restricted turn without a person, so it can say why it has no tools."""
+    from .const import ASSIST_NO_USER_NOTE
+
+    if admin:
+        return ""
+    if not user_id or user_id == "assist":
+        return ASSIST_NO_USER_NOTE
+    try:
+        user = await hass.auth.async_get_user(user_id)
+    except Exception:
+        return ""
+    return ASSIST_NO_USER_NOTE if user is not None and getattr(user, "system_generated", False) else ""
 
 
 def _agent_device_active(hass: HomeAssistant, entry_id: str, subentry_id: str | None) -> bool:
@@ -281,6 +314,8 @@ class AiWorkspaceConversationEntity(conversation.ConversationEntity):
 
             access_token = await _login_token(self.hass, user_id)
             admin = await _is_admin(self.hass, user_id)
+            no_user = await _no_user_note(self.hass, user_id, admin)
+            sent = f"{outbound}\n\n{no_user}" if no_user else outbound
 
             async def deltas():
                 nonlocal error, final
@@ -290,7 +325,7 @@ class AiWorkspaceConversationEntity(conversation.ConversationEntity):
                     user_id,
                     session,
                     provider,
-                    outbound,
+                    sent,
                     language=language,
                     origin=origin,
                     access_token=access_token,

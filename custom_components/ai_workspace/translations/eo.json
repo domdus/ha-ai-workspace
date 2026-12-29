@@ -48,6 +48,7 @@
               "enable_overlay": "Montri ŝveban AI-butonon",
               "enable_dictate": "Montri diktan butonon",
               "allow_users": "Permesi ordinarajn uzantojn",
+              "assist_without_user": "Assist sen uzanto",
               "ui_theme": "Uzi HA-komponentojn",
               "cross_chat": "Inter babilejoj",
               "keep_chats": "Babilejoj konservotaj"
@@ -65,6 +66,7 @@
               "enable_overlay": "Ronda AI-butono en la angulo de ĉiu paĝo de Home Assistant, por ke vi povu demandi sen forlasi la paĝon. Ĉe paĝoj de Agordoj ĝi sidas pli alte por ne kovri aliajn butonojn.",
               "enable_dictate": "Mikrofona butono en la mesaĝa kampo. Kaŝu ĝin se vi neniam diktas.",
               "allow_users": "Malŝalte: nur administrantoj. Ŝalte: ne-administrantoj ricevas la ŝveban babilejon, kun la sama aliro al Home Assistant kiel ilia propra konto. La plena paĝo de AI Workspace restas nur por administrantoj. Ŝaltu ĉi tion nur se vi fidas ĉiujn, kiuj havas konton.",
+              "assist_without_user": "Por Assist-petoj sen ensalutinta persono: voĉaj satelitoj kaj conversation.process en aŭtomatigoj. Limigita (defaŭlte): neniuj Home Assistant-iloj, notoj, agorda katalogo aŭ retserĉo; la agento povas nur respondi. Administrantaj iloj: la MCP-konektoj, notoj, agorda katalogo kaj retserĉo agorditaj ĉi tie, kiel por administranto (neniam ŝelo aŭ dosieroj). Elektu tion nur se ĉiu, kiu povas paroli kun satelito, rajtas regi la tutan domon.",
               "ui_theme": "Defaŭlte malŝalta. Ŝanĝas nur la mesaĝkampon kaj la elektilojn de agento kaj modelo al la stilo de Home Assistant. Mesaĝoj ĉiam uzas la norman aspekton.",
               "cross_chat": "Defaŭlte malŝalta. Kiam ŝaltita, demando povas uzi mallongan eltiraĵon el alia babilejo, kies titolo kunhavas vortojn kun ĝi, sen ke vi mencias tiun babilejon. Helpas kiam vi jam parolis pri la sama ĉambro aŭ aŭtomatigo. La alia babilejo ne ŝanĝiĝas.",
               "keep_chats": "Plej novaj nealpinglitaj babilejoj konservataj po persono. Pli malnovaj estas forigitaj, por ke la listo ne kresku senfine. Alpinglitaj babilejoj ĉiam restas. Defaŭlte 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Montri ŝveban AI-butonon",
               "enable_dictate": "Montri diktan butonon",
               "allow_users": "Permesi ordinarajn uzantojn",
+              "assist_without_user": "Assist sen uzanto",
               "ui_theme": "Uzi HA-komponentojn",
               "cross_chat": "Inter babilejoj",
               "keep_chats": "Babilejoj konservotaj"
@@ -212,6 +215,7 @@
               "enable_overlay": "Ronda AI-butono en la angulo de ĉiu paĝo de Home Assistant, por ke vi povu demandi sen forlasi la paĝon. Ĉe paĝoj de Agordoj ĝi sidas pli alte por ne kovri aliajn butonojn.",
               "enable_dictate": "Mikrofona butono en la mesaĝa kampo. Kaŝu ĝin se vi neniam diktas.",
               "allow_users": "Malŝalte: nur administrantoj. Ŝalte: ne-administrantoj ricevas la ŝveban babilejon, kun la sama aliro al Home Assistant kiel ilia propra konto. La plena paĝo de AI Workspace restas nur por administrantoj. Ŝaltu ĉi tion nur se vi fidas ĉiujn, kiuj havas konton.",
+              "assist_without_user": "Por Assist-petoj sen ensalutinta persono: voĉaj satelitoj kaj conversation.process en aŭtomatigoj. Limigita (defaŭlte): neniuj Home Assistant-iloj, notoj, agorda katalogo aŭ retserĉo; la agento povas nur respondi. Administrantaj iloj: la MCP-konektoj, notoj, agorda katalogo kaj retserĉo agorditaj ĉi tie, kiel por administranto (neniam ŝelo aŭ dosieroj). Elektu tion nur se ĉiu, kiu povas paroli kun satelito, rajtas regi la tutan domon.",
               "ui_theme": "Defaŭlte malŝalta. Ŝanĝas nur la mesaĝkampon kaj la elektilojn de agento kaj modelo al la stilo de Home Assistant. Mesaĝoj ĉiam uzas la norman aspekton.",
               "cross_chat": "Defaŭlte malŝalta. Kiam ŝaltita, demando povas uzi mallongan eltiraĵon el alia babilejo, kies titolo kunhavas vortojn kun ĝi, sen ke vi mencias tiun babilejon. Helpas kiam vi jam parolis pri la sama ĉambro aŭ aŭtomatigo. La alia babilejo ne ŝanĝiĝas.",
               "keep_chats": "Plej novaj nealpinglitaj babilejoj konservataj po persono. Pli malnovaj estas forigitaj, por ke la listo ne kresku senfine. Alpinglitaj babilejoj ĉiam restas. Defaŭlte 30."
@@ -793,6 +797,12 @@
         "auto": "Aŭtomata",
         "none": "Neniu"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Limigita (sen iloj)",
+        "admin_tools": "Administrantaj iloj"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "La rultempo ankoraŭ ne ensalutis per Claude Code. Unue ensalutu ĉe via Claude-agento (Redakti agenton → Ensaluti per Claude-abono), poste reprovu."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist sen uzanto ankoraŭ ricevas administrantajn ilojn",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ĉu limigi Assist sen uzanto?",
+            "description": "Ĝis AI Workspace 1.6.6 ĉiu Assist-peto sen ensalutinta persono (voĉaj satelitoj, conversation.process en aŭtomatigoj) ricevis la ilojn de la administranto: la MCP-konektojn, notojn, agordan katalogon kaj retserĉon. Via instalaĵo konservas tion, por ke viaj voĉaj satelitoj plu funkciu.\n\nPremu **Sendi** por limigi ĝin: tiaj petoj tiam ricevas neniujn Home Assistant-ilojn. Por konservi la nunan konduton, elektu **Ignori**. Vi povas ŝanĝi ĝin iam ajn: Agordoj → Aparatoj kaj servoj → AI Workspace → Agordi → Babilejo → Assist sen uzanto."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace ne estas agordita."
         }
       }
     }
