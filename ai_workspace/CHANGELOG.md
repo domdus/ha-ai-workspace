@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.7
+
+Everything from 1.6.7b1; code identical to 1.6.7b1.
+
+- Plan limits: Claude's rate_limit_event is read per window (`rateLimitType`); Opus and Sonnet weeks are stored on their own and no longer land in the 5-hour value.
+- A 5-hour window that is no limit is reported as `session_absent`; 0 % with a reset time stays. Codex windows follow the same rule.
+- Removed the unused `/api/oauth/usage` parser.
+
 ## 1.6.7b1
 
 - Plan limits: Claude's rate_limit_event is read per window. The top-level utilization/reset goes to the window its `rateLimitType` names (`seven_day_opus` / `seven_day_sonnet` / `overage` no longer land in the 5-hour value); Opus and Sonnet weeks are stored as `opus_week_*` / `sonnet_week_*`.

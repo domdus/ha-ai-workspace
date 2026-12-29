@@ -2,6 +2,22 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.7
+
+Everything from 1.6.7b1 to 1.6.7b3. Runtime **1.6.7** (same code as 1.6.7b1, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.7`); recommended for the plan limits, minimum stays 1.6.3.
+
+**Security**
+- **`ai_workspace.run_task` is an administrator action.** A non-admin user could call it and the task ran with the owner's login and admin tools (with `allow_changes`, and the result returned to the caller). It is now an admin service, and the run itself refuses a caller who is not an administrator (*Unauthorized*). An administrator's call runs as that administrator; only calls without a user (automations, also triggered by hand or by **Run now**, and system calls) run as the owner.
+- **New option "Assist without a user"** (Configure → Chat) for Assist requests without a signed-in person (voice satellites, `conversation.process` in automations). **Restricted** for new installations: no Home Assistant tools. **Administrator tools**: the MCP connections, notes, config catalog and web search set up here, never shell or files. Existing installations keep **Administrator tools** and get a notice under **Settings → Repairs** (**Submit** restricts, **Ignore** keeps). 15 languages.
+- **Change History rollback no longer adds registry entries of other integrations**; only AI Workspace's own entities come back, under its own config entry.
+
+**Improved**
+- Web fetch and web search of cloud agents parse pages in the executor, not in the event loop.
+- Plan limits in the chat header: every window has its own color; the 5-hour window is hidden when it is no limit; Claude's Opus / Sonnet weeks show on their own.
+
+**Fixed**
+- No empty band below the status bar in the AI Workspace panel on phones (Home Assistant 2026.9+ safe-area insets were applied twice).
+
 ## 1.6.7b3
 
 **Security**
