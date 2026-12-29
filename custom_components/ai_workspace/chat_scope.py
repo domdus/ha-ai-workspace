@@ -242,7 +242,12 @@ _IDENT = re.compile(
     r"|\b[A-Za-z]+[0-9][A-Za-z0-9]*\b"
 )
 # Little words allowed between a title word and "chat" ("im Chat über Bewässerung").
-_FILLER = frozenset({"im", "in", "dem", "der", "den", "zum", "zur", "zu", "ueber", "about", "on", "the", "our", "my", "unserem", "meinem"})
+_FILLER = frozenset(
+    {
+        "im", "in", "dem", "der", "den", "die", "das", "des", "zum", "zur", "zu", "ueber", "von", "vom",
+        "about", "on", "the", "our", "my", "of", "unserem", "unseren", "meinem", "meinen",
+    }
+)
 _NEIGHBOR = re.compile(
     r"\b(?:anderen|andere|vorigen|vorherigen|letzten|alten|previous|last|other|earlier)\s+"
     r"(?:chat|unterhaltung|gespraech|conversation|thread)\b"
@@ -434,26 +439,114 @@ def _candidates(chats: list[dict], current_id: str) -> list[dict]:
     return found
 
 
+def _word_is(asked: str, title_word: str) -> bool:
+    """The same word in any spelling the title matching allows (umlauts, plural, a typo)."""
+    if asked == title_word:
+        return True
+    a, b = stem(asked), stem(title_word)
+    if a == b:
+        return True
+    return len(a) >= _COMPOUND_MIN and len(b) >= _COMPOUND_MIN and _same(a, b) > 0
+
+
+def _title_seq(title: str) -> list[str]:
+    """Every word of a title in order (little words too), without chat words."""
+    return [word for word, cue in _tokens(title) if not cue]
+
+
+def _run(words: list[str], start: int, seq: list[str]) -> bool:
+    if start < 0 or start + len(seq) > len(words) or not seq:
+        return False
+    return all(_word_is(words[start + i], part) for i, part in enumerate(seq))
+
+
+def _contains_title(words: list[str], seq: list[str]) -> bool:
+    """The whole title, word for word and in its order, somewhere in the message."""
+    return any(_run(words, start, seq) for start in range(len(words) - len(seq) + 1))
+
+
+def _distinct_words(title: str) -> list[str]:
+    """Title words that can name a chat by themselves next to "chat" (no little or everyday words)."""
+    return [word for word in _title_words(title) if len(word) >= 4 and word not in _GENERIC_STEMS]
+
+
+def _naming(tokens: list[tuple[str, bool]], title: str, weights: dict[str, float]) -> float:
+    """How clearly the message names this chat; 0 when it does not.
+
+    * The whole title right next to a chat word: "im Bewässerungschat", "im Chat Eigene Domain",
+      "im Verlauf Temperatur Sensoren" (120+).
+    * The whole title, word for word and in order, elsewhere in a message with a chat word, when the
+      title has two words or more ("Was stand im Chat zu TV Licht geht nicht an?") (100+).
+    * A distinctive title word right before "chat": "im Media chat" for "Media Automation" (60-80).
+      Not with only "Verlauf", which in Home Assistant is mostly an entity's history.
+
+    A title word somewhere in the message is never enough, also not when it is the title's only
+    distinctive word: "Floating Chat … Licht" does not name "TV Licht geht nicht an".
+    """
+    seq = _title_seq(title)
+    if not seq or not _title_words(title):
+        return 0.0
+    words = [word for word, cue in tokens if not cue]
+    # Positions in ``words`` right before and after each chat word, past little words.
+    best = 0.0
+    index = 0
+    for word, cue in tokens:
+        if not cue:
+            index += 1
+            continue
+        strong = word == "chat"
+        before = index - 1
+        skipped = 0
+        while before >= 0 and words[before] in _FILLER and skipped < 2:
+            before -= 1
+            skipped += 1
+        after = index
+        skipped = 0
+        while after < len(words) and words[after] in _FILLER and skipped < 2:
+            after += 1
+            skipped += 1
+        if _run(words, before - len(seq) + 1, seq) or _run(words, after, seq):
+            best = max(best, 120.0 + min(len(seq), 5))
+        elif strong and 0 <= before < len(words):
+            distinct = _distinct_words(title)
+            hit = [part for part in distinct if _word_is(words[before], part)]
+            if hit:
+                total = sum(weights.get(part, 1.0) for part in _title_words(title)) or 1.0
+                share = sum(weights.get(part, 1.0) for part in hit) / total
+                best = max(best, 60.0 + 20.0 * min(1.0, share))
+    if best < 100.0 and len(seq) >= 2 and _contains_title(words, seq):
+        best = max(best, 100.0 + min(len(seq), 5))
+    return best
+
+
 def named_chat(message: str, chats: list[dict], current_id: str) -> list[dict]:
     """The chat the message names ("im Bewässerungschat", "im Chat Eigene Domain"), at most one.
 
-    Needs a chat word in the message. The whole title or a title word right next to "chat";
-    pinned and recent chats win only a tie (``chats`` comes pinned first, then newest first).
+    Needs a chat word and the chat's title (_naming); the word "chat" alone never names a chat.
+    Only a clear winner counts: when two chats are named equally well, none is (no guess by
+    pinned or recent chats), and the agent can still look with list_chats / read_chat.
     """
     if not mentions_chat(message):
         return []
-    # Only "Verlauf": the whole title has to be in the message.
-    least = CROSS_CHAT_NAMED_MIN_SCORE if _names_chat(message) else 100.0
     candidates = _candidates(chats, current_id)
     if not candidates:
         return []
     weights = _weights(candidates)
-    best = None
+    tokens = _tokens(message)
+    scored = []
     for order, chat in enumerate(candidates):
-        value = score_title(message, str(chat.get("title") or ""), weights)
-        if value >= least and (best is None or value > best[0]):
-            best = (value, order, chat)
-    return [best[2]] if best else []
+        value = _naming(tokens, str(chat.get("title") or ""), weights)
+        if value >= CROSS_CHAT_NAMED_MIN_SCORE:
+            scored.append((value, order, chat))
+    if not scored:
+        return []
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    if len(scored) > 1 and scored[1][0] == scored[0][0]:
+        logger.debug(
+            "named chat skipped: %r and %r fit the same way", scored[0][2].get("title"), scored[1][2].get("title")
+        )
+        return []
+    return [scored[0][2]]
 
 
 # --- automatic excerpts (Cross chat) ------------------------------------------------------------
@@ -524,7 +617,9 @@ def _body_words(rows) -> set[str]:
 class _Probe:
     """One chat measured against the message: title words, names and (when read) recent content."""
 
-    def __init__(self, title: str, asked: list[str], names: set[str], common: set[str], words=()) -> None:
+    def __init__(
+        self, title: str, asked: list[str], names: set[str], common: set[str], words=(), seq=None
+    ) -> None:
         self.terms = _topic_words(title)
         self.distinct = [term for term in self.terms if term not in common]
         self.hits = [term for term in _title_hits(asked, self.terms) if term not in common]
@@ -533,6 +628,10 @@ class _Probe:
         self.whole = bool(self.distinct) and len(_title_hits(asked, self.terms)) == len(self.terms)
         if self.whole and len(self.terms) == 1 and len(self.terms[0]) < 5:
             self.whole = False
+        if self.whole and len(self.terms) == 1 and len(_title_seq(title)) > 1:
+            # "TV Licht geht nicht an" has one topic word: "Licht" in a message is not that title.
+            # Only the title itself, word for word, still counts as the whole title.
+            self.whole = _contains_title(list(seq or ()), _title_seq(title))
         self.body = 0
 
     def read(self, body: set[str], asked: list[str], names: set[str]) -> None:
@@ -600,14 +699,15 @@ def related_chat(
     if not asked and not names:
         return []
     long = len(asked) + len(names) >= CROSS_CHAT_SHORT_WORDS
-    words = {word for word, cue in _tokens(message) if not cue}
+    seq = [word for word, cue in _tokens(message) if not cue]
+    words = set(seq)
     candidates = _candidates(chats, current_id)
     if not candidates:
         return []
     common = _common_terms(candidates)
     scored = []
     for order, chat in enumerate(candidates):
-        probe = _Probe(str(chat.get("title") or ""), asked, names, common, words)
+        probe = _Probe(str(chat.get("title") or ""), asked, names, common, words, seq)
         if not probe.distinct and not probe.names:
             continue  # "Läuft der agent-worker": no word of the title says what it is about
         if not probe.possible():
@@ -627,7 +727,7 @@ def related_chat(
         return []
     current = next((item for item in chats if str(item.get("id") or "") == current_id), None)
     rows = list(current_rows or [])
-    own = _Probe(str((current or {}).get("title") or ""), asked, names, set(), words)
+    own = _Probe(str((current or {}).get("title") or ""), asked, names, set(), words, seq)
     if rows:
         own.read(_body_words(rows[-CROSS_CHAT_BODY_ROWS:]), asked, names)
     if own.topic() >= probe.topic():
@@ -868,8 +968,12 @@ def _recent_rows(store, session_id: str, limit: int) -> list:
 
 
 def pick_other_chats(store, user_id: str, session_id: str, message: str, cross: bool = False) -> list[dict]:
-    """At most one chat: the one the message names, "the other chat" when asked to read it, else
-    (Cross chat only) the one the message is clearly about."""
+    """At most one of the user's own chats: the one the message names by its title, else (Cross chat
+    only) the one the message is clearly about.
+
+    A chat word alone never picks a chat: "Floating Chat", "im anderen Chat" or "the last chat"
+    without a title get no excerpt (1.6.8); the agent can look with list_chats / read_chat.
+    """
     named = mentions_chat(message)
     if not cross and not named:
         # Most messages name no chat: no database read for them.
@@ -881,9 +985,6 @@ def pick_other_chats(store, user_id: str, session_id: str, message: str, cross: 
     picked = named_chat(message, catalog, session_id)
     if picked:
         return picked
-    near = neighbor_chat(message, catalog, session_id)
-    if near:
-        return [near]
     if not cross:
         return []
     rows = _recent_rows(store, session_id, max(CROSS_CHAT_BODY_ROWS, 2 * CROSS_CHAT_REPEAT_TURNS))

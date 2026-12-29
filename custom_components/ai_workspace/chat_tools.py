@@ -1,6 +1,9 @@
 """Chat tools for the agent: find and read the user's other chats, and suggest a new chat.
 
-Same user only. ``suggest_new_chat`` (new_chat.py) only proposes; the user decides on the page. Cloud agents call them in process; Cursor, Claude and Codex on the Runtime
+Same user only: every lookup goes through the store with the caller's user id, so another user's
+chat (an administrator's too) is never listed, found or read, also not by its id. ``suggest_new_chat``
+(new_chat.py) only proposes; the user decides on the page. It is offered to administrators only:
+a chat of a user who is not an administrator has read tools and nothing else (house_read.py). Cloud agents call them in process; Cursor, Claude and Codex on the Runtime
 reach them over MCP at /api/ai_workspace/chats/mcp with the user's own token.
 """
 
@@ -149,11 +152,12 @@ def read_chat(
 class ChatsClient:
     """In-process tool client with the same shape as McpHttpClient for the API loop."""
 
-    def __init__(self, hass, store, user_id: str, current: str = "") -> None:
+    def __init__(self, hass, store, user_id: str, current: str = "", *, admin: bool = True) -> None:
         self.hass = hass
         self.store = store
         self.user_id = str(user_id or "")
         self.current = str(current or "")
+        self.admin = bool(admin)
 
     async def initialize(self) -> dict[str, Any]:
         return {}
@@ -167,10 +171,10 @@ class ChatsClient:
         return tools
 
     def _suggest_on(self) -> bool:
-        """Only in a chat (not a task run or voice satellite), and while the global option is on."""
+        """Only in an administrator's chat (not a task run or voice satellite), while the option is on."""
         from .new_chat import enabled
 
-        return bool(self.current) and self.user_id not in ("", "assist") and enabled(self.hass)
+        return self.admin and bool(self.current) and self.user_id not in ("", "assist") and enabled(self.hass)
 
     async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
         args = arguments or {}

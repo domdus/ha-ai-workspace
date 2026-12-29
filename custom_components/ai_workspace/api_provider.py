@@ -37,6 +37,7 @@ from .const import (
     API_XAI,
     DEFAULT_AZURE_API_VERSION,
     workspace_system_prompt,
+    READ_ONLY_USER_RULES,
     DOMAIN,
     LOW_TOKEN_PROMPT,
     LOW_TOKEN_MEDIUM_PROMPT,
@@ -132,6 +133,8 @@ _TOOL_POLICY: ContextVar[dict | None] = ContextVar("ai_workspace_tool_policy", d
 _CONVERSATION: ContextVar[str] = ContextVar("ai_workspace_conversation", default="")
 # The chat's user, who answers questions of MCP servers (elicitation) in the chat.
 _CHAT_USER: ContextVar[str] = ContextVar("ai_workspace_chat_user", default="")
+# A chat of a user who is not an administrator (floating chat): Home Assistant tools that only read.
+_READ_ONLY: ContextVar[bool] = ContextVar("ai_workspace_read_only", default=False)
 
 
 def tool_failed(result: Any) -> bool:
@@ -1033,11 +1036,13 @@ class ApiProvider:
             from .notes import notes_prompt
 
             extra = notes_prompt(self.settings, admin=admin, write=admin)
+            if _READ_ONLY.get():
+                extra = f"{extra}\n\n{READ_ONLY_USER_RULES}".strip()
             head = f"{LOW_TOKEN_MEDIUM_PROMPT}\n\n{extra}".strip() if extra else LOW_TOKEN_MEDIUM_PROMPT
             text = f"{head}\n\n{ui_link_instructions(origin)}"
             return with_language_rule(text, language)
         identity = _IDENTITY.format(label=self._label(), model=self._model())
-        body = workspace_system_prompt(self.settings, admin=admin)
+        body = workspace_system_prompt(self.settings, admin=admin, read_only=_READ_ONLY.get())
         text = f"{identity}\n\n{body}\n\n{ui_link_instructions(origin)}"
         return with_language_rule(text, language)
 
@@ -1049,7 +1054,10 @@ class ApiProvider:
             text = type(exc).__name__
         return redact(text, [self.settings.api_key, self.settings.cursor_api_key, self.settings.mcp_token])
 
-    def _servers(self, access_token: str, admin: bool) -> dict[str, dict[str, Any]]:
+    def _servers(self, access_token: str, admin: bool, read_only: bool = False) -> dict[str, dict[str, Any]]:
+        if read_only:
+            # Never Home Assistant's own /api/mcp (it switches devices): HouseReadClient instead.
+            return {}
         if admin:
             servers = dict(self.settings.mcp_servers)
         elif self.hass is not None and "mcp_server" in self.hass.config.components:
@@ -1080,12 +1088,27 @@ class ApiProvider:
         return MCP_CUSTOM
 
     async def _open_tools(
-        self, http: ClientSession, access_token: str, admin: bool, user_id: str = "", session_id: str = ""
+        self,
+        http: ClientSession,
+        access_token: str,
+        admin: bool,
+        user_id: str = "",
+        session_id: str = "",
+        read_only: bool = False,
     ) -> tuple[McpBundle, list[str], str]:
+        """read_only (a user who is not an administrator): Home Assistant tools that only read, run
+        with the user's own rights (house_read.py), and the user's own chats. Nothing else."""
         bundle = McpBundle()
         skipped: list[str] = []
         first_error = ""
-        for name, cfg in self._servers(access_token, admin).items():
+        if read_only:
+            admin = False
+            if user_id and self.hass is not None:
+                from .house_read import HouseReadClient
+
+                house = HouseReadClient(self.hass, user_id)
+                bundle.add("home-assistant", house, await house.list_tools())
+        for name, cfg in self._servers(access_token, admin, read_only).items():
             url = str(cfg.get("url") or "")
             if name in _LOCAL_TOOLS or not url:
                 continue
@@ -1116,7 +1139,7 @@ class ApiProvider:
         if user_id and self.store is not None and self.hass is not None:
             from .chat_tools import ChatsClient
 
-            chats = ChatsClient(self.hass, self.store, user_id, session_id)
+            chats = ChatsClient(self.hass, self.store, user_id, session_id, admin=admin and not read_only)
             bundle.add("chats", chats, await chats.list_tools())
         if admin and self.settings.allow_internet:
             from .web_tools import WebClient
@@ -1230,11 +1253,16 @@ class ApiProvider:
         force_tools: bool = False,
         on_tool: Callable | None = None,
         tool_policy: dict | None = None,
+        read_only: bool = False,
     ) -> AsyncIterator[dict]:
         """force_tools makes the first round call a tool, so house answers come from live data.
 
         tool_policy: limits of an agent task run (see task_guard); the model never sees refused tools.
+        read_only: a chat of a user who is not an administrator (house_read.py): read tools only.
         """
+        if read_only:
+            admin = False
+        _READ_ONLY.set(bool(read_only))
         _TOOL_POLICY.set(dict(tool_policy) if tool_policy else None)
         _CONVERSATION.set(str(getattr(session, "id", "") or ""))
         _CHAT_USER.set(str(getattr(session, "user_id", "") or ""))
@@ -1280,7 +1308,12 @@ class ApiProvider:
             yield {"type": "text", "delta": f"{note}\n\n"}
         if use_tools and token_mode_allows_tools(mode):
             bundle, skipped, first_error = await self._open_tools(
-                http, str(access_token or ""), admin, str(getattr(session, "user_id", "") or ""), session.id
+                http,
+                str(access_token or ""),
+                admin,
+                str(getattr(session, "user_id", "") or ""),
+                session.id,
+                read_only=bool(read_only),
             )
             if skipped and not bundle.names:
                 yield {"type": "error", "message": first_error}

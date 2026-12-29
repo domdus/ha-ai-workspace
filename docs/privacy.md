@@ -31,7 +31,14 @@ Normal users never get these tools, whatever the switch says; voice satellites o
 
 Only admins by default. The sidebar panel is always admin-only.
 
-**Allow normal users** (off by default): people who are not admins get the floating chat. They only get the built-in **Home Assistant MCP Server**, using their own login, and never the admin’s MCP connections or the config catalog. What they can see and do is then whatever Home Assistant exposes to them through Assist. A Cursor agent in their chat can only use MCP tools: no shell, no files in the runtime workspace, no web search. The Usage page shows them their own usage only.
+**Allow normal users** (off by default): people who are not admins get the floating chat, **read-only** (1.6.8). Home Assistant itself decides what their agent may use, whatever the engine (Claude, Codex, Cursor or a cloud agent):
+
+- Only Home Assistant's Assist tools that **read** (live states of entities exposed to Assist, date and time, timer status, templates), run **with their own login and rights**, never with the owner's or an admin's. Tools that switch devices, scripts, the admin's MCP connections, HA-MCP, the config catalog, notes changes, worker jobs, shell, files and web search are neither offered nor callable; a call to anything else is refused by Home Assistant, and the Runtime's MCP proxy refuses every non-read call as a second lock.
+- Home Assistant's own conversation agents (e.g. OpenAI Conversation) are not offered to them: those act on their own and cannot be limited to reading.
+- Chats are strictly per user: every chat endpoint, the chat tools (`list_chats`, `read_chat`) and cross-chat excerpts check the owner on the server. A chat id of another user (an admin's too) is simply "not found".
+- Usage and costs, Change History and rollback, tasks and approval cards (worker approvals) stay admin-only; the buttons are hidden and the endpoints refuse.
+
+Assist requests of a signed-in non-admin (AI Workspace as Assist agent in Home Assistant's own voice or Assist dialog) are not part of this option: they keep Home Assistant's own Assist tools with that person's login, as Home Assistant's own Assist would.
 
 **Only turn this on if you trust everyone with a login to chat with an AI that can act on the house.**
 

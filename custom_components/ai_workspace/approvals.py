@@ -381,6 +381,15 @@ def _user_id(request: web.Request) -> str:
     return str(user.id)
 
 
+def _admin(request: web.Request) -> bool:
+    """Approval cards (MCP questions, worker approvals) are for administrators only.
+
+    A chat of a user who is not an administrator only reads (house_read.py), so nothing in it
+    can ask; such a user never sees or answers a card, also not by guessing its id.
+    """
+    return bool(getattr(request.get("hass_user"), "is_admin", False))
+
+
 class SessionApprovalsView(HomeAssistantView):
     """Open cards of one chat, for a page that opens it (again)."""
 
@@ -395,6 +404,8 @@ class SessionApprovalsView(HomeAssistantView):
         session = await hass.async_add_executor_job(store.get_session, user_id, session_id)
         if session is None:
             raise web.HTTPNotFound()
+        if not _admin(request):
+            return self.json([])
         cards = await hass.async_add_executor_job(open_cards, store, session.id)
         dismissed = await hass.async_add_executor_job(store.dismissed_approvals, user_id)
         return self.json([card for card in cards if card["id"] not in dismissed])
@@ -468,6 +479,8 @@ class ApprovalAnswerView(HomeAssistantView):
         hass = _hass(request)
         store = _data(hass)["store"]
         user_id = _user_id(request)
+        if not _admin(request):
+            raise web.HTTPNotFound()
         body = await _body(request)
         row = await hass.async_add_executor_job(store.get_approval, item_id)
         # Only the user whose chat asked; anyone else learns nothing about the card. A card of no
@@ -573,7 +586,8 @@ class PendingApprovalsView(HomeAssistantView):
         now = time.time()
         out = []
         dismissed = await hass.async_add_executor_job(store.dismissed_approvals, user_id)
-        mine = [row for row in placed(rows, user_id, admin) if row["id"] not in dismissed]
+        # No cards at all for a user who is not an administrator (_admin); the busy header stays.
+        mine = [row for row in placed(rows, user_id, admin) if row["id"] not in dismissed] if admin else []
         titles = await hass.async_add_executor_job(
             store.session_titles, sorted({row["session_id"] for row in mine if row.get("session_id")})
         )

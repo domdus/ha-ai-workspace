@@ -1359,15 +1359,35 @@ def language_instruction(code: str = "", tools: bool = True) -> str:
     return f"{head} {fallback} {ATTACHMENT_LANGUAGE_NOTE.format(name=name)}"
 
 
-def workspace_system_prompt(settings, *, admin: bool = True) -> str:
-    """Built-in or custom system prompt plus the rules every agent gets."""
+# A chat of a user who is not an administrator (floating chat, option "Allow non-admin users").
+# Only a hint for the agent: Home Assistant itself offers such a chat nothing but read tools
+# (house_read.py) and refuses every other call.
+READ_ONLY_USER_RULES = (
+    "The person in this chat is not a Home Assistant administrator. In this chat you can only read "
+    "Home Assistant (states, areas, date and time) and the user's own earlier chats. You cannot switch "
+    "or control devices, run scripts, scenes or automations, change any configuration, dashboard or "
+    "note, use files or a shell, start worker jobs or search the web. When the user asks for such a "
+    "change, do not try it: say in one sentence that this chat can only look things up, and that they "
+    "can use Home Assistant's own controls or ask an administrator."
+)
+
+
+def workspace_system_prompt(settings, *, admin: bool = True, read_only: bool = False) -> str:
+    """Built-in or custom system prompt plus the rules every agent gets.
+
+    ``read_only``: a chat of a user who is not an administrator (READ_ONLY_USER_RULES).
+    """
+    if read_only:
+        admin = False
     base = str(getattr(settings, "system_prompt", "") or "").strip() or DEFAULT_SYSTEM_PROMPT
     parts = [base, HOUSE_RULES, LOVELACE_DASHBOARD_RULES, BPS_KEY_INSTRUCTIONS, WRITE_RULES]
     if admin:
         parts.append(TASK_RULES)
         if getattr(settings, "job_followup", True):
             parts.append(WORKER_JOB_RULES)
-    if getattr(settings, "new_chat_suggest", True):
+    if read_only:
+        parts.append(READ_ONLY_USER_RULES)
+    elif getattr(settings, "new_chat_suggest", True):
         parts.append(NEW_CHAT_RULES)
     parts.append(STATUS_LINE_INSTRUCTIONS)
     if admin and getattr(settings, "house_map", False):
@@ -1464,14 +1484,18 @@ def standing_chat_prompt(
     origin: str = "",
     mode: str = TOKEN_MODE_OFF,
     time_zone_rule: str = "",
+    read_only: bool = False,
 ) -> str:
     """Workspace rules plus UI/MCP instructions for one Cursor agent lifetime. Same levels as cloud agents."""
     return with_time_rule(
-        _standing_text(settings, admin=admin, language=language, origin=origin, mode=mode), time_zone_rule
+        _standing_text(settings, admin=admin, language=language, origin=origin, mode=mode, read_only=read_only),
+        time_zone_rule,
     )
 
 
-def _standing_text(settings, *, admin: bool, language: str, origin: str, mode: str) -> str:
+def _standing_text(settings, *, admin: bool, language: str, origin: str, mode: str, read_only: bool = False) -> str:
+    if read_only:
+        admin = False
     if mode == TOKEN_MODE_EXTREME:
         return with_language_rule(LOW_TOKEN_PROMPT, language)
     if mode == TOKEN_MODE_MEDIUM:
@@ -1481,10 +1505,12 @@ def _standing_text(settings, *, admin: bool, language: str, origin: str, mode: s
             extra = ""
         else:
             extra = notes_prompt(settings, admin=admin, write=admin)
+        if read_only:
+            extra = f"{extra}\n\n{READ_ONLY_USER_RULES}".strip()
         head = f"{LOW_TOKEN_MEDIUM_PROMPT}\n\n{extra}".strip() if extra else LOW_TOKEN_MEDIUM_PROMPT
         text = f"{head}\n\n{WORKSPACE_FILES_RULE}\n\n{ui_link_instructions(origin)}"
         return with_language_rule(text, language)
-    body = f"{workspace_system_prompt(settings, admin=admin)}\n\n{WORKSPACE_FILES_RULE}"
+    body = f"{workspace_system_prompt(settings, admin=admin, read_only=read_only)}\n\n{WORKSPACE_FILES_RULE}"
     return with_language_rule(f"{body}\n\n{ui_link_instructions(origin)}", language)
 
 

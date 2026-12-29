@@ -194,6 +194,7 @@ def _needs_ha_bearer(name: str, url: str, ha_hosts: frozenset[str] | set[str]) -
     return (
         "/api/mcp" in path
         or "/api/ai_workspace/chats/" in path
+        or "/api/ai_workspace/house/" in path
         or "/api/ai_workspace/catalog/" in path
         or "/api/ai_workspace/house_map/" in path
         or "/api/ai_workspace/notes/" in path

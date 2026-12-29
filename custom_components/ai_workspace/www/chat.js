@@ -5567,6 +5567,8 @@ export async function mountAiWorkspace(root, options = {}) {
     ttsNatural: true,
   };
   let turnHasHistory = false;
+  // /ui says read_only for a user who is not an administrator (no Change History, Usage or costs).
+  let readOnlyUser = false;
   const chatHistory = createHistoryState();
   let historyLoadMoreEl = null;
 
@@ -8393,6 +8395,8 @@ export async function mountAiWorkspace(root, options = {}) {
         historyOn = body.change_history !== false;
         usageOn = body.track_usage !== false;
         headerUsageOn = body.show_chat_usage !== false;
+        // A user who is not an administrator: read-only chat, no Change History, Usage or costs.
+        readOnlyUser = body.read_only === true;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
         const nextBranch = body.new_chat_button !== false;
@@ -8428,6 +8432,11 @@ export async function mountAiWorkspace(root, options = {}) {
       }
     } catch (_err) {
       show = false;
+    }
+    if (readOnlyUser) {
+      // Change History, Usage and costs are for administrators (the server refuses them too).
+      historyOn = false;
+      usageOn = false;
     }
     usageTracking = usageOn;
     showChatUsage = usageOn && headerUsageOn;
@@ -9925,7 +9934,7 @@ export async function mountAiWorkspace(root, options = {}) {
   async function refreshTurnHistory(sinceIso) {
     turnHasHistory = false;
     const chatId = String(sessionId || "").trim();
-    if (!chatId) {
+    if (!chatId || readOnlyUser) {
       syncCopyChat();
       return;
     }

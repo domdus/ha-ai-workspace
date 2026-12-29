@@ -449,7 +449,9 @@ def test_click_on_a_cloud_card_answers_in_home_assistant(monkeypatch) -> None:
     monkeypatch.setattr(approvals, "answer_runtime", no_runtime)
 
     class _User:
+        # Approval cards are answered by administrators (1.6.8).
         id = "u1"
+        is_admin = True
 
     class _Request(dict):
         def __init__(self, hass, body):

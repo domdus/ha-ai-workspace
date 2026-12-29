@@ -60,8 +60,9 @@ def test_a_job_still_waiting_after_allow_gets_no_new_card(tmp_path, monkeypatch)
 
 
 class _User:
+    # Approval cards are for administrators (1.6.8); test_non_admin.py covers everyone else.
     id = "u1"
-    is_admin = False
+    is_admin = True
 
 
 class _Request(dict):

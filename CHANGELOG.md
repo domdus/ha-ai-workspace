@@ -2,6 +2,21 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b1
+
+**Security: users who are not administrators** (option **Allow normal users**, floating chat)
+- **Read-only, with their own rights.** Until now a non-admin chat got Home Assistant's built-in MCP Server, whose Assist tools also switch devices and run scripts ("Turn on the light" worked). Now Home Assistant offers such a chat only the Assist tools that **read** (live states of entities exposed to Assist, date and time, timer status, templates), run in Home Assistant with the user's own login and context, never the owner's token or an admin flag. Tools that switch or change anything, scripts, the admin's MCP connections, HA-MCP, notes changes, the config catalog, worker jobs, shell, files and web search are neither offered nor callable; Home Assistant refuses every other call, for Claude, Codex, Cursor and cloud agents alike. The Runtime's MCP proxy refuses non-read calls as a second lock (existing read-only policy of agent tasks; no Runtime update needed). The agent is told so and answers that the chat can only look things up.
+- **Home Assistant's own conversation agents** (e.g. OpenAI Conversation) are no longer offered to non-admins in the chat: they act on their own and cannot be limited to reading.
+- **Usage and costs, Change History, approval cards** are for administrators only: the buttons and the chat's cost line are hidden for non-admins, and `/api/ai_workspace/usage`, `/activity` and the approval endpoints refuse them (403 / no cards). `suggest_new_chat` is only offered in administrators' chats. Text-to-speech usage is never booked on another user's chat.
+- Chats stay strictly per user (checked on the server for every chat endpoint, `list_chats` / `read_chat` and cross-chat excerpts); new tests try foreign chat ids as non-admin and as admin. Tasks stay admin-only (they run unattended as an administrator, so they cannot be made safe per user).
+- The option's description says what non-admins get, in all 15 languages; docs updated.
+- Not changed: Assist requests of a signed-in non-admin (AI Workspace as the agent of Home Assistant's own Assist dialog or voice) keep Home Assistant's Assist tools with that person's login, as Home Assistant's own Assist does.
+
+**Fixed**
+- **Cross-chat excerpts only for a chat whose title is really named.** A message about the "Floating Chat" got an excerpt from the chat "TV Licht geht nicht an": with the word "chat" anywhere in it, a title whose only distinctive word ("Licht") appeared somewhere counted as named. Now a chat is picked only when its whole title stands next to the chat word ("im Chat Eigene Domain", "im Bewässerungschat"), a distinctive title word stands right before it ("im Media chat"), or a title of two or more words is quoted word for word. Two chats that fit equally: none. "The other / last chat" without a title no longer guesses the most recent chat (the agent can use `list_chats` / `read_chat`). Cross chat (automatic) no longer treats one topic word of a longer title as the whole title.
+
+- Runtime unchanged (1.6.7); no App update.
+
 ## 1.6.7
 
 Everything from 1.6.7b1 to 1.6.7b3. Runtime **1.6.7** (same code as 1.6.7b1, App or Docker image `ghcr.io/domdus/ha-ai-workspace-runtime:1.6.7`); recommended for the plan limits, minimum stays 1.6.3.

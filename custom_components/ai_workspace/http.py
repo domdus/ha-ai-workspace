@@ -367,13 +367,28 @@ async def _iter_sse(resp) -> AsyncIterator[tuple[str, dict]]:
 
 
 def _runtime_agent_overrides(
-    hass: HomeAssistant, access_token: str | None = None, admin: bool = True, session_id: str = ""
+    hass: HomeAssistant,
+    access_token: str | None = None,
+    admin: bool = True,
+    session_id: str = "",
+    read_only: bool = False,
 ) -> dict[str, Any]:
+    """MCP servers and options for one Runtime turn.
+
+    ``read_only`` (a chat of a user who is not an administrator): Home Assistant's read tools only
+    (house_read.py, with the user's own login) and the user's own chats. Never /api/mcp, whose
+    Assist tools switch devices, and never the administrator's MCP connections.
+    """
     settings = _runtime(hass).get("settings")
     extra: dict[str, Any] = {}
     if settings is None:
         return extra
-    if admin:
+    if read_only:
+        from .house_read import SERVER_NAME as HOUSE_SERVER, mcp_server_config as house_mcp_server_config
+
+        admin = False
+        servers = {HOUSE_SERVER: house_mcp_server_config(hass)}
+    elif admin:
         servers = dict(getattr(settings, "mcp_servers", None) or {})
         if str(getattr(settings, "mcp_kind", "") or "") == MCP_COOLVER:
             servers.pop("mcp", None)
@@ -383,7 +398,8 @@ def _runtime_agent_overrides(
         servers = {}
     from .chat_tools import SERVER_NAME as CHATS_SERVER, mcp_server_config as chats_mcp_server_config
 
-    # Read-only list_chats / read_chat for every user: the endpoint only shows the caller's own chats.
+    # Read-only list_chats / read_chat for every user: the endpoint only shows the caller's own chats
+    # (suggest_new_chat only to administrators, ChatsMcpView).
     servers[CHATS_SERVER] = chats_mcp_server_config(hass, session_id) if session_id else chats_mcp_server_config(hass)
     servers = with_mcp_auth(servers, access_token=str(access_token or ""), ha_hosts=ha_hosts(hass))
     from .discovery import _runtime_hass_url
@@ -435,12 +451,20 @@ async def _runtime_chat(
     runtime_provider: str = "cursor",
     title: bool = False,
     tool_policy: dict | None = None,
+    read_only: bool = False,
 ) -> AsyncIterator[dict]:
     """One SDK runtime turn (Cursor, Claude or Codex). Reduce token usage works as on cloud agents.
 
     ``title``: the chat's first turn, and its first title had to shorten the message. The Runtime then
     has the engine write a short title next to the reply and sends it as a "title" event.
+
+    ``read_only``: a chat of a user who is not an administrator. Only the read tools of house_read.py
+    and the user's own chats, no shell, files, web or worker; the Runtime's MCP proxy also refuses
+    every tool that is not a read (task_guard, policy ``read_only``).
     """
+    if read_only:
+        admin = False
+        allow_internet = False
     runtime_kind = runtime_provider if runtime_provider in _RUNTIME_PROVIDER_KINDS else "cursor"
     base = str((_runtime(hass).get("runtime_url") or "")).rstrip("/")
     if not base:
@@ -460,6 +484,7 @@ async def _runtime_chat(
         origin=origin,
         mode=token_mode,
         time_zone_rule=time_rule(house_zone(hass)),
+        **({"read_only": True} if read_only else {}),
     )
     if not token_mode_allows_files(token_mode):
         images, files = [], []
@@ -512,8 +537,22 @@ async def _runtime_chat(
         token = str(await _login_token(hass, user_id) or "").strip()
     # Agent task runs have no chat: suggest_new_chat stays out (no session in the chats URL).
     payload.update(
-        _runtime_agent_overrides(hass, access_token=token, admin=admin, session_id="" if tool_policy else session.id)
+        _runtime_agent_overrides(
+            hass,
+            access_token=token,
+            admin=admin,
+            session_id="" if tool_policy else session.id,
+            **({"read_only": True} if read_only else {}),
+        )
     )
+    if read_only and not tool_policy:
+        # The second lock: the Runtime's MCP proxy refuses every call that does not read (task_guard),
+        # whatever server it goes to. Home Assistant (house_read.py) already offers nothing else.
+        payload["tool_policy"] = {"read_only": True, "web": False}
+        payload["full_tools"] = False
+        payload["allow_internet"] = False
+        if isinstance(payload.get("mcp"), dict):
+            payload["mcp"] = {**payload["mcp"], "exclusive": True}
     if tool_policy:
         # Agent task run: no shell or file tools, only the MCP servers Home Assistant sends (all behind
         # the Runtime's proxy, which refuses calls by task_guard), and always with tools attached.
@@ -885,8 +924,17 @@ def _default_agent(hass: HomeAssistant, data: dict[str, Any]) -> str:
     return ""
 
 
-def _known_agent(hass: HomeAssistant, data: dict[str, Any], agent: str) -> bool:
-    return bool(agent) and (agent in (data.get("providers") or {}) or agent in assist_agent_ids(hass))
+def _assist_ids(hass: HomeAssistant, admin: bool) -> set[str]:
+    """Home Assistant's own conversation agents a user may chat with here: administrators only.
+
+    They act on their own (switch devices, run scripts) and cannot be limited to reading, so a chat of
+    a user who is not an administrator (read-only, house_read.py) never uses them.
+    """
+    return assist_agent_ids(hass) if admin else set()
+
+
+def _known_agent(hass: HomeAssistant, data: dict[str, Any], agent: str, admin: bool = True) -> bool:
+    return bool(agent) and (agent in (data.get("providers") or {}) or agent in _assist_ids(hass, admin))
 
 
 def _send_provider(data: dict[str, Any], session: Session):
@@ -999,9 +1047,13 @@ class UiView(HomeAssistantView):
         user = _signed_in(request)
         runtime = _runtime(_hass(request))
         settings = runtime["settings"]
+        admin = bool(getattr(user, "is_admin", False))
         from .voice import overlay_tts_heavy, stt_fallback_engine
 
         fallback, fallback_name = stt_fallback_engine(_hass(request), settings)
+        default_agent = _default_agent(_hass(request), runtime)
+        if not admin and default_agent not in (runtime.get("providers") or {}):
+            default_agent = ""
         return self.json(
             {
                 "dictate": bool(settings.enable_dictate),
@@ -1014,11 +1066,14 @@ class UiView(HomeAssistantView):
                 "speak": bool(settings.speak_replies),
                 "tts_heavy": overlay_tts_heavy(_hass(request), settings.tts_engine),
                 "tts_natural": bool(getattr(settings, "tts_natural", True)),
-                "change_history": bool(getattr(settings, "change_history", True)),
-                "track_usage": bool(getattr(settings, "track_usage", True)),
-                "show_chat_usage": bool(getattr(settings, "show_chat_usage", True)),
+                # Change History, Usage and costs are for administrators: the page hides their buttons.
+                "change_history": admin and bool(getattr(settings, "change_history", True)),
+                "track_usage": admin and bool(getattr(settings, "track_usage", True)),
+                "show_chat_usage": admin and bool(getattr(settings, "show_chat_usage", True)),
+                # Tells the page this user's chat is read-only (house_read.py).
+                "read_only": not admin,
                 "ui_theme": ui_theme_of(getattr(settings, "ui_theme", "standard")),
-                "default_agent": _default_agent(_hass(request), runtime),
+                "default_agent": default_agent,
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
                 # The "Continue in a new chat" button under every finished reply (new_chat.js).
                 "new_chat_button": bool(getattr(settings, "new_chat_button", True)),
@@ -1091,7 +1146,9 @@ class ProvidersView(HomeAssistantView):
             row = item.info.as_dict()
             row["kind"] = getattr(item, "kind", "api")
             rows.append(resolve_row(row, item, credentials))
-        rows.extend(list_assist_agents(hass))
+        if _is_admin(request):
+            # Home Assistant's own conversation agents: administrators only (_assist_ids).
+            rows.extend(list_assist_agents(hass))
         return self.json(rows)
 
 
@@ -1161,7 +1218,8 @@ async def _create_chat(hass: HomeAssistant, request: web.Request, provider: str,
     """A new empty chat of this user with that agent (or the default one) and model."""
     data = _runtime(hass)
     providers = data.get("providers") or {}
-    known_assist = assist_agent_ids(hass)
+    admin = _is_admin(request)
+    known_assist = _assist_ids(hass, admin)
     provider = provider or _default_agent(hass, data)
     if provider not in providers and provider not in known_assist:
         provider = next((item.info.id for item in providers.values() if item.info.available), "")
@@ -1224,6 +1282,9 @@ class SessionView(HomeAssistantView):
         if payload is None:
             raise web.HTTPNotFound(text=CHAT_GONE)
         session, messages, has_older, cursor, has_activity, approvals = payload
+        if not _is_admin(request):
+            # Change History and approval cards are for administrators (a read-only chat has neither).
+            has_activity, approvals = False, []
         pending = False
         lock = _runtime(hass).get("locks", {}).get(session.id)
         if lock is not None:
@@ -1268,7 +1329,7 @@ class SessionView(HomeAssistantView):
         agent = str(body.get("provider") or body.get("agent") or "").strip()
         if agent or "model" in body:
             data = _runtime(hass)
-            if agent and not _known_agent(hass, data, agent):
+            if agent and not _known_agent(hass, data, agent, _is_admin(request)):
                 raise web.HTTPBadRequest(text="Unknown agent.")
             agent = agent or session.provider
             # A model belongs to its agent: switching agents falls back to that agent's own model.
@@ -1335,6 +1396,14 @@ async def cancel_chat_job(data: dict[str, Any], session_id: str) -> bool:
 
 def _is_admin(request: web.Request) -> bool:
     return bool(getattr(request.get("hass_user"), "is_admin", False))
+
+
+def _admin_only(request: web.Request, what: str) -> str:
+    """The signed-in administrator's id. 401 without a user, 403 for everyone else."""
+    _signed_in(request)
+    if not _is_admin(request):
+        raise web.HTTPForbidden(text=f"{what} is for administrators.")
+    return _user_id(request)
 
 
 async def _json_body(request: web.Request) -> dict[str, Any]:
@@ -1791,7 +1860,10 @@ class ChatView(HomeAssistantView):
     ) -> asyncio.Task:
         requested = str(body.get("agent") or body.get("provider") or session.provider)
         providers = data.get("providers") or {}
-        known_assist = assist_agent_ids(hass)
+        # A user who is not an administrator chats read-only (house_read.py). Home Assistant's own
+        # conversation agents act on their own (they switch devices), so such a chat never uses them.
+        read_only = not admin
+        known_assist = _assist_ids(hass, admin)
         model = session.model
         if requested and (requested in providers or requested in known_assist) and requested != session.provider:
             await hass.async_add_executor_job(store.set_provider, user_id, session.id, requested)
@@ -1969,6 +2041,7 @@ class ChatView(HomeAssistantView):
                     token_mode=provider_token_mode(prov),
                     runtime_provider=str(getattr(prov, "kind", "") or "cursor"),
                     title=first_turn_title and prov is provider,
+                    **({"read_only": True} if read_only else {}),
                 ):
                     yield event
                 return
@@ -1987,6 +2060,7 @@ class ChatView(HomeAssistantView):
                 admin=admin,
                 force_tools=not images and not files and wants_house_tools(message),
                 **(await _activity_kwargs(hass, prov, user_id, session.id, access_token)),
+                **({"read_only": True} if read_only else {}),
             ):
                 yield event
 
@@ -2196,7 +2270,7 @@ class ChatView(HomeAssistantView):
                                 event=event,
                                 origin="chat",
                             )
-                            if worker is None:
+                            if worker is None or read_only:
                                 continue
                             event = worker
                         elif kind == "usage":
@@ -2216,6 +2290,9 @@ class ChatView(HomeAssistantView):
                                 usage=billed,
                                 origin="chat",
                             )
+                            if read_only:
+                                # Recorded for the administrator's Usage page; costs are not shown here.
+                                continue
                         elif kind == "steer":
                             # Taken by the agent at a tool boundary: now part of the chat.
                             item = _SteerRow(str(event.get("id") or ""), str(event.get("text") or ""))
@@ -2887,10 +2964,18 @@ class SpeakView(HomeAssistantView):
         language = str(body.get("language") or "")
         from .usage_record import tts_usage_scope
 
+        user_id = _user_id(request)
+        session_id = str(body.get("session_id") or "").strip()[:80]
+        if session_id:
+            store = _runtime(_hass(request)).get("store")
+            owned = await _hass(request).async_add_executor_job(store.get_session, user_id, session_id) if store else None
+            if owned is None:
+                # Never booked on another user's chat.
+                session_id = ""
         try:
             with tts_usage_scope(
-                user_id=_user_id(request),
-                session_id=str(body.get("session_id") or ""),
+                user_id=user_id,
+                session_id=session_id,
             ):
                 data, mime = await async_speak(
                     _hass(request),
@@ -3092,7 +3177,7 @@ class ChatsMcpView(HomeAssistantView):
         from .chat_tools import READ_TOOL, ChatsClient
 
         store: Store = _runtime(hass)["store"]
-        client = ChatsClient(hass, store, user_id, str(request.query.get("session") or ""))
+        client = ChatsClient(hass, store, user_id, str(request.query.get("session") or ""), admin=_is_admin(request))
         if method.startswith("notifications/"):
             return web.Response(status=202)
         if method == "initialize":
@@ -3116,6 +3201,64 @@ class ChatsMcpView(HomeAssistantView):
             text = payload.get("text") if isinstance(payload, dict) and payload.get("text") else None
             content = text or json.dumps(payload, ensure_ascii=False)
             result = {"content": [{"type": "text", "text": content}], "structuredContent": payload}
+        elif method == "ping":
+            result = {}
+        else:
+            return web.json_response(
+                {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}},
+                status=200,
+            )
+        if req_id is None:
+            return web.Response(status=202)
+        return web.json_response({"jsonrpc": "2.0", "id": req_id, "result": result})
+
+
+class HouseReadMcpView(HomeAssistantView):
+    """Home Assistant's read-only tools over MCP, for the Runtime agents of a non-admin chat.
+
+    Runs with the caller's own login and context (house_read.py); a tool that does not only read is
+    neither listed nor callable.
+    """
+
+    url = "/api/ai_workspace/house/mcp"
+    name = "api:ai_workspace:house:mcp"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = _hass(request)
+        user_id = _user_id(request)
+        try:
+            body = await request.json()
+        except json.JSONDecodeError:
+            return web.json_response(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+                status=400,
+            )
+        if not isinstance(body, dict):
+            return web.json_response(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}},
+                status=400,
+            )
+        req_id = body.get("id")
+        method = str(body.get("method") or "")
+        params = body.get("params") if isinstance(body.get("params"), dict) else {}
+        from .house_read import HouseReadClient
+
+        client = HouseReadClient(hass, user_id)
+        if method.startswith("notifications/"):
+            return web.Response(status=202)
+        if method == "initialize":
+            result = {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "ai-workspace-home-assistant-read", "version": "1"},
+            }
+        elif method == "tools/list":
+            result = {"tools": await client.list_tools()}
+        elif method == "tools/call":
+            name = str(params.get("name") or "")
+            arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            result = await client.call_tool(name, arguments)
         elif method == "ping":
             result = {}
         else:
@@ -3231,8 +3374,8 @@ class ActivityView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         hass = _hass(request)
         store: Store = _runtime(hass)["store"]
-        user_id = _user_id(request)
-        admin = _is_admin(request)
+        user_id = _admin_only(request, "Change History")
+        admin = True
         rows = await hass.async_add_executor_job(lambda: store.list_activity(user_id, admin=admin))
         titles = await hass.async_add_executor_job(store.session_titles, [row.session_id for row in rows])
         settings = _runtime(hass).get("settings")
@@ -3389,7 +3532,9 @@ class UsageView(HomeAssistantView):
     requires_auth = True
 
     async def get(self, request: web.Request) -> web.Response:
-        owner = "" if _is_admin(request) else _user_id(request)
+        # Usage and costs of every user: administrators only (the page hides the button for others).
+        _admin_only(request, "Usage")
+        owner = ""
         hass = _hass(request)
         store: Store = _runtime(hass)["store"]
         session_id = str(request.query.get("session_id") or "").strip()
@@ -3438,6 +3583,7 @@ def register_views(hass: HomeAssistant) -> None:
     hass.http.register_view(CatalogMcpView)
     hass.http.register_view(NotesMcpView)
     hass.http.register_view(ChatsMcpView)
+    hass.http.register_view(HouseReadMcpView)
     hass.http.register_view(ActivityView)
     hass.http.register_view(ActivityRollbackView)
     hass.http.register_view(McpProxyView)

@@ -379,9 +379,13 @@ def test_save_modes_get_a_smaller_excerpt() -> None:
     assert sizes == sorted(sizes, reverse=True) and sizes[0] > sizes[-1]
 
 
-def test_neighbor_phrase_reads_the_last_updated_chat() -> None:
+def test_other_chat_without_a_title_gets_no_excerpt() -> None:
+    # 1.6.8: only a named title picks a chat; "the other chat" alone is no longer a guess at the
+    # most recent one (the agent can still use list_chats / read_chat).
     scope = _scope()
-    note, chats = scope.other_chat_context(_store(), "u1", "current", "Was stand im anderen Chat?")
+    assert scope.other_chat_context(_store(), "u1", "current", "Was stand im anderen Chat?") == ("", [])
+    assert scope.other_chat_context(_store(), "u1", "current", "Fass den vorigen Chat zusammen") == ("", [])
+    note, chats = scope.other_chat_context(_store(), "u1", "current", "Was stand im anderen Chat Börse Tabelle?")
     assert chats == [{"id": "boerse", "title": "Börse Tabelle"}]
     assert "| Aktie | Kurs |" in note
 
