@@ -109,6 +109,7 @@ from .http import register_views
 from .mcp_config import mcp_servers_from_saved
 from .mcp_resolve import async_resolve_mcp_url, infer_mcp_kind
 from .models import Settings
+from .panel_options import safe_area_kwargs
 from . import yaml_config
 from .yaml_config import YAML_STORAGE, async_apply_yaml
 
@@ -576,6 +577,7 @@ async def _register_frontend(hass: HomeAssistant, settings: Settings) -> None:
         module_url=PANEL_JS,
         embed_iframe=False,
         require_admin=True,
+        **safe_area_kwargs(panel_custom.async_register_panel),
     )
     _set_overlay_js(hass, settings.enable_overlay)
 

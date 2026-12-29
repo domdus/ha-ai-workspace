@@ -2,6 +2,11 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.7b2
+
+- **No empty band below the status bar in the AI Workspace panel on phones** (Android Companion app, also iOS). Home Assistant 2026.9 and newer pads every custom panel by the safe-area insets unless the panel opts out; AI Workspace draws its toolbar with Home Assistant's own `ha-top-app-bar-fixed`, which already pads by the inset like a dashboard, so the inset was applied twice (top, and at the bottom below the composer). The panel is now registered with `handle_safe_area` on Home Assistant versions that know the option; older versions are unchanged. Desktop and the overlay drawer are not affected.
+- Runtime unchanged (1.6.7b1); no App update.
+
 ## 1.6.7b1
 
 - **Plan limits in the chat header: every window has its own color.** "5h 0% · W 67%" colored both values yellow (the chip took the higher window's color); now 5h, W and the model weeks are each green, yellow (from 60 %) or red (from 85 %) by their own percentage, as on the Usage page bars.
