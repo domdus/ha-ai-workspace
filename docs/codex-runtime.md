@@ -23,7 +23,7 @@ Order, first one found wins:
 3. Runtime address and password: the same as for Cursor agents. Leave the address empty when the form says **Runtime found**.
 4. **OpenAI API key**: optional. Leave it empty and sign in on the next step instead.
 5. **Model**: empty uses Codex's default model for your account. Or type one Codex offers (for example `gpt-5.5-codex`).
-6. **Effort**: Fast, High, and High fast map to Codex's low, high, and medium reasoning effort.
+6. **Effort**: Minimal, Low, Medium, High, Extra high and Max go to Codex as the turn's reasoning effort (`model_reasoning_effort`). The chat's **Effort** picker offers exactly what Codex lists for the model (`supportedReasoningEfforts`, Runtime 1.6.8b2 or newer). The older choices Fast and High fast map to low and medium.
 7. Submit. The **Codex account** step shows whether the runtime is signed in.
 
 Speech-to-text and text-to-speech are not offered on a Codex agent: they need an OpenAI API key in Home Assistant. Use a separate OpenAI cloud agent for voice.

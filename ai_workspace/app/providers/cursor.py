@@ -532,18 +532,50 @@ def _model_id(value: Any) -> str:
     return str(value).strip()
 
 
+# The chat's Effort picker (1.6.8b2). "high" keeps its older meaning (not fast, high effort).
+EFFORT_LEVELS = frozenset({"minimal", "low", "medium", "xhigh", "max"})
+# Cursor's model list names the parameter that carries the effort (model id -> parameter id).
+EFFORT_PARAMS: dict[str, str] = {}
+_EFFORT_PARAM_IDS = ("effort", "reasoning_effort", "reasoning", "thinking_effort")
+
+
+def model_efforts(item: Any) -> tuple[str, list[str]]:
+    """(parameter id, levels) of a Cursor model's effort parameter; ("", []) when it has none."""
+    for param in getattr(item, "parameters", None) or []:
+        ident = str(getattr(param, "id", "") or "").strip()
+        if ident.lower() not in _EFFORT_PARAM_IDS:
+            continue
+        levels: list[str] = []
+        for value in getattr(param, "values", None) or []:
+            level = str(getattr(value, "value", value) or "").strip().lower()
+            if level in EFFORT_LEVELS | {"high"} and level not in levels:
+                levels.append(level)
+        return ident, levels
+    return "", []
+
+
 def _sdk_model(ident: str, effort: str = "") -> Any:
     name = (ident or "").strip()
     if not name:
         return None
-    effort = (effort or "").strip()
+    effort = (effort or "").strip().lower()
     composer = name.lower() in {"composer-2.5", "composer-2"}
     if not composer and not effort:
         return name
+    param = EFFORT_PARAMS.get(name, "effort")
+    if effort in EFFORT_LEVELS:
+        # A level from the Effort picker: the model's own effort parameter; Composer stays fast.
+        params = [{"id": "fast", "value": "true"}] if composer else []
+        params.append({"id": param, "value": effort})
+        return _selection(name, params)
     fast = "false" if effort == "high" else "true"
     params = [{"id": "fast", "value": fast}]
     if effort in {"high", "high_fast"}:
-        params.append({"id": "effort", "value": "high"})
+        params.append({"id": param, "value": "high"})
+    return _selection(name, params)
+
+
+def _selection(name: str, params: list[dict[str, str]]) -> Any:
     model_id = name
     try:
         from cursor_sdk import ModelParameterValue, ModelSelection

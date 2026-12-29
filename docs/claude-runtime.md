@@ -49,7 +49,7 @@ Claude Code refreshes its own login. If it ends anyway (revoked in your Claude a
 3. Runtime address and password: the same as for Cursor agents. Leave the address empty when the form says **Runtime found**.
 4. **Anthropic API key**: optional. Leave it empty to use your Claude plan through **Sign in with Claude plan** on the next step.
 5. **Model**: an Anthropic model id such as `claude-sonnet-5-5`. Empty uses `CLAUDE_MODEL` on a Docker runtime, or Claude Sonnet.
-6. **Effort**: Fast, High, and High fast map to Claude Code's low, high, and medium effort. Default lets Claude decide.
+6. **Effort**: Low, Medium, High, Extra high and Max are Claude Code's own levels (`effort` of the Claude Agent SDK; Minimal counts as Low). Opus 4.7 and newer and every 5.x model take all five, Opus and Sonnet 4.6 everything but Extra high, Opus 4.5 Low to High, Haiku none. The older choices Fast, High fast map to low and medium. Default lets Claude decide. Each chat can override it with the **Effort** picker under the prompt (Runtime 1.6.8b2 or newer).
 7. Submit. The **Claude account** step shows whether the runtime has a Claude credential and where it comes from.
 
 Turning the switch off again makes it a cloud Claude agent, which needs an Anthropic API key. Effort works for both. Claude SDK agents from 1.6.0b1 and b2 become Claude (Anthropic) agents with the switch on when the integration loads; nothing else about them changes. In YAML, `provider: claude` is still a Claude SDK agent.

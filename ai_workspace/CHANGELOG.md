@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.8b2
+
+- Reasoning effort per chat: turns take the levels `minimal`, `low`, `medium`, `high`, `xhigh`, `max` in `effort` (next to the older `fast`, `high`, `high_fast`, unchanged).
+  - Claude (Claude Agent SDK `effort`): low, medium, high, xhigh, max; minimal is sent as low.
+  - Codex: the level goes to the turn as its reasoning effort. `GET /api/models/codex` lists each model's `efforts` (from `supportedReasoningEfforts`) and marks the `default` model.
+  - Cursor: the level goes into the model's own effort parameter (Composer stays fast). `GET /api/models` lists each model's `efforts` from Cursor's model parameters.
+- Older integrations send only the old tokens and ignore the new fields.
+
 ## 1.6.7
 
 Everything from 1.6.7b1; code identical to 1.6.7b1.

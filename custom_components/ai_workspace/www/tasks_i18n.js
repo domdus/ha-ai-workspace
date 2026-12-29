@@ -1,6 +1,6 @@
 // Strings of the Tasks page. Every language has every key (tests/test_tasks_page.py checks it).
 const CACHE = new URL(import.meta.url).search;
-const { pickLanguage } = await import(`./i18n.js${CACHE}`);
+const { pickLanguage, I18N } = await import(`./i18n.js${CACHE}`);
 
 const KEYS = [
   "tasks", "tasks_intro", "tasks_new", "tasks_empty", "task_name", "task_prompt", "task_prompt_hint",
@@ -12,6 +12,7 @@ const KEYS = [
   "not_parsable", "run_started", "saved", "every_min", "every_h", "daily_at", "days_at", "load_failed",
   "task_edit_title", "delete_title", "task_unit", "notify_none", "field_required", "task_actions",
   "task_allow_web", "task_allow_web_hint", "task_allow_web_off",
+  "task_effort", "task_effort_default", "task_effort_hint",
 ];
 
 const VALUES = {
@@ -32,6 +33,7 @@ const VALUES = {
     "Unit", "None", "Required", "Task actions",
     "Allow web search", "Web search and page fetch only read: they need no Allow changes. No shell, no files.",
     "Off for this agent: turn on Allow internet in the agent's options.",
+    "Effort", "Agent default", "Moved to the nearest level the model supports; models without effort ignore it.",
   ],
   de: [
     "Aufgaben", "Prompts, die Agenten nach Zeitplan ausführen. Jede Aufgabe ist eine Home-Assistant-Automation mit dem Label AI Workspace.",
@@ -50,6 +52,7 @@ const VALUES = {
     "Einheit", "Keine", "Pflichtfeld", "Aufgabenaktionen",
     "Websuche erlauben", "Websuche und Seitenabruf lesen nur: dafür braucht es kein „Änderungen erlauben“. Keine Shell, keine Dateien.",
     "Für diesen Agenten aus: „Internet erlauben“ in den Optionen des Agenten einschalten.",
+    "Effort", "Standard des Agenten", "Wird auf die nächste Stufe gesetzt, die das Modell kann; Modelle ohne Effort ignorieren ihn.",
   ],
   fr: [
     "Tâches", "Des prompts que les agents exécutent selon un horaire. Chaque tâche est une automatisation Home Assistant avec l'étiquette AI Workspace.",
@@ -68,6 +71,7 @@ const VALUES = {
     "Unité", "Aucune", "Obligatoire", "Actions de la tâche",
     "Autoriser la recherche web", "La recherche web et la lecture de pages ne font que lire : pas besoin d'autoriser les modifications. Ni shell, ni fichiers.",
     "Désactivé pour cet agent : activez « Autoriser internet » dans les options de l'agent.",
+    "Effort", "Par défaut de l'agent", "Ramené au niveau le plus proche pris en charge par le modèle ; ignoré par les modèles sans effort.",
   ],
   es: [
     "Tareas", "Prompts que los agentes ejecutan según un horario. Cada tarea es una automatización de Home Assistant con la etiqueta AI Workspace.",
@@ -86,6 +90,7 @@ const VALUES = {
     "Unidad", "Ninguno", "Obligatorio", "Acciones de la tarea",
     "Permitir búsqueda web", "La búsqueda web y la lectura de páginas solo leen: no necesitan «Permitir cambios». Sin shell ni archivos.",
     "Desactivado para este agente: activa «Permitir internet» en las opciones del agente.",
+    "Esfuerzo", "Predeterminado del agente", "Se ajusta al nivel más cercano que admite el modelo; los modelos sin esfuerzo lo ignoran.",
   ],
   it: [
     "Attività", "Prompt che gli agenti eseguono a orari prestabiliti. Ogni attività è un'automazione di Home Assistant con l'etichetta AI Workspace.",
@@ -104,6 +109,7 @@ const VALUES = {
     "Unità", "Nessuno", "Obbligatorio", "Azioni dell'attività",
     "Consenti ricerca web", "Ricerca web e lettura delle pagine leggono soltanto: non serve «Consenti modifiche». Niente shell né file.",
     "Disattivato per questo agente: attiva «Consenti internet» nelle opzioni dell'agente.",
+    "Sforzo", "Predefinito dell'agente", "Portato al livello più vicino supportato dal modello; i modelli senza sforzo lo ignorano.",
   ],
   nl: [
     "Taken", "Prompts die agents volgens schema uitvoeren. Elke taak is een Home Assistant-automatisering met het label AI Workspace.",
@@ -122,6 +128,7 @@ const VALUES = {
     "Eenheid", "Geen", "Verplicht", "Taakacties",
     "Zoeken op het web toestaan", "Zoeken op het web en pagina's ophalen lezen alleen: daarvoor is \"Wijzigingen toestaan\" niet nodig. Geen shell, geen bestanden.",
     "Uit voor deze agent: zet \"Internet toestaan\" aan in de opties van de agent.",
+    "Inspanning", "Standaard van de agent", "Wordt het dichtstbijzijnde niveau dat het model ondersteunt; modellen zonder inspanning negeren het.",
   ],
   pl: [
     "Zadania", "Prompty, które agenci wykonują według harmonogramu. Każde zadanie to automatyzacja Home Assistant z etykietą AI Workspace.",
@@ -140,6 +147,7 @@ const VALUES = {
     "Jednostka", "Brak", "Wymagane", "Akcje zadania",
     "Zezwól na wyszukiwanie w sieci", "Wyszukiwanie w sieci i pobieranie stron tylko czytają: nie wymagają „Zezwól na zmiany”. Bez powłoki i plików.",
     "Wyłączone dla tego agenta: włącz „Zezwól na internet” w opcjach agenta.",
+    "Wysiłek", "Domyślny agenta", "Zmieniany na najbliższy poziom obsługiwany przez model; modele bez wysiłku go ignorują.",
   ],
   cs: [
     "Úlohy", "Prompty, které agenti spouštějí podle plánu. Každá úloha je automatizace Home Assistant se štítkem AI Workspace.",
@@ -158,6 +166,7 @@ const VALUES = {
     "Jednotka", "Žádný", "Povinné", "Akce úlohy",
     "Povolit vyhledávání na webu", "Vyhledávání na webu a načítání stránek jen čtou: nepotřebují „Povolit změny“. Žádný shell, žádné soubory.",
     "Pro tohoto agenta vypnuto: zapněte „Povolit internet“ v možnostech agenta.",
+    "Úsilí", "Výchozí agenta", "Upraví se na nejbližší úroveň, kterou model podporuje; modely bez úsilí ho ignorují.",
   ],
   sv: [
     "Uppgifter", "Prompter som agenter kör enligt schema. Varje uppgift är en Home Assistant-automation med etiketten AI Workspace.",
@@ -176,6 +185,7 @@ const VALUES = {
     "Enhet", "Ingen", "Obligatoriskt", "Uppgiftsåtgärder",
     "Tillåt webbsökning", "Webbsökning och sidhämtning läser bara: de kräver inte \"Tillåt ändringar\". Inget skal, inga filer.",
     "Av för den här agenten: slå på \"Tillåt internet\" i agentens alternativ.",
+    "Ansträngning", "Agentens standard", "Flyttas till närmaste nivå som modellen stöder; modeller utan ansträngning ignorerar den.",
   ],
   ru: [
     "Задачи", "Промпты, которые агенты выполняют по расписанию. Каждая задача — автоматизация Home Assistant с меткой AI Workspace.",
@@ -194,6 +204,7 @@ const VALUES = {
     "Единица", "Нет", "Обязательно", "Действия задачи",
     "Разрешить веб-поиск", "Веб-поиск и загрузка страниц только читают: «Разрешить изменения» для них не нужно. Без оболочки и файлов.",
     "Выключено для этого агента: включите «Разрешить интернет» в настройках агента.",
+    "Усилие", "По умолчанию агента", "Приводится к ближайшему уровню, который поддерживает модель; модели без усилия его игнорируют.",
   ],
   ko: [
     "작업", "에이전트가 일정에 따라 실행하는 프롬프트입니다. 각 작업은 AI Workspace 라벨이 붙은 Home Assistant 자동화입니다.",
@@ -212,6 +223,7 @@ const VALUES = {
     "단위", "없음", "필수", "작업 동작",
     "웹 검색 허용", "웹 검색과 페이지 가져오기는 읽기만 합니다: '변경 허용'이 필요 없습니다. 셸과 파일은 없습니다.",
     "이 에이전트에서는 꺼져 있습니다: 에이전트 옵션에서 '인터넷 허용'을 켜세요.",
+    "추론 강도", "에이전트 기본값", "모델이 지원하는 가장 가까운 단계로 조정되며, 추론 강도가 없는 모델은 무시합니다.",
   ],
   "zh-Hans": [
     "任务", "代理按计划运行的提示词。每个任务都是带有 AI Workspace 标签的 Home Assistant 自动化。",
@@ -230,6 +242,7 @@ const VALUES = {
     "单位", "无", "必填", "任务操作",
     "允许网页搜索", "网页搜索和获取页面只读取：不需要“允许更改”。没有 shell，没有文件。",
     "此智能体已关闭：请在智能体选项中开启“允许互联网”。",
+    "推理强度", "智能体默认", "会调整为模型支持的最接近级别；不支持推理强度的模型会忽略它。",
   ],
   "zh-Hant": [
     "任務", "代理依排程執行的提示詞。每個任務都是帶有 AI Workspace 標籤的 Home Assistant 自動化。",
@@ -248,6 +261,7 @@ const VALUES = {
     "單位", "無", "必填", "任務操作",
     "允許網頁搜尋", "網頁搜尋與擷取頁面只讀取：不需要「允許變更」。沒有 shell，沒有檔案。",
     "此代理已關閉：請在代理選項中開啟「允許網際網路」。",
+    "推理強度", "代理預設", "會調整為模型支援的最接近級別；不支援推理強度的模型會忽略它。",
   ],
   az: [
     "Tapşırıqlar", "Agentlərin cədvəl üzrə icra etdiyi promptlar. Hər tapşırıq AI Workspace etiketli Home Assistant avtomatlaşdırmasıdır.",
@@ -266,6 +280,7 @@ const VALUES = {
     "Vahid", "Heç biri", "Mütləqdir", "Tapşırıq əməliyyatları",
     "Veb axtarışına icazə ver", "Veb axtarışı və səhifə oxuma yalnız oxuyur: \"Dəyişikliklərə icazə ver\" lazım deyil. Shell və fayl yoxdur.",
     "Bu agent üçün bağlıdır: agentin seçimlərində \"İnternetə icazə ver\"i açın.",
+    "Səy", "Agentin standartı", "Modelin dəstəklədiyi ən yaxın səviyyəyə keçirilir; səysiz modellər onu nəzərə almır.",
   ],
   eo: [
     "Taskoj", "Promptiloj, kiujn agentoj rulas laŭ horaro. Ĉiu tasko estas aŭtomatigo de Home Assistant kun la etikedo AI Workspace.",
@@ -284,6 +299,7 @@ const VALUES = {
     "Unuo", "Neniu", "Deviga", "Taskaj agoj",
     "Permesi retserĉon", "Retserĉo kaj paĝopreno nur legas: ili ne bezonas \"Permesi ŝanĝojn\". Neniu ŝelo, neniuj dosieroj.",
     "Malŝaltita por ĉi tiu agento: ŝaltu \"Permesi interreton\" en la agentaj opcioj.",
+    "Peno", "Defaŭlto de la agento", "Movita al la plej proksima nivelo, kiun la modelo subtenas; modeloj sen peno ignoras ĝin.",
   ],
 };
 
@@ -293,7 +309,15 @@ export const TASK_I18N = Object.fromEntries(
 export const TASK_KEYS = KEYS;
 export const TASK_VALUE_COUNTS = Object.fromEntries(Object.entries(VALUES).map(([lang, values]) => [lang, values.length]));
 
+// Names of the effort levels: the chat's own strings (i18n.js), one translation for both pages.
+const EFFORT_KEYS = ["effort_minimal", "effort_low", "effort_medium", "effort_high", "effort_xhigh", "effort_max"];
+
+function effortNames(code) {
+  const chat = { ...(I18N.en || {}), ...(I18N[code] || {}) };
+  return Object.fromEntries(EFFORT_KEYS.map((key) => [key, chat[key] || key]));
+}
+
 export function taskStrings(lang) {
   const code = pickLanguage(lang);
-  return { ...TASK_I18N.en, ...(TASK_I18N[code] || {}) };
+  return { ...effortNames(code), ...TASK_I18N.en, ...(TASK_I18N[code] || {}) };
 }

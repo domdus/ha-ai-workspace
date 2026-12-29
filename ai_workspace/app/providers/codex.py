@@ -83,6 +83,8 @@ CONTEXT_BUDGET = 40_000
 _THREAD_GONE = ("no rollout found", "thread not found", "unknown thread", "no thread found")
 # AI Workspace effort choices (shared with Cursor) -> Codex reasoning efforts.
 _EFFORT = {"fast": "low", "high": "high", "high_fast": "medium"}
+# The chat's Effort picker (1.6.8b2): Codex's own reasoning efforts, as they are.
+_LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_-]")
 # Never wanted in a chat turn.
 _ALWAYS_OFF = {
@@ -116,7 +118,21 @@ def resolve_model(settings: Settings, model: str) -> str:
 
 
 def effort_for(effort: str) -> str | None:
-    return _EFFORT.get((effort or "").strip().lower())
+    value = (effort or "").strip().lower()
+    return _EFFORT.get(value) or (value if value in _LEVELS else None)
+
+
+def _efforts_of(item: Any) -> list[str]:
+    """Reasoning efforts a Codex model lists (supportedReasoningEfforts), on the common scale."""
+    found: list[str] = []
+    for option in getattr(item, "supported_reasoning_efforts", None) or []:
+        raw = getattr(option, "reasoning_effort", None)
+        if raw is None and isinstance(option, dict):
+            raw = option.get("reasoningEffort") or option.get("reasoning_effort")
+        value = str(getattr(raw, "value", raw) or "").strip().lower()
+        if value in _LEVELS and value not in found:
+            found.append(value)
+    return found
 
 
 def resolve_credential(settings: Settings, api_key: str = "") -> tuple[str, str]:
@@ -687,8 +703,14 @@ class CodexProvider:
             if kind in {"agent-api", "env-api"}:
                 await codex.login_api_key(key)
             listed = await asyncio.wait_for(codex.models(), 30)
+            # efforts / default: the chat's Effort picker offers what each model takes (1.6.8b2).
             return [
-                {"id": str(item.id), "name": str(getattr(item, "display_name", "") or item.id)}
+                {
+                    "id": str(item.id),
+                    "name": str(getattr(item, "display_name", "") or item.id),
+                    "efforts": _efforts_of(item),
+                    "default": bool(getattr(item, "is_default", False)),
+                }
                 for item in getattr(listed, "data", []) or []
                 if getattr(item, "id", "") and not getattr(item, "hidden", False)
             ]

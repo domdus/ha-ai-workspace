@@ -52,6 +52,7 @@ def test_schema_defaults() -> None:
         "prompt": "Anything open?",
         "task_name": "",
         "agent": "",
+        "effort": "",
         "chat": "none",
         "notify": "",
         "allow_changes": False,
@@ -84,7 +85,7 @@ def test_schema_task_chat_needs_name() -> None:
 def test_services_yaml_matches_schema_and_translations() -> None:
     services = yaml.safe_load((BASE / "services.yaml").read_text())
     fields = set(services["run_task"]["fields"])
-    assert fields == {"prompt", "task_name", "agent", "chat", "notify", "allow_changes", "allow_web", "timeout"}
+    assert fields == {"prompt", "task_name", "agent", "effort", "chat", "notify", "allow_changes", "allow_web", "timeout"}
     assert services["run_task"]["fields"]["prompt"]["required"] is True
     options = services["run_task"]["fields"]["chat"]["selector"]["select"]["options"]
     for path in sorted((BASE / "translations").glob("*.json")):
@@ -93,6 +94,8 @@ def test_services_yaml_matches_schema_and_translations() -> None:
         assert set(run["fields"]) == fields, path.stem
         assert all(run["fields"][name]["name"] for name in fields), path.stem
         assert set(found["selector"]["task_chat"]["options"]) == set(options), path.stem
+        effort = services["run_task"]["fields"]["effort"]["selector"]["select"]["options"]
+        assert set(effort) <= set(found["selector"]["effort"]["options"]), path.stem
 
 
 def test_service_names_are_translated() -> None:

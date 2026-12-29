@@ -103,10 +103,36 @@ def _agents(hass: HomeAssistant) -> list[dict[str, Any]]:
         info = getattr(provider, "info", None)
         if info is None:
             continue
-        found.append(
-            {"id": str(info.id), "label": str(info.title or info.label or info.id), "web": agent_web_allowed(provider)}
-        )
+        row = {"id": str(info.id), "label": str(info.title or info.label or info.id), "web": agent_web_allowed(provider)}
+        # Effort levels of the agent's own model; none (no field): the form hides the Effort field.
+        efforts = _efforts(hass, data, provider)
+        if efforts:
+            row["efforts"] = efforts
+        found.append(row)
     return found
+
+
+def _efforts(hass: HomeAssistant, data: dict[str, Any], provider: Any) -> list[str]:
+    from .http import _effort_choices
+
+    try:
+        return list((_effort_choices(hass, data, provider, []).get("efforts") or {}).get("", []))
+    except Exception:  # noqa: BLE001 - only a hint for the form
+        return []
+
+
+def _default_efforts(hass: HomeAssistant) -> list[str]:
+    """Effort levels of the agent a task without `agent` starts with."""
+    from .tasks import task_default_agent
+
+    data = hass.data.get(DOMAIN)
+    if not isinstance(data, dict):
+        return []
+    try:
+        agent = task_default_agent(hass, data)
+    except Exception:  # noqa: BLE001 - only a hint for the form
+        return []
+    return _efforts(hass, data, agent) if agent is not None else []
 
 
 def _default_web(hass: HomeAssistant) -> bool:
@@ -229,6 +255,7 @@ class TasksView(HomeAssistantView):
                 "tasks": task_rows(hass),
                 "agents": _agents(hass),
                 "default_web": _default_web(hass),
+                "default_efforts": _default_efforts(hass),
                 "notify": await _notify_targets(hass, _user_id(request)),
                 "label": TASK_LABEL,
             }

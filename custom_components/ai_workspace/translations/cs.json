@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
+              "effort_switcher": "Zobrazit volbu úsilí",
               "busy_input": "Zprávy během odpovědi",
               "approval_notify": "Oznámení o schválení",
               "job_followup": "Úlohy workeru se ozvou samy",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
+              "effort_switcher": "Ve výchozím stavu zapnuto. Přidá vedle volby agenta a modelu volbu úsilí, pokud engine a model podporují úsilí uvažování. Výchozí nic nenastavuje: platí úsilí agenta nebo výchozí nastavení modelu. Volba platí pro každý chat zvlášť.",
               "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
               "approval_notify": "Když úloha workeru čeká na vaše schválení a není otevřená žádná stránka AI Workspace: vypnuto (výchozí), oznámení Home Assistant, nebo oznámení plus push do companion aplikací.",
               "job_followup": "Ve výchozím stavu zapnuto. Když úloha workeru, kterou tento chat spustil na pozadí, skončí nebo čeká na nové schválení, chat dostane krátké upozornění a agent sám podá zprávu. Není třeba psát \"Status\". Běžící odpověď se nikdy nepřeruší; upozornění počká, až skončí.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Výchozí agent",
               "model_switcher": "Zobrazit výběr modelu",
+              "effort_switcher": "Zobrazit volbu úsilí",
               "busy_input": "Zprávy během odpovědi",
               "approval_notify": "Oznámení o schválení",
               "job_followup": "Úlohy workeru se ozvou samy",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent, se kterým začíná nový chat. Každý chat si pamatuje agenta (a model), kterého naposledy použil. Naposledy použitý: agent, kterého jste v tomto prohlížeči vybrali naposledy. Když je záložní agent zapnutý, rozhoduje jeho seznam agentů.",
               "model_switcher": "Ve výchozím stavu vypnuto. Přidá vedle výběru agenta výběr modelu, aby chat mohl použít jiný model stejného agenta. Model agenta zůstává výchozí.",
+              "effort_switcher": "Ve výchozím stavu zapnuto. Přidá vedle volby agenta a modelu volbu úsilí, pokud engine a model podporují úsilí uvažování. Výchozí nic nenastavuje: platí úsilí agenta nebo výchozí nastavení modelu. Volba platí pro každý chat zvlášť.",
               "busy_input": "Fronta (výchozí): zpráva odeslaná, zatímco agent ještě odpovídá, odejde po dokončení odpovědi. Řízení: vstoupí do běžící odpovědi po aktuálním kroku agenta (běžící volání nástroje se nikdy nepřeruší, z odpovědi se nic neztratí). Pokud odpověď skončí dřív, zpráva se zařadí do fronty a odešle se jednou po ní.",
               "approval_notify": "Když úloha workeru čeká na vaše schválení a není otevřená žádná stránka AI Workspace: vypnuto (výchozí), oznámení Home Assistant, nebo oznámení plus push do companion aplikací.",
               "job_followup": "Ve výchozím stavu zapnuto. Když úloha workeru, kterou tento chat spustil na pozadí, skončí nebo čeká na nové schválení, chat dostane krátké upozornění a agent sám podá zprávu. Není třeba psát \"Status\". Běžící odpověď se nikdy nepřeruší; upozornění počká, až skončí.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Výchozí",
-        "fast": "Rychlé",
+        "minimal": "Minimální",
+        "low": "Nízké",
+        "medium": "Střední",
         "high": "Vysoké",
+        "xhigh": "Velmi vysoké",
+        "max": "Maximální",
+        "fast": "Rychlé",
         "high_fast": "Vysoké rychlé"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Id, název nebo entita konverzace agenta. Prázdné: výchozí agent; je-li nastaven na 'Naposledy použitý', první agent Runtime (Claude, Cursor, Codex). Přepnutí na jiné agenty jen při zapnuté záloze (Fallback)."
+        },
+        "effort": {
+          "name": "Úsilí",
+          "description": "Úsilí uvažování pro tento běh: minimal, low, medium, high, xhigh nebo max. Prázdné nebo default: úsilí agenta. Upraví se na nejbližší úroveň, kterou model podporuje; modely bez úsilí ho ignorují."
         },
         "chat": {
           "name": "Chat",

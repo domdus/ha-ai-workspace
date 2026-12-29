@@ -127,6 +127,34 @@ def rank_models(kind: str, configured: str, live: list[str], today=None) -> list
     return [*([configured] if configured else []), *picks, *rest, *late]
 
 
+_EFFORTS = f"{DOMAIN}_model_efforts"
+
+
+def _note_efforts(hass: HomeAssistant, kind: str, rows: Any) -> None:
+    """Effort levels a Runtime engine reported per model (Runtime 1.6.8b2+: "efforts" on each row).
+
+    The Codex row marked "default" also counts for an empty model (Codex's own default).
+    """
+    if not isinstance(rows, list):
+        return
+    book: dict = hass.data.setdefault(_EFFORTS, {})
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("efforts"), list):
+            continue
+        ident = str(row.get("id") or "").strip()
+        levels = [str(item or "").strip().lower() for item in row["efforts"] if str(item or "").strip()]
+        if ident:
+            book[(kind, ident)] = levels
+        if row.get("default"):
+            book[(kind, "")] = levels
+
+
+def live_efforts(hass: HomeAssistant, kind: str, model: str) -> list[str] | None:
+    """What the engine itself said about a model's effort levels; None when it said nothing."""
+    found = (hass.data.get(_EFFORTS) or {}).get((kind, str(model or "").strip()))
+    return list(found) if found is not None else None
+
+
 def _natural(name: str) -> list:
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
 
@@ -217,7 +245,9 @@ async def async_cursor_models(hass: HomeAssistant, api_key: str = "") -> list[st
         headers["X-Cursor-Api-Key"] = key
 
     async def fetch() -> list[str]:
-        return _ids(await _get_json(hass, f"{base}/api/models", headers))
+        rows = await _get_json(hass, f"{base}/api/models", headers)
+        _note_efforts(hass, MODE_CURSOR, rows)
+        return _ids(rows)
 
     return await _cached(hass, _tag(MODE_CURSOR, base, key), fetch)
 
@@ -237,7 +267,9 @@ async def async_codex_models(hass: HomeAssistant, api_key: str = "") -> list[str
         headers["X-OpenAI-Api-Key"] = key
 
     async def fetch() -> list[str]:
-        return _ids(await _get_json(hass, f"{base}/api/models/codex", headers))
+        rows = await _get_json(hass, f"{base}/api/models/codex", headers)
+        _note_efforts(hass, MODE_CODEX, rows)
+        return _ids(rows)
 
     return await _cached(hass, _tag(MODE_CODEX, base, key), fetch)
 

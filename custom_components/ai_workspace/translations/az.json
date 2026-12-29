@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Standart agent",
               "model_switcher": "Model seçicisini göstər",
+              "effort_switcher": "Səy seçimini göstər",
               "busy_input": "Cavab gedərkən mesajlar",
               "approval_notify": "Təsdiq bildirişi",
               "job_followup": "Worker işləri özləri xəbər verir",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Yeni söhbətin başladığı agent. Hər söhbət sonuncu dəfə istifadə etdiyi agenti (və modeli) yadda saxlayır. Son istifadə olunan: bu brauzerdə ən son seçdiyiniz agent. Ehtiyat agent aktiv olanda onun agent siyahısı qərar verir.",
               "model_switcher": "Standart olaraq söndürülüb. Agent seçicisinin yanına model seçicisi əlavə edir ki, söhbət eyni agentin başqa modelindən istifadə edə bilsin. Agentin öz modeli standart qalır.",
+              "effort_switcher": "Standart olaraq açıqdır. Mühərrik və model düşünmə səyini dəstəklədikdə agent və model seçiminin yanında səy seçimi əlavə edir. Standart heç nə təyin etmir: agentin öz səyi və ya modelin standartı tətbiq olunur. Seçim hər söhbət üçün saxlanılır.",
               "busy_input": "Növbə (standart): agent hələ cavab verərkən göndərdiyiniz mesaj cavab bitəndə göndərilir. İstiqamətləndir: mesaj agentin cari addımından sonra gedən cavaba daxil olur (işləyən alət çağırışı heç vaxt kəsilmir, cavabdan heç nə itmir). Cavab əvvəl bitərsə, mesaj növbəyə düşür və ondan sonra bir dəfə göndərilir.",
               "approval_notify": "Worker işi təsdiqinizi gözləyəndə və heç bir AI Workspace səhifəsi açıq olmayanda: söndürülüb (standart), Home Assistant bildirişi və ya bildiriş üstəgəl companion tətbiqlərinə push.",
               "job_followup": "Standart olaraq açıqdır. Bu çatın arxa planda başlatdığı worker işi bitəndə və ya yeni təsdiq gözləyəndə çata qısa bildiriş gəlir və agent özü məlumat verir. \"Status\" yazmağa ehtiyac yoxdur. Davam edən cavab heç vaxt kəsilmir; bildiriş o bitənə qədər gözləyir.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Standart agent",
               "model_switcher": "Model seçicisini göstər",
+              "effort_switcher": "Səy seçimini göstər",
               "busy_input": "Cavab gedərkən mesajlar",
               "approval_notify": "Təsdiq bildirişi",
               "job_followup": "Worker işləri özləri xəbər verir",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Yeni söhbətin başladığı agent. Hər söhbət sonuncu dəfə istifadə etdiyi agenti (və modeli) yadda saxlayır. Son istifadə olunan: bu brauzerdə ən son seçdiyiniz agent. Ehtiyat agent aktiv olanda onun agent siyahısı qərar verir.",
               "model_switcher": "Standart olaraq söndürülüb. Agent seçicisinin yanına model seçicisi əlavə edir ki, söhbət eyni agentin başqa modelindən istifadə edə bilsin. Agentin öz modeli standart qalır.",
+              "effort_switcher": "Standart olaraq açıqdır. Mühərrik və model düşünmə səyini dəstəklədikdə agent və model seçiminin yanında səy seçimi əlavə edir. Standart heç nə təyin etmir: agentin öz səyi və ya modelin standartı tətbiq olunur. Seçim hər söhbət üçün saxlanılır.",
               "busy_input": "Növbə (standart): agent hələ cavab verərkən göndərdiyiniz mesaj cavab bitəndə göndərilir. İstiqamətləndir: mesaj agentin cari addımından sonra gedən cavaba daxil olur (işləyən alət çağırışı heç vaxt kəsilmir, cavabdan heç nə itmir). Cavab əvvəl bitərsə, mesaj növbəyə düşür və ondan sonra bir dəfə göndərilir.",
               "approval_notify": "Worker işi təsdiqinizi gözləyəndə və heç bir AI Workspace səhifəsi açıq olmayanda: söndürülüb (standart), Home Assistant bildirişi və ya bildiriş üstəgəl companion tətbiqlərinə push.",
               "job_followup": "Standart olaraq açıqdır. Bu çatın arxa planda başlatdığı worker işi bitəndə və ya yeni təsdiq gözləyəndə çata qısa bildiriş gəlir və agent özü məlumat verir. \"Status\" yazmağa ehtiyac yoxdur. Davam edən cavab heç vaxt kəsilmir; bildiriş o bitənə qədər gözləyir.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Defolt",
-        "fast": "Sürətli",
+        "minimal": "Minimal",
+        "low": "Aşağı",
+        "medium": "Orta",
         "high": "Yüksək",
+        "xhigh": "Çox yüksək",
+        "max": "Maksimum",
+        "fast": "Sürətli",
         "high_fast": "Yüksək sürətli"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Agentin id-si, adı və ya söhbət obyekti. Boş: standart agent; o 'Son istifadə olunan' olaraq qurulubsa, ilk Runtime agenti (Claude, Cursor, Codex). Digər agentlərə keçid yalnız ehtiyat (Fallback) aktiv olduqda."
+        },
+        "effort": {
+          "name": "Səy",
+          "description": "Bu icra üçün düşünmə səyi: minimal, low, medium, high, xhigh və ya max. Boş və ya default: agentin öz səyi. Modelin dəstəklədiyi ən yaxın səviyyəyə keçirilir; səysiz modellər onu nəzərə almır."
         },
         "chat": {
           "name": "Söhbət",

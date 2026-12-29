@@ -118,6 +118,8 @@ def context_tokens(message: Any) -> int:
 
 
 _EFFORT = {"fast": "low", "high": "high", "high_fast": "medium"}
+# The chat's Effort picker (1.6.8b2): the SDK's own levels; Claude has no minimal, low is its lowest.
+_LEVELS = {"minimal": "low", "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"}
 
 
 def _claude_session_id(agent_id: str | None) -> str | None:
@@ -252,7 +254,8 @@ def resolve_model(settings: Settings, model: str = "") -> str:
 
 
 def sdk_effort(effort: str) -> str | None:
-    return _EFFORT.get((effort or "").strip())
+    value = (effort or "").strip().lower()
+    return _EFFORT.get(value) or _LEVELS.get(value)
 
 
 def mcp_for_sdk(servers: dict) -> dict[str, dict[str, Any]]:

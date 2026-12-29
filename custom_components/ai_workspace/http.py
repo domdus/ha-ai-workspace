@@ -117,6 +117,7 @@ def _session_dict(session: Session) -> dict:
         "title": session.title,
         "agent_id": session.agent_id,
         "model": session.model,
+        "effort": str(getattr(session, "effort", "") or ""),
         "created_at": session.created_at,
         "updated_at": session.updated_at,
         "pinned": bool(getattr(session, "pinned", False)),
@@ -804,13 +805,16 @@ async def async_agent_events(
     admin: bool = True,
     force_tools: bool = False,
     tool_policy: dict | None = None,
+    effort: str = "",
 ) -> AsyncIterator[dict]:
     """Run one turn for Assist or any caller that is not an HTTP chat request.
 
     tool_policy: limits of an agent task run (task_guard), enforced by the cloud agent's tool loop or
-    the Runtime's MCP proxy.
+    the Runtime's MCP proxy. effort: a level for this turn (a task's own effort), else the agent's.
     """
-    store: Store = _runtime(hass)["store"]
+    data = _runtime(hass)
+    store: Store = data["store"]
+    provider = _effort_provider(hass, data, provider, effort)
 
     def on_agent_id(agent_id: str) -> None:
         if session.agent_id != agent_id:
@@ -1075,6 +1079,8 @@ class UiView(HomeAssistantView):
                 "ui_theme": ui_theme_of(getattr(settings, "ui_theme", "standard")),
                 "default_agent": default_agent,
                 "model_switcher": bool(getattr(settings, "model_switcher", False)),
+                # The Effort picker under the prompt (shown only for engines and models with effort).
+                "effort_switcher": bool(getattr(settings, "effort_switcher", True)),
                 # The "Continue in a new chat" button under every finished reply (new_chat.js).
                 "new_chat_button": bool(getattr(settings, "new_chat_button", True)),
                 # Swipe on the composer between chats (chat_swipe.js).
@@ -1171,18 +1177,82 @@ class ModelsView(HomeAssistantView):
         if agent is None:
             return self.json({"agent_id": wanted, "default": "", "models": []})
         models = await async_agent_models(hass, agent)
-        info = getattr((data.get("providers") or {}).get(agent.id), "info", None)
+        provider = (data.get("providers") or {}).get(agent.id)
+        info = getattr(provider, "info", None)
         from .model_lifecycle import labels
 
+        default = getattr(info, "model", "") or (models[0] if models else "")
         return self.json(
             {
                 "agent_id": agent.id,
-                "default": getattr(info, "model", "") or (models[0] if models else ""),
+                "default": default,
                 "models": models,
                 # {model: {"state": "deprecated"|"retired", "date", "replacement"}}: marks in the picker.
                 "lifecycle": labels(models) if agent.mode != MODE_CURSOR else {},
+                # Effort picker: {model: [levels]} ("" = the agent's own model) and the agent's default level.
+                **_effort_choices(hass, data, provider, [default, *models]),
             }
         )
+
+
+def _effort_choices(hass: HomeAssistant, data: dict[str, Any], provider: Any, models: list[str]) -> dict[str, Any]:
+    """Levels the chat's Effort picker offers per model; none for a Runtime too old for them."""
+    from .effort import (
+        RUNTIME_KINDS,
+        levels_for,
+        normalize,
+        provider_effort,
+        provider_kind,
+        provider_model,
+        version_ok,
+    )
+    from .model_list import live_efforts
+
+    if provider is None:
+        return {"efforts": {}, "effort_default": ""}
+    kind = provider_kind(provider)
+    own = provider_model(provider)
+    old_runtime = kind in RUNTIME_KINDS and not version_ok(str(data.get("runtime_version") or ""))
+    efforts: dict[str, list[str]] = {}
+    for name in ["", *models]:
+        name = str(name or "").strip()
+        if name in efforts:
+            continue
+        model = name or own
+        live = live_efforts(hass, kind, model)
+        if live is None and not name and kind == "codex":
+            live = live_efforts(hass, kind, "")
+        efforts[name] = [] if old_runtime else levels_for(kind, model, live)
+    return {"efforts": efforts, "effort_default": normalize(provider_effort(provider))}
+
+
+def _chat_effort(data: dict[str, Any], session: Any) -> str:
+    """The chat's own effort level, "" when the picker is off or the chat follows the agent."""
+    from .effort import normalize
+
+    if not bool(getattr(data.get("settings"), "effort_switcher", True)):
+        return ""
+    return normalize(getattr(session, "effort", ""))
+
+
+def _effort_provider(hass: HomeAssistant, data: dict[str, Any], provider: Any, chat_effort: str) -> Any:
+    """The agent with the effort this turn sends (the chat's level, else the agent's own)."""
+    from .effort import provider_effort, provider_kind, provider_model, turn_effort, with_effort
+    from .model_list import live_efforts
+
+    if provider is None or not provider_kind(provider):
+        return provider
+    kind = provider_kind(provider)
+    model = provider_model(provider)
+    level = turn_effort(
+        kind,
+        model,
+        chat_effort,
+        provider_effort(provider),
+        runtime_version=str(data.get("runtime_version") or ""),
+        live=live_efforts(hass, kind, model),
+    )
+    return with_effort(provider, level)
 
 
 class SessionsView(HomeAssistantView):
@@ -1209,13 +1279,19 @@ class SessionsView(HomeAssistantView):
         hass: HomeAssistant = _hass(request)
         body = await _json_body(request)
         session = await _create_chat(
-            hass, request, str(body.get("provider") or body.get("agent") or ""), str(body.get("model") or "")
+            hass,
+            request,
+            str(body.get("provider") or body.get("agent") or ""),
+            str(body.get("model") or ""),
+            str(body.get("effort") or ""),
         )
         return self.json(_session_dict(session), status_code=201)
 
 
-async def _create_chat(hass: HomeAssistant, request: web.Request, provider: str, model: str) -> Session:
-    """A new empty chat of this user with that agent (or the default one) and model."""
+async def _create_chat(
+    hass: HomeAssistant, request: web.Request, provider: str, model: str, effort: str = ""
+) -> Session:
+    """A new empty chat of this user with that agent (or the default one), model and effort."""
     data = _runtime(hass)
     providers = data.get("providers") or {}
     admin = _is_admin(request)
@@ -1242,6 +1318,10 @@ async def _create_chat(hass: HomeAssistant, request: web.Request, provider: str,
     model = await _offered_model(hass, data, provider, model)
     if model:
         session = await hass.async_add_executor_job(store.set_choice, user_id, session.id, provider, model) or session
+    from .effort import normalize
+
+    if normalize(effort):
+        session = await hass.async_add_executor_job(store.set_effort, user_id, session.id, normalize(effort)) or session
     await _prune_user_chats(hass, store, user_id, request)
     return session
 
@@ -1337,6 +1417,12 @@ class SessionView(HomeAssistantView):
             if agent == session.provider and "model" not in body:
                 model = session.model
             session = await hass.async_add_executor_job(store.set_choice, user_id, session_id, agent, model) or session
+        if "effort" in body:
+            from .effort import normalize
+
+            # "" or "default": Standard, the agent's own effort.
+            level = normalize(body.get("effort"))
+            session = await hass.async_add_executor_job(store.set_effort, user_id, session_id, level) or session
         return self.json(_session_dict(session))
 
     async def delete(self, request: web.Request, session_id: str) -> web.Response:
@@ -1879,6 +1965,14 @@ class ChatView(HomeAssistantView):
         if model != session.model:
             await hass.async_add_executor_job(store.set_choice, user_id, session.id, session.provider, model)
             session.model = model
+        if "effort" in body and bool(getattr(settings, "effort_switcher", True)):
+            from .effort import normalize
+
+            level = normalize(body.get("effort"))
+            if level != str(getattr(session, "effort", "") or ""):
+                await hass.async_add_executor_job(store.set_effort, user_id, session.id, level)
+                session.effort = level
+        chat_effort = _chat_effort(data, session)
         assist = session.provider in known_assist
         if not assist and any(
             getattr(item, "kind", "") in _RUNTIME_PROVIDER_KINDS and not item.info.available
@@ -2018,6 +2112,8 @@ class ChatView(HomeAssistantView):
 
         async def run_agent(prov, text: str, prior: str):
             """One agent's part of the turn: ``text`` is the message, ``prior`` the earlier chat."""
+            # The chat's effort, also for a fallback agent (moved to a level that agent's model takes).
+            prov = _effort_provider(hass, data, prov, chat_effort)
             if _is_runtime_provider(prov):
                 async for event in _runtime_chat(
                     hass,
@@ -2546,7 +2642,9 @@ class NewChatContinueView(HomeAssistantView):
                 raise web.HTTPNotFound(text="Suggestion not found.")
         if existing_id:
             return await self._existing(request, hass, store, user_id, source, row, existing_id, brief, body)
-        session = await _create_chat(hass, request, source.provider, source.model)
+        effort = str(getattr(source, "effort", "") or "")
+        # The new chat goes on with the effort of the one it continues.
+        session = await _create_chat(hass, request, source.provider, source.model, *((effort,) if effort else ()))
         await hass.async_add_executor_job(store.set_source, session.id, source.id)
         session.source_id = source.id
         started = False

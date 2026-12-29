@@ -53,11 +53,21 @@ _RUNTIME_KINDS = frozenset({"cursor", "claude", "codex"})
 _STATE_KEY = f"{DOMAIN}_tasks"
 _STORE_KEY = f"{DOMAIN}.tasks"
 
+# "" and "default" are the agent's own effort.
+EFFORT_CHOICES = ("", "default", "minimal", "low", "medium", "high", "xhigh", "max")
+
 STATUS_OK = "ok"
 STATUS_ERROR = "error"
 STATUS_TIMEOUT = "timeout"
 STATUS_BUSY = "busy"
 STATUS_RUNNING = "running"
+
+
+def _effort_value(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text not in EFFORT_CHOICES:
+        raise vol.Invalid(f"Unknown effort: {value}. Use one of: {', '.join(item for item in EFFORT_CHOICES if item)}.")
+    return text
 
 
 def _task_fields(value: dict[str, Any]) -> dict[str, Any]:
@@ -74,6 +84,8 @@ RUN_TASK_SCHEMA = vol.All(
             vol.Required("prompt"): cv.string,
             vol.Optional("task_name", default=""): cv.string,
             vol.Optional("agent", default=""): cv.string,
+            # Reasoning effort for this run (effort.LEVELS); empty or "default": the agent's own.
+            vol.Optional("effort", default=""): vol.All(cv.string, _effort_value),
             vol.Optional("chat", default=CHAT_NONE): vol.In([CHAT_NONE, CHAT_TASK]),
             vol.Optional("notify", default=""): cv.string,
             vol.Optional("allow_changes", default=False): cv.boolean,
@@ -87,6 +99,12 @@ RUN_TASK_SCHEMA = vol.All(
     ),
     _task_fields,
 )
+
+
+def normalize_effort(value: Any) -> str:
+    from .effort import normalize
+
+    return normalize(value)
 
 
 def task_key(name: str) -> str:
@@ -526,6 +544,7 @@ async def _one_turn(
     handoff: str,
     policy: dict[str, Any],
     usage: dict[str, Any],
+    effort: str = "",
 ) -> _Turn:
     from .conversation import _login_token
     from .error_text import public_error
@@ -555,6 +574,7 @@ async def _one_turn(
         admin=True,
         force_tools=True,
         tool_policy=policy,
+        **({"effort": effort} if effort else {}),
     ):
         kind = event.get("type")
         if kind == "text":
@@ -737,7 +757,20 @@ async def async_run_task(
         title = name or "Task"
         try:
             async with asyncio.timeout(int(params.get("timeout") or DEFAULT_TIMEOUT)):
-                await _run_chain(hass, data, chain, user_id, prompt, outbound, policy, keeps_chat, chat_id, title, result)
+                await _run_chain(
+                    hass,
+                    data,
+                    chain,
+                    user_id,
+                    prompt,
+                    outbound,
+                    policy,
+                    keeps_chat,
+                    chat_id,
+                    title,
+                    result,
+                    **({"effort": effort} if (effort := normalize_effort(params.get("effort"))) else {}),
+                )
             result.status = STATUS_OK if result.response and not result.error else STATUS_ERROR
         except TimeoutError:
             result.status = STATUS_TIMEOUT
@@ -790,7 +823,9 @@ async def _run_chain(
     chat_id: str,
     title: str,
     result: RunResult,
+    effort: str = "",
 ) -> None:
+    """effort: the task's level, for every agent of the chain (moved to a level its model takes)."""
     from .chat_scope import handoff_note
     from .const import provider_token_mode
     from .fallback import KIND_CONNECTION, Failure, TurnJournal, handoff_prompt
@@ -839,7 +874,17 @@ async def _run_chain(
                     )
                 await hass.async_add_executor_job(store.add_message, session.id, "user", prompt, "[]")
                 turn = await _one_turn(
-                    hass, data, provider, session, user_id, sent, prompt, handoff, policy, result.usage
+                    hass,
+                    data,
+                    provider,
+                    session,
+                    user_id,
+                    sent,
+                    prompt,
+                    handoff,
+                    policy,
+                    result.usage,
+                    **({"effort": effort} if effort else {}),
                 )
                 stored = list(turn.tools)
                 if turn.error:
@@ -1033,6 +1078,9 @@ def build_automation(form: dict[str, Any], existing: dict[str, Any] | None = Non
     agent = str(form.get("agent") or "").strip()
     if agent:
         data["agent"] = agent
+    effort = normalize_effort(form.get("effort"))
+    if effort:
+        data["effort"] = effort
     data["chat"] = CHAT_TASK if target in {TARGET_CHAT, TARGET_BOTH} else CHAT_NONE
     if target in {TARGET_PUSH, TARGET_BOTH}:
         data["notify"] = notify
@@ -1100,6 +1148,8 @@ def parse_automation(config: dict[str, Any] | None) -> dict[str, Any]:
             "task_name": str(data.get("task_name") or config.get("alias") or ""),
             "prompt": str(data.get("prompt") or ""),
             "agent": str(data.get("agent") or ""),
+            # Only when set: Standard (the agent's own) has no field.
+            **({"effort": effort} if (effort := normalize_effort(data.get("effort"))) else {}),
             "target": TARGET_BOTH if chat and notify else (TARGET_PUSH if notify else TARGET_CHAT),
             "notify": notify,
             "allow_changes": bool(data.get("allow_changes")),

@@ -116,6 +116,7 @@ class Settings:
     cross_chat: bool = False
     default_agent: str = ""
     model_switcher: bool = False
+    effort_switcher: bool = True
     busy_input: str = "queue"
     approval_notify: str = "off"
     # Background worker jobs of a chat report back by themselves (job_followup.py).

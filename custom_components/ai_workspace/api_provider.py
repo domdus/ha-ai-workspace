@@ -29,6 +29,7 @@ from .const import (
     API_ANTHROPIC,
     API_AZURE,
     API_COMPATIBLE,
+    API_DEEPSEEK,
     API_GEMINI,
     API_OLLAMA,
     API_OPENAI,
@@ -116,8 +117,9 @@ _BPS_NOTE = (
 )
 _WAIT = re.compile(r"try again in ([\d.]+)\s*(ms|s)", re.I)
 _ANTHROPIC_VERSION = "2023-06-01"
-_REASONING_EFFORT = {API_OPENAI, API_AZURE, API_GEMINI, API_XAI}
+_REASONING_EFFORT = {API_OPENAI, API_AZURE, API_GEMINI, API_XAI, API_DEEPSEEK}
 _EFFORT_KEYS = ("reasoning_effort", "reasoning", "output_config")
+EFFORT_LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 _CACHE_BODY_KEYS = ("cache_control", "prompt_cache_key", "prompt_cache_options", "prompt_cache_retention")
 _CACHE_MARK = {"type": "ephemeral"}
 _MCP_TTL = 600.0
@@ -963,13 +965,20 @@ class ApiProvider:
         }
 
     def _effort_body(self, payload: dict[str, Any]) -> None:
-        effort = (self.settings.effort or "").strip()
-        if not self._effort or effort not in {EFFORT_FAST, EFFORT_HIGH, EFFORT_HIGH_FAST}:
+        effort = (self.settings.effort or "").strip().lower()
+        if not self._effort or not effort:
             return
-        level = "low" if effort == EFFORT_FAST else "high"
+        if effort in {EFFORT_FAST, EFFORT_HIGH, EFFORT_HIGH_FAST}:
+            # The older agent choices: Fast is low, High and High fast are high.
+            level = "low" if effort == EFFORT_FAST else "high"
+        elif effort in EFFORT_LEVELS:
+            level = effort
+        else:
+            return
         provider = self.settings.api_provider
         if provider == API_ANTHROPIC:
-            payload["output_config"] = {"effort": level}
+            # Claude has no minimal: low is its lowest level.
+            payload["output_config"] = {"effort": "low" if level == "minimal" else level}
         elif provider == API_OPENROUTER:
             payload["reasoning"] = {"effort": level}
         elif provider in _REASONING_EFFORT:

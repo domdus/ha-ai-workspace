@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Standaardagent",
               "model_switcher": "Modelkeuze tonen",
+              "effort_switcher": "Inspanningskeuze tonen",
               "busy_input": "Berichten tijdens een antwoord",
               "approval_notify": "Melding bij goedkeuring",
               "job_followup": "Worker-jobs melden zich",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent waarmee een nieuwe chat begint. Elke chat onthoudt de agent (en het model) die het laatst is gebruikt. Laatst gebruikt: de agent die je het laatst in deze browser koos. Staat Fallback aan, dan beslist de agentlijst daarvan.",
               "model_switcher": "Standaard uit. Voegt naast de agentkeuze een modelkeuze toe, zodat een chat een ander model van dezelfde agent kan gebruiken. Het model van de agent blijft de standaard.",
+              "effort_switcher": "Standaard aan. Toont naast de agent- en modelkeuze een keuze voor de inspanning wanneer engine en model redeneerinspanning ondersteunen. Standaard stelt niets in: de inspanning van de agent of de standaard van het model geldt. De keuze geldt per chat.",
               "busy_input": "Wachtrij (standaard): een bericht dat je stuurt terwijl de agent nog antwoordt, gaat weg als het antwoord klaar is. Bijsturen: het gaat na de huidige stap van de agent in het lopende antwoord (een lopende toolaanroep wordt nooit afgebroken, er gaat niets van het antwoord verloren). Eindigt het antwoord eerder, dan komt het bericht in de wachtrij en wordt het daarna één keer verstuurd.",
               "approval_notify": "Als een worker-taak op je goedkeuring wacht en er geen AI Workspace-pagina open is: uit (standaard), een Home Assistant-melding, of een melding plus een push naar de companion-apps.",
               "job_followup": "Standaard aan. Als een worker-job die deze chat op de achtergrond startte klaar is of op een nieuwe goedkeuring wacht, krijgt de chat een korte melding en rapporteert de agent zelf. Je hoeft geen \"Status\" te schrijven. Een lopend antwoord wordt nooit onderbroken; de melding wacht tot het klaar is.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Standaardagent",
               "model_switcher": "Modelkeuze tonen",
+              "effort_switcher": "Inspanningskeuze tonen",
               "busy_input": "Berichten tijdens een antwoord",
               "approval_notify": "Melding bij goedkeuring",
               "job_followup": "Worker-jobs melden zich",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent waarmee een nieuwe chat begint. Elke chat onthoudt de agent (en het model) die het laatst is gebruikt. Laatst gebruikt: de agent die je het laatst in deze browser koos. Staat Fallback aan, dan beslist de agentlijst daarvan.",
               "model_switcher": "Standaard uit. Voegt naast de agentkeuze een modelkeuze toe, zodat een chat een ander model van dezelfde agent kan gebruiken. Het model van de agent blijft de standaard.",
+              "effort_switcher": "Standaard aan. Toont naast de agent- en modelkeuze een keuze voor de inspanning wanneer engine en model redeneerinspanning ondersteunen. Standaard stelt niets in: de inspanning van de agent of de standaard van het model geldt. De keuze geldt per chat.",
               "busy_input": "Wachtrij (standaard): een bericht dat je stuurt terwijl de agent nog antwoordt, gaat weg als het antwoord klaar is. Bijsturen: het gaat na de huidige stap van de agent in het lopende antwoord (een lopende toolaanroep wordt nooit afgebroken, er gaat niets van het antwoord verloren). Eindigt het antwoord eerder, dan komt het bericht in de wachtrij en wordt het daarna één keer verstuurd.",
               "approval_notify": "Als een worker-taak op je goedkeuring wacht en er geen AI Workspace-pagina open is: uit (standaard), een Home Assistant-melding, of een melding plus een push naar de companion-apps.",
               "job_followup": "Standaard aan. Als een worker-job die deze chat op de achtergrond startte klaar is of op een nieuwe goedkeuring wacht, krijgt de chat een korte melding en rapporteert de agent zelf. Je hoeft geen \"Status\" te schrijven. Een lopend antwoord wordt nooit onderbroken; de melding wacht tot het klaar is.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Standaard",
-        "fast": "Snel",
+        "minimal": "Minimaal",
+        "low": "Laag",
+        "medium": "Gemiddeld",
         "high": "Hoog",
+        "xhigh": "Zeer hoog",
+        "max": "Maximaal",
+        "fast": "Snel",
         "high_fast": "Hoog snel"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Agent-id, titel of conversatie-entiteit. Leeg: de standaardagent; staat die op 'Laatst gebruikt', dan de eerste Runtime-agent (Claude, Cursor, Codex). Overschakelen naar andere agents alleen als terugval (Fallback) aan staat."
+        },
+        "effort": {
+          "name": "Inspanning",
+          "description": "Redeneerinspanning voor deze run: minimal, low, medium, high, xhigh of max. Leeg of default: die van de agent. Wordt het dichtstbijzijnde niveau dat het model ondersteunt; modellen zonder inspanning negeren het."
         },
         "chat": {
           "name": "Chat",

@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Domyślny agent",
               "model_switcher": "Pokaż wybór modelu",
+              "effort_switcher": "Pokaż wybór wysiłku",
               "busy_input": "Wiadomości w trakcie odpowiedzi",
               "approval_notify": "Powiadomienie o zatwierdzeniu",
               "job_followup": "Zadania workera same się zgłaszają",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent, od którego zaczyna się nowy czat. Każdy czat pamięta agenta (i model), którego użył ostatnio. Ostatnio używany: agent wybrany ostatnio w tej przeglądarce. Gdy agent zapasowy jest włączony, decyduje jego lista agentów.",
               "model_switcher": "Domyślnie wyłączone. Dodaje wybór modelu obok wyboru agenta, aby czat mógł użyć innego modelu tego samego agenta. Model agenta pozostaje domyślny.",
+              "effort_switcher": "Domyślnie włączone. Dodaje wybór wysiłku obok wyboru agenta i modelu, gdy silnik i model obsługują wysiłek rozumowania. Standardowy niczego nie ustawia: obowiązuje wysiłek agenta lub domyślny modelu. Wybór jest zapamiętywany dla każdego czatu.",
               "busy_input": "Kolejka (domyślnie): wiadomość wysłana, gdy agent jeszcze odpowiada, wychodzi po zakończeniu odpowiedzi. Sterowanie: trafia do trwającej odpowiedzi po bieżącym kroku agenta (trwające wywołanie narzędzia nigdy nie jest przerywane, nic z odpowiedzi nie ginie). Jeśli odpowiedź skończy się wcześniej, wiadomość trafia do kolejki i jest wysyłana raz po niej.",
               "approval_notify": "Gdy zadanie workera czeka na Twoje zatwierdzenie, a żadna strona AI Workspace nie jest otwarta: wyłączone (domyślnie), powiadomienie Home Assistant albo powiadomienie plus push do aplikacji companion.",
               "job_followup": "Domyślnie włączone. Gdy zadanie workera uruchomione przez ten czat w tle zakończy się lub czeka na nowe zatwierdzenie, czat dostaje krótkie powiadomienie, a agent sam składa raport. Nie trzeba pisać \"Status\". Trwająca odpowiedź nigdy nie jest przerywana; powiadomienie czeka, aż się skończy.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Domyślny agent",
               "model_switcher": "Pokaż wybór modelu",
+              "effort_switcher": "Pokaż wybór wysiłku",
               "busy_input": "Wiadomości w trakcie odpowiedzi",
               "approval_notify": "Powiadomienie o zatwierdzeniu",
               "job_followup": "Zadania workera same się zgłaszają",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent, od którego zaczyna się nowy czat. Każdy czat pamięta agenta (i model), którego użył ostatnio. Ostatnio używany: agent wybrany ostatnio w tej przeglądarce. Gdy agent zapasowy jest włączony, decyduje jego lista agentów.",
               "model_switcher": "Domyślnie wyłączone. Dodaje wybór modelu obok wyboru agenta, aby czat mógł użyć innego modelu tego samego agenta. Model agenta pozostaje domyślny.",
+              "effort_switcher": "Domyślnie włączone. Dodaje wybór wysiłku obok wyboru agenta i modelu, gdy silnik i model obsługują wysiłek rozumowania. Standardowy niczego nie ustawia: obowiązuje wysiłek agenta lub domyślny modelu. Wybór jest zapamiętywany dla każdego czatu.",
               "busy_input": "Kolejka (domyślnie): wiadomość wysłana, gdy agent jeszcze odpowiada, wychodzi po zakończeniu odpowiedzi. Sterowanie: trafia do trwającej odpowiedzi po bieżącym kroku agenta (trwające wywołanie narzędzia nigdy nie jest przerywane, nic z odpowiedzi nie ginie). Jeśli odpowiedź skończy się wcześniej, wiadomość trafia do kolejki i jest wysyłana raz po niej.",
               "approval_notify": "Gdy zadanie workera czeka na Twoje zatwierdzenie, a żadna strona AI Workspace nie jest otwarta: wyłączone (domyślnie), powiadomienie Home Assistant albo powiadomienie plus push do aplikacji companion.",
               "job_followup": "Domyślnie włączone. Gdy zadanie workera uruchomione przez ten czat w tle zakończy się lub czeka na nowe zatwierdzenie, czat dostaje krótkie powiadomienie, a agent sam składa raport. Nie trzeba pisać \"Status\". Trwająca odpowiedź nigdy nie jest przerywana; powiadomienie czeka, aż się skończy.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Domyślny",
-        "fast": "Szybki",
+        "minimal": "Minimalny",
+        "low": "Niski",
+        "medium": "Średni",
         "high": "Wysoki",
+        "xhigh": "Bardzo wysoki",
+        "max": "Maksymalny",
+        "fast": "Szybki",
         "high_fast": "Wysoki szybki"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Id, tytuł lub encja konwersacji agenta. Puste: agent domyślny; jeśli ustawiono 'Ostatnio używany', pierwszy agent Runtime (Claude, Cursor, Codex). Przełączenie na innych agentów tylko przy włączonym zapasie (Fallback)."
+        },
+        "effort": {
+          "name": "Wysiłek",
+          "description": "Wysiłek rozumowania dla tego uruchomienia: minimal, low, medium, high, xhigh lub max. Puste lub default: wysiłek agenta. Zmieniany na najbliższy poziom obsługiwany przez model; modele bez wysiłku go ignorują."
         },
         "chat": {
           "name": "Czat",

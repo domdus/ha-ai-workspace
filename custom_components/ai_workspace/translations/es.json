@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Agente predeterminado",
               "model_switcher": "Mostrar selector de modelo",
+              "effort_switcher": "Mostrar selector de esfuerzo",
               "busy_input": "Mensajes mientras se responde",
               "approval_notify": "Aviso de aprobación",
               "job_followup": "Los trabajos del worker informan solos",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agente con el que empieza un chat nuevo. Cada chat recuerda el agente (y el modelo) que usó por última vez. Último usado: el agente que elegiste más recientemente en este navegador. Con el respaldo activado, decide su lista de agentes.",
               "model_switcher": "Desactivado por defecto. Añade un selector de modelo junto al selector de agente, para que un chat use otro modelo del mismo agente. El modelo del agente sigue siendo el predeterminado.",
+              "effort_switcher": "Activado por defecto. Añade un selector de esfuerzo junto a los de agente y modelo cuando el motor y el modelo admiten esfuerzo de razonamiento. Estándar no fija nada: se usa el esfuerzo del agente o el predeterminado del modelo. La elección se guarda por chat.",
               "busy_input": "Cola (predeterminado): un mensaje enviado mientras el agente aún responde sale cuando termina la respuesta. Dirigir: entra en la respuesta en curso tras el paso actual del agente (una llamada a herramienta en curso nunca se corta y no se pierde nada de la respuesta). Si la respuesta termina antes, el mensaje queda en cola y se envía una vez después.",
               "approval_notify": "Cuando un trabajo del worker espera tu aprobación y no hay ninguna página de AI Workspace abierta: desactivado (predeterminado), una notificación de Home Assistant, o una notificación más un push a las apps companion.",
               "job_followup": "Activado por defecto. Cuando un trabajo del worker que este chat inició en segundo plano termina o espera una nueva aprobación, el chat recibe un aviso breve y el agente informa por sí mismo. No hace falta escribir \"Status\". Una respuesta en curso nunca se interrumpe; el aviso espera a que termine.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Agente predeterminado",
               "model_switcher": "Mostrar selector de modelo",
+              "effort_switcher": "Mostrar selector de esfuerzo",
               "busy_input": "Mensajes mientras se responde",
               "approval_notify": "Aviso de aprobación",
               "job_followup": "Los trabajos del worker informan solos",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agente con el que empieza un chat nuevo. Cada chat recuerda el agente (y el modelo) que usó por última vez. Último usado: el agente que elegiste más recientemente en este navegador. Con el respaldo activado, decide su lista de agentes.",
               "model_switcher": "Desactivado por defecto. Añade un selector de modelo junto al selector de agente, para que un chat use otro modelo del mismo agente. El modelo del agente sigue siendo el predeterminado.",
+              "effort_switcher": "Activado por defecto. Añade un selector de esfuerzo junto a los de agente y modelo cuando el motor y el modelo admiten esfuerzo de razonamiento. Estándar no fija nada: se usa el esfuerzo del agente o el predeterminado del modelo. La elección se guarda por chat.",
               "busy_input": "Cola (predeterminado): un mensaje enviado mientras el agente aún responde sale cuando termina la respuesta. Dirigir: entra en la respuesta en curso tras el paso actual del agente (una llamada a herramienta en curso nunca se corta y no se pierde nada de la respuesta). Si la respuesta termina antes, el mensaje queda en cola y se envía una vez después.",
               "approval_notify": "Cuando un trabajo del worker espera tu aprobación y no hay ninguna página de AI Workspace abierta: desactivado (predeterminado), una notificación de Home Assistant, o una notificación más un push a las apps companion.",
               "job_followup": "Activado por defecto. Cuando un trabajo del worker que este chat inició en segundo plano termina o espera una nueva aprobación, el chat recibe un aviso breve y el agente informa por sí mismo. No hace falta escribir \"Status\". Una respuesta en curso nunca se interrumpe; el aviso espera a que termine.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Predeterminado",
-        "fast": "Rápido",
+        "minimal": "Mínimo",
+        "low": "Bajo",
+        "medium": "Medio",
         "high": "Alto",
+        "xhigh": "Muy alto",
+        "max": "Máximo",
+        "fast": "Rápido",
         "high_fast": "Alto rápido"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agente",
           "description": "Id, título o entidad de conversación del agente. Vacío: el agente predeterminado; si está en 'Último usado', el primer agente Runtime (Claude, Cursor, Codex). Solo cambia a otros agentes con el respaldo (Fallback) activado."
+        },
+        "effort": {
+          "name": "Esfuerzo",
+          "description": "Esfuerzo de razonamiento para esta ejecución: minimal, low, medium, high, xhigh o max. Vacío o default: el del agente. Se ajusta al nivel más cercano que admite el modelo; los modelos sin esfuerzo lo ignoran."
         },
         "chat": {
           "name": "Chat",

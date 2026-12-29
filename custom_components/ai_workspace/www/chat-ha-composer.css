@@ -201,7 +201,8 @@
 }
 
 .composer-ha ha-dropdown.agent-menu,
-.composer-ha ha-dropdown.model-menu {
+.composer-ha ha-dropdown.model-menu,
+.composer-ha ha-dropdown.effort-menu {
   overflow: visible;
 }
 
@@ -215,6 +216,10 @@
 
 .composer-ha .agent-trigger-label {
   min-width: 0;
+}
+
+.composer-ha ha-button.effort-trigger ha-icon[slot="start"] {
+  --mdc-icon-size: 16px;
 }
 
 /* Queued prompts as HA input chips. */

@@ -74,8 +74,24 @@ export const TASK_SELECTS = [
   { name: "kind", label: "", aria: "task_schedule" },
   { name: "unit", label: "", aria: "task_every" },
   { name: "agent", label: "task_agent" },
+  { name: "effort", label: "task_effort" },
   { name: "target", label: "task_target" },
 ];
+
+/** Every effort level, lowest first (effort.js has the chat's copy). */
+export const TASK_EFFORT_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+/**
+ * Effort levels the task's agent takes (its own model). ctx: { agents: [{id, efforts}], default_efforts }.
+ * A level the task already has stays offered, so editing never drops it silently.
+ */
+export function taskEffortLevels(agent, ctx = {}, current = "") {
+  const id = fromHaValue(agent) || "";
+  const found = id ? (ctx.agents || []).find((item) => String(item.id) === String(id)) : null;
+  const raw = id ? found?.efforts || [] : ctx.default_efforts || [];
+  const have = fromHaValue(current) || "";
+  return TASK_EFFORT_LEVELS.filter((level) => raw.includes(level) || level === have);
+}
 
 // --- The form as Home Assistant's own ha-form (the editor dialogs' selectors) ---------------------
 
@@ -103,6 +119,7 @@ export function taskFormData(row) {
     every: Number(sched.every) || 1,
     unit: sched.unit === "minutes" ? "minutes" : "hours",
     agent: toHaValue(row?.agent || ""),
+    effort: toHaValue(row?.effort || ""),
     target: row?.target || "chat",
     notify: toHaValue(row?.notify || ""),
     allow_changes: Boolean(row?.allow_changes),
@@ -135,6 +152,7 @@ export function formFromData(data, editing) {
     prompt: String(data.prompt || "").trim(),
     schedule,
     agent: fromHaValue(data.agent) || "",
+    effort: fromHaValue(data.effort) || "",
     target: data.target || "chat",
     notify: String(fromHaValue(data.notify) || "").trim(),
     allow_changes: Boolean(data.allow_changes),
@@ -209,22 +227,29 @@ export function taskFormSchema(data, s, ctx = {}) {
       ],
     });
   }
-  schema.push(
-    {
-      name: "agent",
+  schema.push({
+    name: "agent",
+    required: true,
+    selector: select([{ value: EMPTY_VALUE, label: s.task_agent_default }, ...(ctx.agents || []).map((agent) => ({ value: String(agent.id), label: String(agent.label || agent.id) }))]),
+  });
+  // Effort only when the agent's model takes one (or the task already has a level).
+  const levels = taskEffortLevels(data.agent, ctx, data.effort);
+  if (levels.length) {
+    schema.push({
+      name: "effort",
       required: true,
-      selector: select([{ value: EMPTY_VALUE, label: s.task_agent_default }, ...(ctx.agents || []).map((agent) => ({ value: String(agent.id), label: String(agent.label || agent.id) }))]),
-    },
-    {
-      name: "target",
-      required: true,
-      selector: select([
-        { value: "chat", label: s.target_chat },
-        { value: "push", label: s.target_push },
-        { value: "both", label: s.target_both },
-      ]),
-    },
-  );
+      selector: select([{ value: EMPTY_VALUE, label: s.task_effort_default }, ...levels.map((level) => ({ value: level, label: s[`effort_${level}`] || level }))]),
+    });
+  }
+  schema.push({
+    name: "target",
+    required: true,
+    selector: select([
+      { value: "chat", label: s.target_chat },
+      { value: "push", label: s.target_push },
+      { value: "both", label: s.target_both },
+    ]),
+  });
   if (data.target && data.target !== "chat") {
     schema.push({ name: "notify", required: true, selector: select(notifyOptions(ctx.notify, data.notify, s), { custom_value: true }) });
   }
@@ -242,12 +267,18 @@ const FIELD_LABELS = {
   every: "task_every",
   unit: "task_unit",
   agent: "task_agent",
+  effort: "task_effort",
   target: "task_target",
   notify: "task_notify",
   allow_changes: "task_allow_changes",
   allow_web: "task_allow_web",
 };
-const FIELD_HELPERS = { prompt: "task_prompt_hint", allow_changes: "task_allow_changes_hint", allow_web: "task_allow_web_hint" };
+const FIELD_HELPERS = {
+  prompt: "task_prompt_hint",
+  effort: "task_effort_hint",
+  allow_changes: "task_allow_changes_hint",
+  allow_web: "task_allow_web_hint",
+};
 
 /** Helper text key of a form field; a disabled web switch says why. */
 export function fieldHelperKey(schema) {
@@ -581,7 +612,13 @@ export function mountTasksPage(el, options) {
   }
 
   function schemaFor(data) {
-    return taskFormSchema(data, s, { agents: state.agents, default_web: state.default_web, notify: state.notify, days: longDays });
+    return taskFormSchema(data, s, {
+      agents: state.agents,
+      default_web: state.default_web,
+      default_efforts: state.default_efforts,
+      notify: state.notify,
+      days: longDays,
+    });
   }
 
   // --- native body (no ha-form: older HA or its chunk did not load) ---
@@ -605,6 +642,7 @@ export function mountTasksPage(el, options) {
           <select name="unit" id="ai-task-unit" aria-label="${esc(s.task_every)}">${option("minutes", s.unit_minutes, sched.unit)}${option("hours", s.unit_hours, sched.unit || "hours")}</select></div>
       </fieldset>
       <div class="task-field task-select"><label for="ai-task-agent">${esc(s.task_agent)}</label><select name="agent" id="ai-task-agent">${option("", s.task_agent_default, row?.agent || "")}${state.agents.map((agent) => option(agent.id, agent.label, row?.agent || "")).join("")}</select></div>
+      <div class="task-field task-select task-effort"><label for="ai-task-effort">${esc(s.task_effort)}</label><select name="effort" id="ai-task-effort">${option("", s.task_effort_default, row?.effort || "")}${TASK_EFFORT_LEVELS.map((level) => option(level, s[`effort_${level}`] || level, row?.effort || "")).join("")}</select></div>
       <div class="task-field task-select"><label for="ai-task-target">${esc(s.task_target)}</label><select name="target" id="ai-task-target">${option("chat", s.target_chat, target)}${option("push", s.target_push, target)}${option("both", s.target_both, target)}</select></div>
       <label class="task-notify">${esc(s.task_notify)}<input name="notify" list="ai-task-notify" value="${esc(row?.notify || "")}">
         <datalist id="ai-task-notify">${state.notify.map((item) => `<option value="${esc(item.id)}">${esc(item.label)}</option>`).join("")}</datalist></label>
@@ -651,13 +689,16 @@ export function mountTasksPage(el, options) {
     const webOk = agentWebAllowed(formEl.querySelector("select[name=agent]")?.value || "", state);
     part("input[name=allow_web]").disabled = !webOk;
     part(".task-web-hint").textContent = webOk ? s.task_allow_web_hint : s.task_allow_web_off;
+    const agentNow = formEl.querySelector("select[name=agent]")?.value || "";
+    const effortNow = formEl.querySelector("select[name=effort]")?.value || "";
+    part(".task-effort").hidden = !taskEffortLevels(agentNow, state, effortNow).length;
   }
 
   // The native form's values in ha-form shape (to carry typed text over when ha-form arrives late).
   function nativeData() {
     const form = readNative();
     const sched = form.schedule;
-    return taskFormData({ ...editing, task_name: form.name, name: form.name, prompt: form.prompt, schedule: sched.kind === "custom" ? editing?.schedule : sched, agent: form.agent, target: form.target, notify: form.notify, allow_changes: form.allow_changes, allow_web: form.allow_web });
+    return taskFormData({ ...editing, task_name: form.name, name: form.name, prompt: form.prompt, schedule: sched.kind === "custom" ? editing?.schedule : sched, agent: form.agent, effort: form.effort, target: form.target, notify: form.notify, allow_changes: form.allow_changes, allow_web: form.allow_web });
   }
 
   function readNative() {
@@ -673,6 +714,7 @@ export function mountTasksPage(el, options) {
       prompt: value("prompt").trim(),
       schedule,
       agent: value("agent"),
+      effort: value("effort"),
       target: value("target"),
       notify: value("notify").trim(),
       allow_changes: Boolean(formEl.querySelector("input[name=allow_changes]")?.checked),

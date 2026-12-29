@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Agent par défaut",
               "model_switcher": "Afficher le sélecteur de modèle",
+              "effort_switcher": "Afficher le choix de l'effort",
               "busy_input": "Messages pendant une réponse",
               "approval_notify": "Notification d'approbation",
               "job_followup": "Les tâches worker donnent des nouvelles",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent utilisé par une nouvelle discussion. Chaque discussion retient l'agent (et le modèle) utilisé en dernier. Dernier utilisé : l'agent choisi le plus récemment dans ce navigateur. Quand le secours est activé, c'est sa liste d'agents qui décide.",
               "model_switcher": "Désactivé par défaut. Ajoute un sélecteur de modèle à côté du sélecteur d'agent, pour qu'une discussion utilise un autre modèle du même agent. Le modèle de l'agent reste celui par défaut.",
+              "effort_switcher": "Activé par défaut. Ajoute un choix d'effort à côté du choix de l'agent et du modèle lorsque le moteur et le modèle prennent en charge l'effort de raisonnement. Standard ne définit rien : l'effort de l'agent ou celui du modèle par défaut s'applique. Le choix est conservé par chat.",
               "busy_input": "File d'attente (par défaut) : un message envoyé pendant que l'agent répond encore part quand la réponse est terminée. Orienter : il entre dans la réponse en cours après l'étape actuelle de l'agent (un appel d'outil en cours n'est jamais interrompu, rien de la réponse n'est perdu). Si la réponse se termine avant, le message est mis en file et envoyé une fois après.",
               "approval_notify": "Quand une tâche worker attend votre approbation et qu'aucune page AI Workspace n'est ouverte : désactivé (par défaut), une notification Home Assistant, ou une notification plus un push vers les applications compagnon.",
               "job_followup": "Activé par défaut. Quand une tâche worker lancée en arrière-plan par ce chat se termine ou attend une nouvelle approbation, le chat reçoit un court avis et l'agent fait son rapport de lui-même. Inutile d'écrire « Status ». Une réponse en cours n'est jamais interrompue ; l'avis attend qu'elle soit terminée.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Agent par défaut",
               "model_switcher": "Afficher le sélecteur de modèle",
+              "effort_switcher": "Afficher le choix de l'effort",
               "busy_input": "Messages pendant une réponse",
               "approval_notify": "Notification d'approbation",
               "job_followup": "Les tâches worker donnent des nouvelles",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent utilisé par une nouvelle discussion. Chaque discussion retient l'agent (et le modèle) utilisé en dernier. Dernier utilisé : l'agent choisi le plus récemment dans ce navigateur. Quand le secours est activé, c'est sa liste d'agents qui décide.",
               "model_switcher": "Désactivé par défaut. Ajoute un sélecteur de modèle à côté du sélecteur d'agent, pour qu'une discussion utilise un autre modèle du même agent. Le modèle de l'agent reste celui par défaut.",
+              "effort_switcher": "Activé par défaut. Ajoute un choix d'effort à côté du choix de l'agent et du modèle lorsque le moteur et le modèle prennent en charge l'effort de raisonnement. Standard ne définit rien : l'effort de l'agent ou celui du modèle par défaut s'applique. Le choix est conservé par chat.",
               "busy_input": "File d'attente (par défaut) : un message envoyé pendant que l'agent répond encore part quand la réponse est terminée. Orienter : il entre dans la réponse en cours après l'étape actuelle de l'agent (un appel d'outil en cours n'est jamais interrompu, rien de la réponse n'est perdu). Si la réponse se termine avant, le message est mis en file et envoyé une fois après.",
               "approval_notify": "Quand une tâche worker attend votre approbation et qu'aucune page AI Workspace n'est ouverte : désactivé (par défaut), une notification Home Assistant, ou une notification plus un push vers les applications compagnon.",
               "job_followup": "Activé par défaut. Quand une tâche worker lancée en arrière-plan par ce chat se termine ou attend une nouvelle approbation, le chat reçoit un court avis et l'agent fait son rapport de lui-même. Inutile d'écrire « Status ». Une réponse en cours n'est jamais interrompue ; l'avis attend qu'elle soit terminée.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Par défaut",
-        "fast": "Rapide",
+        "minimal": "Minimal",
+        "low": "Faible",
+        "medium": "Moyen",
         "high": "Élevé",
+        "xhigh": "Très élevé",
+        "max": "Maximal",
+        "fast": "Rapide",
         "high_fast": "Élevé rapide"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Identifiant, titre ou entité de conversation de l'agent. Vide : l'agent par défaut ; s'il est sur « Dernier utilisé », le premier agent Runtime (Claude, Cursor, Codex). Bascule vers d'autres agents uniquement si le secours (Fallback) est activé."
+        },
+        "effort": {
+          "name": "Effort",
+          "description": "Effort de raisonnement pour cette exécution : minimal, low, medium, high, xhigh ou max. Vide ou default : celui de l'agent. Ramené au niveau le plus proche pris en charge par le modèle ; ignoré par les modèles sans effort."
         },
         "chat": {
           "name": "Chat",

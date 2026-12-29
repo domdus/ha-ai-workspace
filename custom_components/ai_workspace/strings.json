@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Default agent",
               "model_switcher": "Show model switcher",
+              "effort_switcher": "Show effort picker",
               "busy_input": "Messages while a reply runs",
               "approval_notify": "Approval notification",
               "job_followup": "Worker jobs report back",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent a new chat starts with. Each chat remembers the agent (and model) it last used. Last used: the agent you picked most recently in this browser. When Fallback is on, its agent list decides instead.",
               "model_switcher": "Off by default. Adds a model picker next to the agent picker, so one chat can use another model of the same agent. The agent's own model stays the default.",
+              "effort_switcher": "On by default. Adds an Effort picker next to the agent and model pickers when the engine and model support reasoning effort. Standard sets nothing: the agent's own effort or the model's default applies. The choice is kept per chat.",
               "busy_input": "Queue (default): a message you send while the agent is still answering goes out when the reply is done. Steer: it goes into the running reply after the agent's current step (a running tool call is never cut off, nothing of the reply is lost). If the reply ends first, the message is queued and sent once after it.",
               "approval_notify": "When a worker job waits for your approval and no AI Workspace page is open: Off (default), a Home Assistant notification, or a notification plus a push to the companion apps.",
               "job_followup": "On by default. When a worker job this chat started in the background ends or waits for a new approval, the chat gets a short notice and the agent reports by itself. No need to write \"Status\". A reply that is running is never interrupted; the notice waits until it is done.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Default agent",
               "model_switcher": "Show model switcher",
+              "effort_switcher": "Show effort picker",
               "busy_input": "Messages while a reply runs",
               "approval_notify": "Approval notification",
               "job_followup": "Worker jobs report back",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent a new chat starts with. Each chat remembers the agent (and model) it last used. Last used: the agent you picked most recently in this browser. When Fallback is on, its agent list decides instead.",
               "model_switcher": "Off by default. Adds a model picker next to the agent picker, so one chat can use another model of the same agent. The agent's own model stays the default.",
+              "effort_switcher": "On by default. Adds an Effort picker next to the agent and model pickers when the engine and model support reasoning effort. Standard sets nothing: the agent's own effort or the model's default applies. The choice is kept per chat.",
               "busy_input": "Queue (default): a message you send while the agent is still answering goes out when the reply is done. Steer: it goes into the running reply after the agent's current step (a running tool call is never cut off, nothing of the reply is lost). If the reply ends first, the message is queued and sent once after it.",
               "approval_notify": "When a worker job waits for your approval and no AI Workspace page is open: Off (default), a Home Assistant notification, or a notification plus a push to the companion apps.",
               "job_followup": "On by default. When a worker job this chat started in the background ends or waits for a new approval, the chat gets a short notice and the agent reports by itself. No need to write \"Status\". A reply that is running is never interrupted; the notice waits until it is done.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Default",
-        "fast": "Fast",
+        "minimal": "Minimal",
+        "low": "Low",
+        "medium": "Medium",
         "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max",
+        "fast": "Fast",
         "high_fast": "High fast"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Agent id, title or conversation entity. Empty: the Default agent; if that is set to 'Last used', the first Runtime agent (Claude, Cursor, Codex). Switches to other agents only while Fallback is on."
+        },
+        "effort": {
+          "name": "Effort",
+          "description": "Reasoning effort for this run: minimal, low, medium, high, xhigh or max. Empty or default: the agent's own. Moved to the nearest level the model supports; models without effort ignore it."
         },
         "chat": {
           "name": "Chat",

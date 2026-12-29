@@ -144,7 +144,7 @@ assert.match(chat, /upgradeApprovalSelect\(input, name\)/, "elicitation choices 
 assert.match(chat, /field\.kind === "enum" \? "div" : "label"/, "choice field is not a <label>");
 
 // Every native select in www/ is a fallback behind an ha-select (or the usage filter's own fallback).
-const NATIVE_OK = { "tasks_page.js": 4, "chat.js": 2, "ha_select.js": Infinity };
+const NATIVE_OK = { "tasks_page.js": 5, "chat.js": 2, "ha_select.js": Infinity };
 for (const file of readdirSync(www).filter((name) => name.endsWith(".js"))) {
   const count = (read(file).match(/<select\b|createElement\("select"\)/g) || []).length;
   assert.ok(count <= (NATIVE_OK[file] || 0), `${file}: ${count} native select(s) without an HA dropdown`);

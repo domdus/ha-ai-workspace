@@ -216,10 +216,17 @@ EFFORT_DEFAULT = "default"
 EFFORT_FAST = "fast"
 EFFORT_HIGH = "high"
 EFFORT_HIGH_FAST = "high_fast"
+# Agent default effort. The levels are the chat picker's scale (effort.LEVELS); fast and high_fast are
+# the older Cursor choices, kept so saved agents stay valid.
 EFFORTS = {
     EFFORT_DEFAULT: "Default",
-    EFFORT_FAST: "Fast",
+    "minimal": "Minimal",
+    "low": "Low",
+    "medium": "Medium",
     EFFORT_HIGH: "High",
+    "xhigh": "Extra high",
+    "max": "Max",
+    EFFORT_FAST: "Fast",
     EFFORT_HIGH_FAST: "High fast",
 }
 SUBENTRY_AGENT = "agent"
@@ -347,6 +354,8 @@ CONF_HA_USAGE_SENSORS = "ha_usage_sensors"
 CONF_CROSS_CHAT = "cross_chat"
 CONF_DEFAULT_AGENT = "default_agent"
 CONF_MODEL_SWITCHER = "model_switcher"
+# The Effort picker under the prompt (on by default).
+CONF_EFFORT_SWITCHER = "effort_switcher"
 # Messages sent while a reply runs: "queue" (sent after it, default) or "steer" (into it, steer.py).
 CONF_BUSY_INPUT = "busy_input"
 # New worker approvals while no AI Workspace page is visible: off, notification, push.
@@ -1105,6 +1114,8 @@ TASK_RULES = (
     "allow_changes defaults to false (read-only); set it true only if the user wants the agent to change things. "
     "allow_web (web search and page fetch, read-only) defaults to true and is independent of allow_changes; "
     "never turn on allow_changes just for web research. "
+    "The optional effort field (minimal, low, medium, high, xhigh, max) sets the reasoning effort of the run; "
+    "leave it out unless the user asks for more or less thinking. "
     "With a response_variable (for example x) the result is {{ x.response }}, and {{ x.status }} is 'ok' on success; "
     "the optional notify field sends the result as a short text message. "
     "AI Workspace adds the label ai_workspace to new task automations itself; check it and add it only if missing."

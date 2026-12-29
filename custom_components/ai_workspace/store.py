@@ -116,6 +116,8 @@ class Session:
     updated_at: str
     pinned: bool = False
     model: str = ""
+    # Reasoning effort picked for this chat (effort.LEVELS); "" = the agent's own (Standard).
+    effort: str = ""
     # Newest message id the user has seen in this chat; an agent reply after it is unread.
     read_id: int = 0
     unread: bool = False
@@ -273,6 +275,8 @@ class Store:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''")
         if "source_id" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN source_id TEXT NOT NULL DEFAULT ''")
+        if "effort" not in cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT ''")
         if "read_id" not in cols:
             self._conn.execute("ALTER TABLE sessions ADD COLUMN read_id INTEGER NOT NULL DEFAULT 0")
             # Chats from before the update count as read: no dot on every old chat.
@@ -422,6 +426,19 @@ class Store:
             self._conn.execute(
                 "UPDATE sessions SET provider = ?, model = ? WHERE id = ? AND user_id = ?",
                 (_text(provider) or session.provider, _text(model), _text(session_id), _text(user_id)),
+            )
+            self._conn.commit()
+        return self.get_session(user_id, session_id)
+
+    def set_effort(self, user_id: str, session_id: str, effort: str = "") -> Session | None:
+        """Reasoning effort picked for this chat ("" = the agent's own). Does not move the chat up the list."""
+        session = self.get_session(user_id, session_id)
+        if session is None:
+            return None
+        with self._lock:
+            self._conn.execute(
+                "UPDATE sessions SET effort = ? WHERE id = ? AND user_id = ?",
+                (_text(effort), _text(session_id), _text(user_id)),
             )
             self._conn.commit()
         return self.get_session(user_id, session_id)
@@ -1584,6 +1601,7 @@ def _session(row: sqlite3.Row) -> Session:
         updated_at=row["updated_at"],
         pinned=bool(row["pinned"]) if "pinned" in row.keys() else False,
         model=str(row["model"] or "") if "model" in row.keys() else "",
+        effort=str(row["effort"] or "") if "effort" in keys else "",
         read_id=read_id,
         unread=last_reply > read_id,
         source_id=str(row["source_id"] or "") if "source_id" in keys else "",

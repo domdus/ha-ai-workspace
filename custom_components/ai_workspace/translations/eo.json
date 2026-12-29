@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Defaŭlta agento",
               "model_switcher": "Montri modelelektilon",
+              "effort_switcher": "Montri elekton de peno",
               "busy_input": "Mesaĝoj dum respondo",
               "approval_notify": "Sciigo pri aprobo",
               "job_followup": "Laborig-taskoj mem raportas",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agento, per kiu nova babilo komenciĝas. Ĉiu babilo memoras la agenton (kaj modelon) lastfoje uzitan. Laste uzita: la agento, kiun vi plej lastatempe elektis en ĉi tiu retumilo. Kiam la rezerva agento estas ŝaltita, ĝia agentolisto decidas anstataŭe.",
               "model_switcher": "Defaŭlte malŝaltita. Aldonas modelelektilon apud la agentelektilo, por ke babilo povu uzi alian modelon de la sama agento. La propra modelo de la agento restas la defaŭlta.",
+              "effort_switcher": "Defaŭlte ŝaltita. Aldonas elekton de peno apud la elektoj de agento kaj modelo, kiam la motoro kaj la modelo subtenas rezonan penon. Normala agordas nenion: validas la propra peno de la agento aŭ la defaŭlto de la modelo. La elekto restas por ĉiu babilejo.",
               "busy_input": "Vico (defaŭlte): mesaĝo sendita dum la agento ankoraŭ respondas foriras kiam la respondo finiĝis. Stiri: ĝi eniras la kurantan respondon post la nuna paŝo de la agento (kuranta ilvoko neniam estas interrompita, nenio de la respondo perdiĝas). Se la respondo finiĝas antaŭe, la mesaĝo estas envicigita kaj sendita unufoje poste.",
               "approval_notify": "Kiam laboro de worker atendas vian aprobon kaj neniu paĝo de AI Workspace estas malfermita: malŝaltita (defaŭlte), sciigo de Home Assistant, aŭ sciigo plus puŝo al la kunaj apoj.",
               "job_followup": "Defaŭlte ŝaltita. Kiam laborig-tasko, kiun ĉi tiu babilo startigis fone, finiĝas aŭ atendas novan aprobon, la babilo ricevas mallongan sciigon kaj la agento mem raportas. Ne necesas skribi \"Status\". Daŭranta respondo neniam estas interrompita; la sciigo atendas ĝis ĝi finiĝos.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Defaŭlta agento",
               "model_switcher": "Montri modelelektilon",
+              "effort_switcher": "Montri elekton de peno",
               "busy_input": "Mesaĝoj dum respondo",
               "approval_notify": "Sciigo pri aprobo",
               "job_followup": "Laborig-taskoj mem raportas",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agento, per kiu nova babilo komenciĝas. Ĉiu babilo memoras la agenton (kaj modelon) lastfoje uzitan. Laste uzita: la agento, kiun vi plej lastatempe elektis en ĉi tiu retumilo. Kiam la rezerva agento estas ŝaltita, ĝia agentolisto decidas anstataŭe.",
               "model_switcher": "Defaŭlte malŝaltita. Aldonas modelelektilon apud la agentelektilo, por ke babilo povu uzi alian modelon de la sama agento. La propra modelo de la agento restas la defaŭlta.",
+              "effort_switcher": "Defaŭlte ŝaltita. Aldonas elekton de peno apud la elektoj de agento kaj modelo, kiam la motoro kaj la modelo subtenas rezonan penon. Normala agordas nenion: validas la propra peno de la agento aŭ la defaŭlto de la modelo. La elekto restas por ĉiu babilejo.",
               "busy_input": "Vico (defaŭlte): mesaĝo sendita dum la agento ankoraŭ respondas foriras kiam la respondo finiĝis. Stiri: ĝi eniras la kurantan respondon post la nuna paŝo de la agento (kuranta ilvoko neniam estas interrompita, nenio de la respondo perdiĝas). Se la respondo finiĝas antaŭe, la mesaĝo estas envicigita kaj sendita unufoje poste.",
               "approval_notify": "Kiam laboro de worker atendas vian aprobon kaj neniu paĝo de AI Workspace estas malfermita: malŝaltita (defaŭlte), sciigo de Home Assistant, aŭ sciigo plus puŝo al la kunaj apoj.",
               "job_followup": "Defaŭlte ŝaltita. Kiam laborig-tasko, kiun ĉi tiu babilo startigis fone, finiĝas aŭ atendas novan aprobon, la babilo ricevas mallongan sciigon kaj la agento mem raportas. Ne necesas skribi \"Status\". Daŭranta respondo neniam estas interrompita; la sciigo atendas ĝis ĝi finiĝos.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Defaŭlta",
-        "fast": "Rapida",
+        "minimal": "Minimuma",
+        "low": "Malalta",
+        "medium": "Meza",
         "high": "Alta",
+        "xhigh": "Tre alta",
+        "max": "Maksimuma",
+        "fast": "Rapida",
         "high_fast": "Alta rapida"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agento",
           "description": "Identigilo, titolo aŭ konversacia ento de la agento. Malplena: la defaŭlta agento; se ĝi estas 'Laste uzita', la unua Runtime-agento (Claude, Cursor, Codex). Ŝanĝo al aliaj agentoj nur kiam rezervo (Fallback) estas ŝaltita."
+        },
+        "effort": {
+          "name": "Peno",
+          "description": "Rezona peno por ĉi tiu rulo: minimal, low, medium, high, xhigh aŭ max. Malplena aŭ default: tiu de la agento. Movita al la plej proksima nivelo, kiun la modelo subtenas; modeloj sen peno ignoras ĝin."
         },
         "chat": {
           "name": "Babilejo",

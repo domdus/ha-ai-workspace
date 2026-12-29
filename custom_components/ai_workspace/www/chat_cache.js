@@ -53,6 +53,7 @@ export function trimChatForCache(session, { tail = CHAT_CACHE_TAIL, maxBytes = C
     title: session.title || "",
     provider: session.provider || "",
     model: session.model || "",
+    effort: session.effort || "",
     pinned: Boolean(session.pinned),
     has_activity: Boolean(session.has_activity),
     updated_at: session.updated_at || "",

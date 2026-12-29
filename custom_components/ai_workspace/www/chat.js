@@ -133,6 +133,7 @@ const {
 );
 const { reviewBlocks, blockMeta, reasonView } = await import(`./approval_review.js${CACHE}`);
 const { upgradeSelect, haSelectReady } = await import(`./ha_select.js${CACHE}`);
+const { effortView, effortFromPick } = await import(`./effort.js${CACHE}`);
 const {
   PENDING_POLL_MS,
   sameApproval,
@@ -1273,6 +1274,9 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelTriggerMarkup = haUi
     ? `<ha-button type="button" class="agent-trigger model-trigger" slot="trigger" appearance="plain" size="s" aria-haspopup="menu" aria-expanded="false" aria-label="${t("model")}"><span class="agent-trigger-label model-trigger-label"></span><ha-icon slot="end" icon="mdi:chevron-down"></ha-icon></ha-button>`
     : `<button type="button" class="agent-trigger model-trigger" slot="trigger" aria-haspopup="menu" aria-expanded="false" aria-label="${t("model")}"><span class="agent-trigger-label model-trigger-label"></span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`;
+  const effortTriggerMarkup = haUi
+    ? `<ha-button type="button" class="agent-trigger effort-trigger" slot="trigger" appearance="plain" size="s" aria-haspopup="menu" aria-expanded="false" aria-label="${t("effort")}" title="${htmlAttr(t("effort"))}"><ha-icon slot="start" icon="mdi:head-lightbulb-outline"></ha-icon><span class="agent-trigger-label effort-trigger-label"></span><ha-icon slot="end" icon="mdi:chevron-down"></ha-icon></ha-button>`
+    : `<button type="button" class="agent-trigger effort-trigger" slot="trigger" aria-haspopup="menu" aria-expanded="false" aria-label="${t("effort")}" title="${htmlAttr(t("effort"))}"><ha-icon class="effort-icon" icon="mdi:head-lightbulb-outline"></ha-icon><span class="agent-trigger-label effort-trigger-label"></span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`;
   // Inline, so it applies before the theme sheets that define the transitions.
   root.innerHTML = `
     <style class="mount-hold">.wrap, .wrap * { transition: none !important; }</style>
@@ -1364,6 +1368,9 @@ export async function mountAiWorkspace(root, options = {}) {
                 <ha-dropdown class="model-menu" placement="top-start" hidden>
                   ${modelTriggerMarkup}
                 </ha-dropdown>
+                <ha-dropdown class="effort-menu" placement="top-start" hidden>
+                  ${effortTriggerMarkup}
+                </ha-dropdown>
               </div>
             </${composerTag}>` : `<${composerTag} class="composer-box">
               <div class="next-row" hidden></div>
@@ -1376,6 +1383,9 @@ export async function mountAiWorkspace(root, options = {}) {
               </ha-dropdown>
               <ha-dropdown class="model-menu" placement="top-start" hidden>
                 ${modelTriggerMarkup}
+              </ha-dropdown>
+              <ha-dropdown class="effort-menu" placement="top-start" hidden>
+                ${effortTriggerMarkup}
               </ha-dropdown>
             </div>`}
           </form>
@@ -1460,6 +1470,9 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelMenu = root.querySelector(".model-menu");
   const modelTrigger = root.querySelector(".model-trigger");
   const modelLabel = root.querySelector(".model-trigger-label");
+  const effortMenu = root.querySelector(".effort-menu");
+  const effortTrigger = root.querySelector(".effort-trigger");
+  const effortLabel = root.querySelector(".effort-trigger-label");
   const attachRow = root.querySelector(".attach-row");
   const nextRow = root.querySelector(".next-row");
   const box = form.querySelector(".composer-box");
@@ -2550,7 +2563,7 @@ export async function mountAiWorkspace(root, options = {}) {
   // One status line per turn, updated in place (fallback_note.js).
   function applyFallback(data, bubble) {
     if (fallbackNote(bubble, data) && nearBottom()) followBottom();
-    if (data?.to && knownAgent(data.to)) setChatChoice(data.to, "");
+    if (data?.to && knownAgent(data.to)) setChatChoice(data.to, "", chatEffort);
   }
 
   function appendPlanNotice(data) {
@@ -5548,6 +5561,9 @@ export async function mountAiWorkspace(root, options = {}) {
   // Agent and model of the open chat; "" means new chat: default agent, the agent's own model.
   let chatAgent = "";
   let chatModel = "";
+  // Reasoning effort of the open chat ("" = Standard: the agent's own) and the Effort picker option.
+  let chatEffort = "";
+  let effortSwitcher = true;
   let defaultAgentId = "";
   let modelSwitcher = false;
   // The "Continue in a new chat" button under every finished reply (integration option).
@@ -5556,6 +5572,8 @@ export async function mountAiWorkspace(root, options = {}) {
   const modelLists = new Map();
   // Default model per agent from its loaded list (the swipe preview shows it without a request).
   const modelDefaults = new Map();
+  // The loaded /models answer per agent (effort levels per model), for the swipe preview.
+  const modelBodies = new Map();
   let voice = {
     dictate: true,
     stt: "browser",
@@ -5676,9 +5694,10 @@ export async function mountAiWorkspace(root, options = {}) {
     return modelSwitcher || !item.model ? title : `${title} / ${item.model}`;
   }
 
-  function setChatChoice(agent, model) {
+  function setChatChoice(agent, model, effort = "") {
     chatAgent = agent || "";
     chatModel = model || "";
+    chatEffort = effort || "";
     renderAgentPicker();
   }
 
@@ -5695,7 +5714,8 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!agentPicker || !agentMenu || !agentLabel) return;
     const ready = agentChoices(providerItems);
     const models = modelSwitcher && item && item.kind !== "assist";
-    agentPicker.hidden = ready.length < 2 && !models;
+    // The Effort picker alone keeps the row (renderEffortPicker shows it once the levels are known).
+    agentPicker.hidden = ready.length < 2 && !models && (!effortMenu || effortMenu.hidden);
     agentMenu.hidden = ready.length < 2 && !models;
     agentLabel.textContent = agentText(item);
     agentMenu.querySelectorAll("ha-dropdown-item").forEach((node) => node.remove());
@@ -5710,21 +5730,75 @@ export async function mountAiWorkspace(root, options = {}) {
       agentMenu.appendChild(option);
     }
     renderModelPicker();
+    renderEffortPicker();
+  }
+
+  function effortChoice(id, model, effort) {
+    const item = providerItems.find((row) => row.id === id);
+    return effortView({
+      enabled: effortSwitcher,
+      assist: !item || item.kind === "assist",
+      body: modelBodies.get(id) || null,
+      model: modelSwitcher ? model : "",
+      chat: effort,
+      t,
+    });
+  }
+
+  // The Effort picker: only when the option is on and the engine and model take an effort.
+  async function renderEffortPicker() {
+    if (!effortMenu || !effortLabel) return;
+    const id = selectedAgent();
+    const item = providerItems.find((row) => row.id === id);
+    const paint = () => {
+      const view = effortChoice(id, chatModel, chatEffort);
+      effortMenu.hidden = view.hidden;
+      if (agentPicker && !view.hidden) agentPicker.hidden = false;
+      else if (agentPicker && agentMenu?.hidden && (!modelMenu || modelMenu.hidden)) agentPicker.hidden = true;
+      effortLabel.textContent = view.text;
+      effortMenu.querySelectorAll("ha-dropdown-item").forEach((node) => node.remove());
+      for (const entry of view.options) {
+        const option = document.createElement("ha-dropdown-item");
+        option.value = entry.value;
+        option.selected = entry.selected;
+        if (entry.selected) option.setAttribute("selected", "");
+        option.textContent = entry.text;
+        effortMenu.appendChild(option);
+      }
+    };
+    if (!effortSwitcher || !item || item.kind === "assist") {
+      paint();
+      return;
+    }
+    if (modelBodies.has(id)) {
+      // Known for this agent: no request per chat switch (loadProviders clears it).
+      paint();
+      return;
+    }
+    effortMenu.hidden = true;
+    const body = await agentModels(id);
+    if (id !== selectedAgent()) return;
+    if (body) modelBodies.set(id, body);
+    paint();
   }
 
   // What the composer's agent / model pickers show for a chat (same rules as renderAgentPicker
   // and renderModelPicker), for the swipe preview: no requests, the model list as already loaded.
-  function choiceView(agent, model) {
+  function choiceView(agent, model, effort = "") {
     const id = agentFor(agent);
     const item = providerItems.find((row) => row.id === id);
     const models = Boolean(modelSwitcher && item && item.kind !== "assist");
-    const hidden = agentChoices(providerItems).length < 2 && !models;
+    const effortNow = effortChoice(id, model || "", effort || "");
+    const hidden = agentChoices(providerItems).length < 2 && !models && effortNow.hidden;
     return {
       agentId: id,
       hidden,
+      agentHidden: agentChoices(providerItems).length < 2 && !models,
       agentText: agentText(item),
       modelHidden: !models,
       modelText: models ? model || modelDefaults.get(id) || item.model || "" : "",
+      effortHidden: effortNow.hidden,
+      effortText: effortNow.text,
     };
   }
 
@@ -5803,6 +5877,7 @@ export async function mountAiWorkspace(root, options = {}) {
     const ready = agentChoices(items);
     providerItems = items;
     modelLists.clear();
+    modelBodies.clear();
     renderAgentPicker();
     const chosen = items.find((item) => item.id === selectedAgent()) || ready[0] || items[0];
     if (chosen?.id) defaultProvider = chosen.id;
@@ -6502,7 +6577,11 @@ export async function mountAiWorkspace(root, options = {}) {
     const mark = streamToken;
     const created = await apiFetch(`${API}/sessions`, {
       method: "POST",
-      body: JSON.stringify({ provider: selectedAgent(), model: modelSwitcher ? chatModel : "" }),
+      body: JSON.stringify({
+        provider: selectedAgent(),
+        model: modelSwitcher ? chatModel : "",
+        effort: effortSwitcher ? chatEffort : "",
+      }),
     });
     if (!created?.ok) throw new Error(await errorText(created));
     const session = await created.json();
@@ -6702,7 +6781,7 @@ export async function mountAiWorkspace(root, options = {}) {
     // Swiped to (or prefetched for the swipe preview): the same newest page, kept in memory.
     const cached = readChatCache(localStorage, chatCacheSlot(), id) || peekStore.get(id);
     if (cached) {
-      setChatChoice(cached.provider, cached.model);
+      setChatChoice(cached.provider, cached.model, cached.effort);
       paintSession(cached, gen);
       // The usage line as last seen (the swipe preview showed it): no gap until /usage answers.
       paintKnownUsage(id);
@@ -6751,7 +6830,7 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     const session = body;
     adoptHistoryPage(chatHistory, session);
-    setChatChoice(session.provider, session.model);
+    setChatChoice(session.provider, session.model, session.effort);
     if (!cached || !sameChat(cached, session)) paintSession({ ...session, messages: chatHistory.messages }, gen);
     else {
       // Same newest messages: only the older ones, which the cache leaves out, are added above.
@@ -7579,7 +7658,8 @@ export async function mountAiWorkspace(root, options = {}) {
     if (!id || picked.disabled) return;
     localStorage.setItem("ai_workspace_agent", id);
     defaultProvider = id;
-    setChatChoice(id, "");
+    // The chat keeps its effort: the next turn moves it to a level the new agent's model takes.
+    setChatChoice(id, "", chatEffort);
     saveChatChoice({ provider: id, model: "" });
   });
   modelMenu?.addEventListener("wa-select", (event) => {
@@ -7588,7 +7668,21 @@ export async function mountAiWorkspace(root, options = {}) {
     const item = providerItems.find((row) => row.id === selectedAgent());
     chatModel = name === item?.model ? "" : name;
     renderModelPicker();
+    renderEffortPicker();
     saveChatChoice({ model: chatModel });
+  });
+  effortMenu?.addEventListener("wa-select", (event) => {
+    const value = event.detail?.item?.value;
+    if (!value) return;
+    chatEffort = effortFromPick(value);
+    renderEffortPicker();
+    saveChatChoice({ effort: chatEffort });
+  });
+  effortMenu?.addEventListener("wa-show", () => {
+    effortTrigger?.setAttribute("aria-expanded", "true");
+  });
+  effortMenu?.addEventListener("wa-hide", () => {
+    effortTrigger?.setAttribute("aria-expanded", "false");
   });
   modelMenu?.addEventListener("wa-show", () => {
     modelTrigger?.setAttribute("aria-expanded", "true");
@@ -8399,6 +8493,7 @@ export async function mountAiWorkspace(root, options = {}) {
         readOnlyUser = body.read_only === true;
         const nextDefault = String(body.default_agent || "");
         const nextSwitcher = body.model_switcher === true;
+        const nextEffort = body.effort_switcher !== false;
         const nextBranch = body.new_chat_button !== false;
         if (nextBranch !== newChatButton) {
           newChatButton = nextBranch;
@@ -8407,9 +8502,10 @@ export async function mountAiWorkspace(root, options = {}) {
         busyMode = busyModeOf(body.busy_input);
         setSwipeChats(body.swipe_unread !== false);
         checkVersion(body.version);
-        if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher) {
+        if (nextDefault !== defaultAgentId || nextSwitcher !== modelSwitcher || nextEffort !== effortSwitcher) {
           defaultAgentId = nextDefault;
           modelSwitcher = nextSwitcher;
+          effortSwitcher = nextEffort;
           renderAgentPicker();
         }
         const nextTheme = body.ui_theme === "ha_components" ? "ha_components" : "standard";
@@ -8609,6 +8705,7 @@ export async function mountAiWorkspace(root, options = {}) {
           files: files.map((file) => ({ name: file.name, mime: file.mime, text: file.text })),
           agent: selectedAgent(),
           model: modelSwitcher ? chatModel : undefined,
+          effort: effortSwitcher ? chatEffort : undefined,
           // A steer message the last reply could not take: Home Assistant sends it only once.
           steer_id: queuedTurn?.steerId || undefined,
         });
@@ -9151,7 +9248,11 @@ export async function mountAiWorkspace(root, options = {}) {
     const row = swipePeekRow(id);
     const listed = cachedSessions.find((session) => session?.id === id) || null;
     const plan = swipePeekPlan(row, swipeRow(id)?.dataset.title || listed?.title || "");
-    const choice = choiceView(row ? plan.provider : listed?.provider || "", row ? plan.model : listed?.model || "");
+    const choice = choiceView(
+      row ? plan.provider : listed?.provider || "",
+      row ? plan.model : listed?.model || "",
+      row ? plan.effort : listed?.effort || "",
+    );
     const slot = draftSlot(id);
     const key = draftKey();
     const draft = String((key ? readDraft(localStorage, key, slot) : draftMemory.get(slot)) || "");
@@ -9164,7 +9265,7 @@ export async function mountAiWorkspace(root, options = {}) {
       signature: view.row ? chatSignature(view.row) : "skeleton",
       usage: view.usage ? JSON.stringify([view.usage.turns, view.usage.cost_usd, knownUsageAt.get(view.id) || 0]) : "",
       agent: `${view.choice.agentId}|${view.choice.hidden}|${view.choice.agentText}`,
-      model: `${view.choice.modelHidden}|${view.choice.modelText}`,
+      model: `${view.choice.modelHidden}|${view.choice.modelText}|${view.choice.effortHidden}|${view.choice.effortText}`,
       draft: view.draft,
       width: rect?.width,
       height: rect?.height,
@@ -9396,13 +9497,17 @@ export async function mountAiWorkspace(root, options = {}) {
     const picker = bar.querySelector(".agent-picker");
     const agentMenuCopy = bar.querySelector(".agent-menu");
     if (picker) picker.hidden = choice.hidden;
-    if (agentMenuCopy) agentMenuCopy.hidden = choice.hidden;
+    if (agentMenuCopy) agentMenuCopy.hidden = choice.agentHidden;
     const agentCopy = bar.querySelector(".agent-menu .agent-trigger-label");
     if (agentCopy) agentCopy.textContent = choice.agentText;
     const modelMenuCopy = bar.querySelector(".model-menu");
     if (modelMenuCopy) modelMenuCopy.hidden = choice.modelHidden;
     const modelCopy = bar.querySelector(".model-trigger-label");
     if (modelCopy) modelCopy.textContent = choice.modelText;
+    const effortMenuCopy = bar.querySelector(".effort-menu");
+    if (effortMenuCopy) effortMenuCopy.hidden = choice.effortHidden;
+    const effortCopy = bar.querySelector(".effort-trigger-label");
+    if (effortCopy) effortCopy.textContent = choice.effortText;
     for (const input of bar.querySelectorAll(".message")) {
       try {
         input.value = draft;

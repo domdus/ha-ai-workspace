@@ -93,3 +93,4 @@ jobs:
           node tests/test_swipe_composer_dom.mjs
           node tests/test_unread_marks.mjs
           node tests/test_presence.mjs
+          node tests/test_effort_picker.mjs

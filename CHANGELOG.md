@@ -2,6 +2,19 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b2
+
+**New: Effort picker in the chat** (reasoning / thinking effort)
+- A third compact dropdown **Effort** under the prompt, next to the agent and model pickers: **Standard**, then the levels the engine and model take (Minimal, Low, Medium, High, Extra high, Max). **Standard** sets nothing: the agent's own effort or the engine's and model's default applies (the menu names the agent's level, e.g. "Standard (Medium)"). The picker only shows when the engine and model support effort; for Home Assistant's own agents, models without effort and Runtimes older than 1.6.8b2 it is hidden, never an error.
+- The choice is kept per chat (like the model), survives a reload and moves with the chat to another device; new chats start with Standard. "Continue in a new chat" keeps it. An agent switch or a Fallback agent keeps the level and moves it to the nearest one that agent's model takes.
+- Levels per engine: **Claude** (Claude Agent SDK / Claude Code and Anthropic API): Opus 4.7+ and every 5.x model low–max incl. xhigh, Opus/Sonnet 4.6 without xhigh, Opus 4.5 low–high, Haiku none. **Codex**: what Codex lists per model (`supportedReasoningEfforts`, e.g. minimal–xhigh), else the OpenAI table. **Cursor**: the model's own effort parameter from Cursor's model list; models without one get no picker. **OpenAI / Azure** (`reasoning_effort`): GPT-5.6 and GPT-6 low–max, GPT-5.2–5.5 low–xhigh, GPT-5.1 low–high, GPT-5 minimal–high, o-series low–high, GPT-4.x and -pro none. **Gemini** 2.5+ low–high, **xAI** Grok 4.6+ low–xhigh, Grok 4.3/4.5 low–high, **DeepSeek** V4 low/high/max, **OpenRouter** (`reasoning.effort`) by vendor. Qwen, Ollama and compatible endpoints: none. An API that refuses a level still gets the request, without it.
+- New option **Show effort picker** (Configure → Chat, on by default); YAML `effort_switcher`.
+- The agent's **Effort** option has the same levels now (Default, Minimal … Max; Fast and High fast stay for existing Cursor agents); it is the chat's Standard.
+- **Tasks**: optional `effort` on `ai_workspace.run_task` and an **Effort** field in the task form (only for agents whose model has levels). A Fallback agent of the run gets the same level.
+- 15 languages; tests for the picker logic, the levels per engine, persistence and tasks.
+
+**Runtime 1.6.8b2** (App update): takes the new levels for Claude, Codex and Cursor and lists Codex's and Cursor's levels per model. Older Runtimes keep working (minimum stays 1.6.3); the chat picker stays hidden for their engines and the agent's own effort applies as before.
+
 ## 1.6.8b1
 
 **Security: users who are not administrators** (option **Allow normal users**, floating chat)

@@ -38,6 +38,7 @@
             "data": {
               "default_agent": "Standardagent",
               "model_switcher": "Visa modellväljare",
+              "effort_switcher": "Visa val av ansträngning",
               "busy_input": "Meddelanden medan ett svar pågår",
               "approval_notify": "Avisering om godkännande",
               "job_followup": "Worker-jobb hör av sig",
@@ -56,6 +57,7 @@
             "data_description": {
               "default_agent": "Agent som en ny chatt startar med. Varje chatt kommer ihåg agenten (och modellen) den senast använde. Senast använd: agenten du valde senast i den här webbläsaren. När reserv är på bestämmer dess agentlista i stället.",
               "model_switcher": "Av som standard. Lägger till en modellväljare bredvid agentväljaren, så att en chatt kan använda en annan modell från samma agent. Agentens egen modell är fortfarande standard.",
+              "effort_switcher": "På som standard. Lägger till ett val av ansträngning bredvid agent- och modellvalet när motorn och modellen stöder resonemangsansträngning. Standard ställer inte in något: agentens egen ansträngning eller modellens standard gäller. Valet sparas per chatt.",
               "busy_input": "Kö (standard): ett meddelande du skickar medan agenten fortfarande svarar skickas när svaret är klart. Styr: det går in i det pågående svaret efter agentens aktuella steg (ett pågående verktygsanrop avbryts aldrig, inget av svaret går förlorat). Om svaret slutar först köas meddelandet och skickas en gång efter det.",
               "approval_notify": "När ett worker-jobb väntar på ditt godkännande och ingen AI Workspace-sida är öppen: av (standard), en Home Assistant-avisering, eller en avisering plus en push till companion-apparna.",
               "job_followup": "På som standard. När ett worker-jobb som den här chatten startade i bakgrunden är klart eller väntar på ett nytt godkännande får chatten ett kort meddelande och agenten rapporterar själv. Du behöver inte skriva \"Status\". Ett svar som pågår avbryts aldrig; meddelandet väntar tills det är klart.",
@@ -187,6 +189,7 @@
             "data": {
               "default_agent": "Standardagent",
               "model_switcher": "Visa modellväljare",
+              "effort_switcher": "Visa val av ansträngning",
               "busy_input": "Meddelanden medan ett svar pågår",
               "approval_notify": "Avisering om godkännande",
               "job_followup": "Worker-jobb hör av sig",
@@ -205,6 +208,7 @@
             "data_description": {
               "default_agent": "Agent som en ny chatt startar med. Varje chatt kommer ihåg agenten (och modellen) den senast använde. Senast använd: agenten du valde senast i den här webbläsaren. När reserv är på bestämmer dess agentlista i stället.",
               "model_switcher": "Av som standard. Lägger till en modellväljare bredvid agentväljaren, så att en chatt kan använda en annan modell från samma agent. Agentens egen modell är fortfarande standard.",
+              "effort_switcher": "På som standard. Lägger till ett val av ansträngning bredvid agent- och modellvalet när motorn och modellen stöder resonemangsansträngning. Standard ställer inte in något: agentens egen ansträngning eller modellens standard gäller. Valet sparas per chatt.",
               "busy_input": "Kö (standard): ett meddelande du skickar medan agenten fortfarande svarar skickas när svaret är klart. Styr: det går in i det pågående svaret efter agentens aktuella steg (ett pågående verktygsanrop avbryts aldrig, inget av svaret går förlorat). Om svaret slutar först köas meddelandet och skickas en gång efter det.",
               "approval_notify": "När ett worker-jobb väntar på ditt godkännande och ingen AI Workspace-sida är öppen: av (standard), en Home Assistant-avisering, eller en avisering plus en push till companion-apparna.",
               "job_followup": "På som standard. När ett worker-jobb som den här chatten startade i bakgrunden är klart eller väntar på ett nytt godkännande får chatten ett kort meddelande och agenten rapporterar själv. Du behöver inte skriva \"Status\". Ett svar som pågår avbryts aldrig; meddelandet väntar tills det är klart.",
@@ -748,8 +752,13 @@
     "effort": {
       "options": {
         "default": "Standard",
-        "fast": "Snabb",
+        "minimal": "Minimal",
+        "low": "Låg",
+        "medium": "Medel",
         "high": "Hög",
+        "xhigh": "Mycket hög",
+        "max": "Max",
+        "fast": "Snabb",
         "high_fast": "Hög snabb"
       }
     },
@@ -821,6 +830,10 @@
         "agent": {
           "name": "Agent",
           "description": "Agentens id, titel eller konversationsentitet. Tomt: standardagenten; står den på 'Senast använd', den första Runtime-agenten (Claude, Cursor, Codex). Byter till andra agenter bara när reserv (Fallback) är på."
+        },
+        "effort": {
+          "name": "Ansträngning",
+          "description": "Resonemangsansträngning för den här körningen: minimal, low, medium, high, xhigh eller max. Tomt eller default: agentens egen. Flyttas till närmaste nivå som modellen stöder; modeller utan ansträngning ignorerar den."
         },
         "chat": {
           "name": "Chatt",

@@ -21,6 +21,7 @@ import {
   taskFormSchema,
   taskIndexById,
   taskMenuItems,
+  taskEffortLevels,
 } from "../custom_components/ai_workspace/www/tasks_page.js";
 import { TASK_I18N, TASK_KEYS, TASK_VALUE_COUNTS, taskStrings } from "../custom_components/ai_workspace/www/tasks_i18n.js";
 
@@ -150,8 +151,28 @@ const row = {
 const data = taskFormData(row);
 assert.deepEqual(formFromData({ ...data, time: "06:30:00" }, row), {
   name: "News", prompt: "Was gibt es Neues?", schedule: { kind: "weekly", time: "06:30", weekdays: ["mon", "fri"] },
-  agent: "claude", target: "push", notify: "notify.mobile_app_pixel", allow_changes: true, allow_web: true,
+  agent: "claude", effort: "", target: "push", notify: "notify.mobile_app_pixel", allow_changes: true, allow_web: true,
 });
+
+// Effort: only for agents whose model takes one; Standard is the agent's own; a saved level stays.
+assert.equal(taskFormData(row).effort, EMPTY_FORM_VALUE, "no effort: the agent's own");
+assert.equal(formFromData({ ...data, effort: "high" }, row).effort, "high");
+assert.equal(formFromData({ ...data, effort: EMPTY_FORM_VALUE }, row).effort, "", "Standard sends empty");
+const effortCtx = {
+  agents: [{ id: "claude", label: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] }, { id: "local", label: "Local", efforts: [] }],
+  default_efforts: ["low", "medium", "high"],
+};
+assert.deepEqual(taskEffortLevels("claude", effortCtx), ["low", "medium", "high", "xhigh", "max"]);
+assert.deepEqual(taskEffortLevels("local", effortCtx), [], "model without effort: no field");
+assert.deepEqual(taskEffortLevels(EMPTY_FORM_VALUE, effortCtx), ["low", "medium", "high"], "default agent's levels");
+assert.deepEqual(taskEffortLevels("local", effortCtx, "high"), ["high"], "a saved level stays offered");
+let effortField = field(taskFormSchema({ ...data, agent: "claude" }, de, effortCtx), "effort");
+assert.deepEqual(effortField.selector.select.options.map((item) => item.value), [EMPTY_FORM_VALUE, "low", "medium", "high", "xhigh", "max"]);
+assert.equal(effortField.selector.select.options[0].label, de.task_effort_default);
+assert.equal(effortField.selector.select.options[3].label, "Hoch", "level names from the chat strings");
+assert.equal(fieldHelperKey(effortField), "task_effort_hint");
+assert.equal(field(taskFormSchema({ ...data, agent: "local" }, de, effortCtx), "effort"), undefined, "hidden without levels");
+assert.match(page, /<select name="effort" id="ai-task-effort">/, "native fallback has the field too");
 assert.equal(formFromData({ ...data, allow_web: false }, row).allow_web, false, "web search can be switched off");
 
 // Allow web search: on for new and old tasks, independent of Allow changes, disabled when the agent has no internet

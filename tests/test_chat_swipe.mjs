@@ -207,7 +207,7 @@ assert.deepEqual(swipeRelease({}), { dir: "", step: "", commit: false });
   const missing = swipePeekPlan(null, "Aus der Liste");
   assert.deepEqual(
     missing,
-    { title: "Aus der Liste", provider: "", model: "", hasActivity: false, messages: [], skeleton: true, empty: false, filled: true },
+    { title: "Aus der Liste", provider: "", model: "", effort: "", hasActivity: false, messages: [], skeleton: true, empty: false, filled: true },
     "not loaded: title + skeleton at the bottom",
   );
   const empty = swipePeekPlan({ id: "c2", title: "Neu", messages: [] });

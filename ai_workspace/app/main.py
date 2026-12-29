@@ -416,7 +416,18 @@ async def models(request: Request) -> list[dict]:
     def fetch() -> list[dict]:
         from cursor_sdk import Cursor
 
-        return [{"id": item.id, "name": item.display_name} for item in Cursor.models.list(api_key=key) if item.id]
+        from app.providers.cursor import EFFORT_PARAMS, model_efforts
+
+        rows = []
+        for item in Cursor.models.list(api_key=key):
+            if not item.id:
+                continue
+            # efforts: the chat's Effort picker offers what the model's effort parameter takes (1.6.8b2).
+            param, levels = model_efforts(item)
+            if param:
+                EFFORT_PARAMS[item.id] = param
+            rows.append({"id": item.id, "name": item.display_name, "efforts": levels})
+        return rows
 
     try:
         rows = await asyncio.to_thread(fetch)

@@ -208,6 +208,7 @@ export function swipePeekPlan(entry, fallbackTitle = "") {
     title,
     provider: String(entry?.provider || ""),
     model: String(entry?.model || ""),
+    effort: String(entry?.effort || ""),
     hasActivity: Boolean(entry?.has_activity),
   };
   // Not loaded yet: skeleton at the bottom too (most chats one swipes to have a history).

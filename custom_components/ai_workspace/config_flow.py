@@ -38,6 +38,7 @@ from .const import (
     CONF_FALLBACK_ENABLED,
     CONF_FALLBACK_RETURN,
     CONF_MODEL_SWITCHER,
+    CONF_EFFORT_SWITCHER,
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
@@ -139,6 +140,7 @@ _SHARED_KEYS = (
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_MODEL_SWITCHER,
+    CONF_EFFORT_SWITCHER,
     CONF_BUSY_INPUT,
     CONF_APPROVAL_NOTIFY,
     CONF_JOB_FOLLOWUP,
@@ -292,6 +294,7 @@ def _chat_schema(current: dict, agents: list | None = None) -> vol.Schema:
         {
             **_default_agent_field(current, agents or []),
             vol.Optional(CONF_MODEL_SWITCHER, default=bool(current.get(CONF_MODEL_SWITCHER, False))): cv.boolean,
+            vol.Optional(CONF_EFFORT_SWITCHER, default=bool(current.get(CONF_EFFORT_SWITCHER, True))): cv.boolean,
             vol.Optional(CONF_BUSY_INPUT, default=busy_mode_of(current.get(CONF_BUSY_INPUT))): SelectSelector(
                 SelectSelectorConfig(options=list(BUSY_MODES), mode="dropdown", translation_key="busy_input")
             ),

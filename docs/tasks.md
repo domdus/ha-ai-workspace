@@ -27,6 +27,7 @@ data:
   notify: notify.mobile_app_my_phone   # optional: the result as a push message (plain text, task_name as title)
   allow_changes: false          # default: read-only
   allow_web: true               # default: web search and page fetch (read-only)
+  effort: high                  # optional: minimal | low | medium | high | xhigh | max; empty = the agent's own
   timeout: 600                  # seconds, 10 to 7200
 response_variable: result       # optional
 ```
@@ -54,6 +55,7 @@ Without it the task runs in the background and the automation goes on at once.
 
 - **Allow changes off (default): read-only.** The agent only gets tools that read Home Assistant (states, history, logbook, the house map). Service calls, device control and every config write are refused. Unknown tools count as writes.
 - **Allow changes on:** the agent may control devices and call services like in the chat. Starting worker jobs (`agent_run`) also needs it: every worker tool profile can change things.
+- **Effort (`effort`, optional):** reasoning effort for this run. Empty (Standard) uses the agent's own effort. A level the agent's model does not take moves to the nearest one it does; models without effort ignore it. If the Fallback list hands the run to another agent, that agent gets the same level (moved to what its model takes). The Tasks page shows the field only for agents whose model has effort levels. Runtime agents (Claude, Codex, Cursor) need Runtime 1.6.8b2 or newer for the levels; older Runtimes keep the agent's own effort.
 - **Allow web search (`allow_web`, on by default):** web search and page fetch only read, so they work in read-only tasks too; you never need Allow changes for research such as a news summary. Off removes them. The agent's own **Allow internet** option is the kill switch: when it is off the task has no web either, and the Tasks page shows the switch greyed out with a hint. Runtime agents get only the engine's web search and page fetch (Claude `WebSearch`/`WebFetch`, Cursor `webSearch`/`webFetch`, Codex live web search), never the shell; this needs Runtime 1.6.6b1 or newer.
 - **Always, either way (loop protection):** a task can never start `ai_workspace.run_task`, trigger an automation, or create, edit or delete automations or scripts. Runtime agents (Claude, Cursor, Codex) also get no shell or file tools during a task. The same task never runs twice at once, and at most three tasks run at the same time.
 
