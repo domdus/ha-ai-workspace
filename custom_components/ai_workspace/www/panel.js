@@ -176,6 +176,11 @@ class HaAiWorkspacePanel extends HTMLElement {
           min-height: 0;
           ${VIEWPORT_CAP}
         }
+        /* Keyboard up (chat.js, keyboard_chrome.js): it covers the gesture bar, so no bottom inset.
+           Switched in the same frame as the composer offset, so the composer moves in one step. */
+        :host([keyboard]) {
+          --safe-area-inset-bottom: 0px;
+        }
         ha-top-app-bar-fixed {
           display: block;
           height: 100%;
@@ -244,6 +249,7 @@ class HaAiWorkspacePanel extends HTMLElement {
           this._ui = api;
         },
         onUnread: (unread) => this._setUnread(unread, ui),
+        onKeyboard: (shown) => this.toggleAttribute("keyboard", Boolean(shown)),
         navigate: (path, options = {}) => {
           const hass = this._hass;
           if (typeof hass?.navigate === "function") {
