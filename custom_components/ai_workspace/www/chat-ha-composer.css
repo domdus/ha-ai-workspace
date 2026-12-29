@@ -218,10 +218,6 @@
   min-width: 0;
 }
 
-.composer-ha ha-button.effort-trigger ha-icon[slot="start"] {
-  --mdc-icon-size: 16px;
-}
-
 /* Queued prompts as HA input chips. */
 .composer-ha .next-row {
   margin: 0;

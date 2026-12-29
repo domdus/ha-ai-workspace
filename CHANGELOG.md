@@ -2,6 +2,11 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b3
+
+- **Effort picker** under the prompt: no icon in front of the level any more; it now looks like the agent and model pickers next to it (text and dropdown arrow). The task form had no icon and is unchanged.
+- Frontend only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b2
 
 **New: Effort picker in the chat** (reasoning / thinking effort)

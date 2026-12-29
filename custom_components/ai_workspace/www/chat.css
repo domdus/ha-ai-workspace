@@ -1797,12 +1797,7 @@ button.agent-trigger[aria-expanded="true"] ha-icon {
   transform: rotate(180deg);
 }
 
-/* The Effort picker: a small bulb in front of the level, kept short on phones. */
-button.agent-trigger ha-icon.effort-icon,
-button.agent-trigger[aria-expanded="true"] ha-icon.effort-icon {
-  transform: none;
-  margin-right: 2px;
-}
+/* The Effort picker: text and chevron like the agent and model pickers, kept short on phones. */
 
 .effort-trigger .effort-trigger-label {
   max-width: 9em;
