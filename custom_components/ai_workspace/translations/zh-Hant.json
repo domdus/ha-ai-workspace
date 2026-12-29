@@ -48,6 +48,7 @@
               "enable_overlay": "顯示浮動 AI 按鈕",
               "enable_dictate": "顯示聽寫按鈕",
               "allow_users": "允許一般使用者",
+              "assist_without_user": "無使用者的 Assist",
               "ui_theme": "使用 HA 元件",
               "cross_chat": "跨聊天",
               "keep_chats": "要保留的聊天"
@@ -65,6 +66,7 @@
               "enable_overlay": "每個 Home Assistant 頁面角落的圓形 AI 按鈕，不必離開頁面就能提問。在設定頁面上位置較高，以免擋住其他按鈕。",
               "enable_dictate": "訊息框中的麥克風按鈕。如果從不聽寫，可以隱藏。",
               "allow_users": "關閉：僅限管理員。開啟：非管理員使用者可使用浮動聊天，權限與其自己的 Home Assistant 帳號相同。完整的 AI Workspace 頁面始終僅限管理員。只有在你信任所有擁有帳號的人時才開啟。",
+              "assist_without_user": "用於沒有已登入使用者的 Assist 請求：語音衛星和自動化中的 conversation.process。受限（預設）：沒有 Home Assistant 工具、筆記、設定目錄或網頁搜尋；代理只能回答。管理員工具：此處設定的 MCP 連線、筆記、設定目錄和網頁搜尋，與管理員相同（絕不包括 shell 或檔案）。只有當每個能對衛星說話的人都可以控制整個家時才選擇此項。",
               "ui_theme": "預設關閉。只把訊息輸入框和代理、模型選擇器換成 Home Assistant 內建的樣式。訊息始終使用標準外觀。",
               "cross_chat": "預設關閉。開啟後，問題可以使用另一段標題有相同詞語的聊天中的簡短摘錄，不必你提到那段聊天。適合已經聊過同一房間或自動化的情況。另一段聊天不會被改動。",
               "keep_chats": "每人保留的最新未釘選聊天數。較舊的會被刪除，以免清單無限增長。釘選聊天一律保留。預設 30。"
@@ -195,6 +197,7 @@
               "enable_overlay": "顯示浮動 AI 按鈕",
               "enable_dictate": "顯示聽寫按鈕",
               "allow_users": "允許一般使用者",
+              "assist_without_user": "無使用者的 Assist",
               "ui_theme": "使用 HA 元件",
               "cross_chat": "跨聊天",
               "keep_chats": "要保留的聊天"
@@ -212,6 +215,7 @@
               "enable_overlay": "每個 Home Assistant 頁面角落的圓形 AI 按鈕，不必離開頁面就能提問。在設定頁面上位置較高，以免擋住其他按鈕。",
               "enable_dictate": "訊息框中的麥克風按鈕。如果從不聽寫，可以隱藏。",
               "allow_users": "關閉：僅限管理員。開啟：非管理員使用者可使用浮動聊天，權限與其自己的 Home Assistant 帳號相同。完整的 AI Workspace 頁面始終僅限管理員。只有在你信任所有擁有帳號的人時才開啟。",
+              "assist_without_user": "用於沒有已登入使用者的 Assist 請求：語音衛星和自動化中的 conversation.process。受限（預設）：沒有 Home Assistant 工具、筆記、設定目錄或網頁搜尋；代理只能回答。管理員工具：此處設定的 MCP 連線、筆記、設定目錄和網頁搜尋，與管理員相同（絕不包括 shell 或檔案）。只有當每個能對衛星說話的人都可以控制整個家時才選擇此項。",
               "ui_theme": "預設關閉。只把訊息輸入框和代理、模型選擇器換成 Home Assistant 內建的樣式。訊息始終使用標準外觀。",
               "cross_chat": "預設關閉。開啟後，問題可以使用另一段標題有相同詞語的聊天中的簡短摘錄，不必你提到那段聊天。適合已經聊過同一房間或自動化的情況。另一段聊天不會被改動。",
               "keep_chats": "每人保留的最新未釘選聊天數。較舊的會被刪除，以免清單無限增長。釘選聊天一律保留。預設 30。"
@@ -793,6 +797,12 @@
         "auto": "自動",
         "none": "無"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "受限（無工具）",
+        "admin_tools": "管理員工具"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "執行環境尚未透過 Claude Code 登入。請先在你的 Claude 代理上登入（編輯代理 → 使用 Claude 訂閱登入），然後再試一次。"
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "無使用者的 Assist 仍取得管理員工具",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "限制無使用者的 Assist？",
+            "description": "在 AI Workspace 1.6.6 及以前，每個沒有已登入使用者的 Assist 請求（語音衛星、自動化中的 conversation.process）都會取得管理員的工具：MCP 連線、筆記、設定目錄和網頁搜尋。你的安裝保留此行為，讓語音衛星繼續運作。\n\n按 **提交** 進行限制：此類請求將不再取得 Home Assistant 工具。要保留目前的行為，請選擇 **忽略**。你可以隨時變更：設定 → 裝置與服務 → AI Workspace → 設定 → 聊天 → 無使用者的 Assist。"
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace 尚未設定。"
         }
       }
     }

@@ -48,6 +48,7 @@
               "enable_overlay": "Mostrar el botón flotante de IA",
               "enable_dictate": "Mostrar el botón de dictado",
               "allow_users": "Permitir usuarios normales",
+              "assist_without_user": "Assist sin usuario",
               "ui_theme": "Usar componentes de HA",
               "cross_chat": "Entre chats",
               "keep_chats": "Chats a conservar"
@@ -65,6 +66,7 @@
               "enable_overlay": "Un botón redondo de IA en la esquina de cada página de Home Assistant, para preguntar sin salir de la página. En las páginas de Ajustes se sitúa más arriba para no tapar otros botones.",
               "enable_dictate": "Botón de micrófono en el cuadro de mensaje. Ocúltalo si nunca dictas.",
               "allow_users": "Desactivado: solo administradores. Activado: los usuarios no administradores tienen el chat flotante, con el mismo acceso a Home Assistant que su propia cuenta. La página completa de AI Workspace sigue siendo solo para administradores. Actívalo solo si confías en todos los que tienen una cuenta.",
+              "assist_without_user": "Para peticiones de Assist sin una persona con sesión iniciada: satélites de voz y conversation.process en automatizaciones. Restringido (predeterminado): sin herramientas de Home Assistant, notas, catálogo de configuración ni búsqueda web; el agente solo puede responder. Herramientas de administrador: las conexiones MCP, notas, catálogo de configuración y búsqueda web configurados aquí, como para un administrador (nunca shell ni archivos). Elígelo solo si todo el que pueda hablar con un satélite puede controlar toda la casa.",
               "ui_theme": "Desactivado por defecto. Solo cambia el campo de mensaje y los selectores de agente y modelo al estilo de Home Assistant. Los mensajes siempre usan el aspecto estándar.",
               "cross_chat": "Desactivado por defecto. Si está activado, una pregunta puede usar un extracto breve de otro chat cuyo título comparta palabras con ella, sin que menciones ese chat. Ayuda si ya hablaste de la misma habitación o automatización. El otro chat no se modifica.",
               "keep_chats": "Chats no fijados más recientes que se conservan por persona. Los más antiguos se eliminan para que la lista no crezca sin fin. Los chats fijados se conservan siempre. Por defecto 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Mostrar el botón flotante de IA",
               "enable_dictate": "Mostrar el botón de dictado",
               "allow_users": "Permitir usuarios normales",
+              "assist_without_user": "Assist sin usuario",
               "ui_theme": "Usar componentes de HA",
               "cross_chat": "Entre chats",
               "keep_chats": "Chats a conservar"
@@ -212,6 +215,7 @@
               "enable_overlay": "Un botón redondo de IA en la esquina de cada página de Home Assistant, para preguntar sin salir de la página. En las páginas de Ajustes se sitúa más arriba para no tapar otros botones.",
               "enable_dictate": "Botón de micrófono en el cuadro de mensaje. Ocúltalo si nunca dictas.",
               "allow_users": "Desactivado: solo administradores. Activado: los usuarios no administradores tienen el chat flotante, con el mismo acceso a Home Assistant que su propia cuenta. La página completa de AI Workspace sigue siendo solo para administradores. Actívalo solo si confías en todos los que tienen una cuenta.",
+              "assist_without_user": "Para peticiones de Assist sin una persona con sesión iniciada: satélites de voz y conversation.process en automatizaciones. Restringido (predeterminado): sin herramientas de Home Assistant, notas, catálogo de configuración ni búsqueda web; el agente solo puede responder. Herramientas de administrador: las conexiones MCP, notas, catálogo de configuración y búsqueda web configurados aquí, como para un administrador (nunca shell ni archivos). Elígelo solo si todo el que pueda hablar con un satélite puede controlar toda la casa.",
               "ui_theme": "Desactivado por defecto. Solo cambia el campo de mensaje y los selectores de agente y modelo al estilo de Home Assistant. Los mensajes siempre usan el aspecto estándar.",
               "cross_chat": "Desactivado por defecto. Si está activado, una pregunta puede usar un extracto breve de otro chat cuyo título comparta palabras con ella, sin que menciones ese chat. Ayuda si ya hablaste de la misma habitación o automatización. El otro chat no se modifica.",
               "keep_chats": "Chats no fijados más recientes que se conservan por persona. Los más antiguos se eliminan para que la lista no crezca sin fin. Los chats fijados se conservan siempre. Por defecto 30."
@@ -793,6 +797,12 @@
         "auto": "Automático",
         "none": "Ninguno"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Restringido (sin herramientas)",
+        "admin_tools": "Herramientas de administrador"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "El Runtime aún no ha iniciado sesión mediante Claude Code. Inicia sesión primero en tu agente Claude (Editar agente → Iniciar sesión con el plan de Claude) y vuelve a intentarlo."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist sin usuario sigue recibiendo herramientas de administrador",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Restringir Assist sin usuario?",
+            "description": "Hasta AI Workspace 1.6.6, cada petición de Assist sin una persona con sesión iniciada (satélites de voz, conversation.process en automatizaciones) recibía las herramientas del administrador: las conexiones MCP, notas, catálogo de configuración y búsqueda web. Tu instalación lo mantiene para que tus satélites de voz sigan funcionando.\n\nPulsa **Enviar** para restringirlo: esas peticiones ya no recibirán herramientas de Home Assistant. Para mantener el comportamiento actual, elige **Ignorar**. Puedes cambiarlo en cualquier momento: Ajustes → Dispositivos y servicios → AI Workspace → Configurar → Chat → Assist sin usuario."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace no está configurado."
         }
       }
     }

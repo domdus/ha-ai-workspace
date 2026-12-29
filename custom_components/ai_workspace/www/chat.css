@@ -2634,18 +2634,21 @@ ha-button.send ha-icon {
   padding-inline: 0;
 }
 
-/* Chat header: the plan in place of the $ value, colored by the higher window. */
+/* Chat header: the plan in place of the $ value; every window colored by its own percent. */
 .chat-plan {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.chat-plan-window {
   color: var(--success-color, #43a047);
 }
 
-.chat-plan[data-level="mid"] {
+.chat-plan-window[data-level="mid"] {
   color: var(--warning-color, #ffa600);
 }
 
-.chat-plan[data-level="high"] {
+.chat-plan-window[data-level="high"] {
   color: var(--error-color, #db4437);
 }
 

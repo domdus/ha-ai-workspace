@@ -1322,21 +1322,46 @@ def _snapshot_entity(hass: HomeAssistant, change: Change) -> dict[str, Any] | No
     return _entry_dict(entry)
 
 
+def _own_entry_id(hass: HomeAssistant) -> str | None:
+    """AI Workspace's own config entry: the only one a rollback may add a registry entry for."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    return entries[0].entry_id if entries else None
+
+
 def _restore_entity(hass: HomeAssistant, document: dict[str, Any]) -> None:
+    """Put an entity's registry settings (name, icon, area, aliases, ...) back.
+
+    Finds the entity by its id, else by (domain, platform, unique_id) when it was renamed. A registry
+    entry that is gone is only added back for AI Workspace's own entities, under its own config entry:
+    an entry of another integration belongs to that integration (it adds it back when it loads the
+    device again), never to a rollback.
+    """
     registry = er.async_get(hass)
     entity_id = str(document.get("entity_id") or "")
     domain = str(document.get("domain") or "")
     platform = str(document.get("platform") or "")
     unique_id = str(document.get("unique_id") or "")
-    current = registry.async_get(entity_id)
+    current = registry.async_get(entity_id) if entity_id else None
     if current is None and domain and platform and unique_id:
-        current = registry.async_get_entity_id(domain, platform, unique_id)
-        if current is None:
-            current_entry = registry.async_get_or_create(domain, platform, unique_id)
-            entity_id = current_entry.entity_id
+        found = registry.async_get_entity_id(domain, platform, unique_id)
+        if found is not None:
+            entity_id = found
+        elif platform == DOMAIN and (own_entry := _own_entry_id(hass)) is not None:
+            object_id = entity_id.split(".", 1)[1] if "." in entity_id else None
+            created = registry.async_get_or_create(
+                domain,
+                DOMAIN,
+                unique_id,
+                config_entry=hass.config_entries.async_get_entry(own_entry),
+                suggested_object_id=object_id,
+            )
+            entity_id = created.entity_id
         else:
-            entity_id = current
-    if registry.async_get(entity_id) is None:
+            raise ActivityError(
+                "That entity is no longer in the registry. Its integration adds it back when it loads the "
+                "device again; then roll back once more."
+            )
+    if not entity_id or registry.async_get(entity_id) is None:
         raise ActivityError("That entity is no longer in the registry.")
     fields = {
         "name": document.get("name"),
@@ -1353,7 +1378,10 @@ def _restore_entity(hass: HomeAssistant, document: dict[str, Any]) -> None:
     saved_id = str(document.get("entity_id") or "")
     if saved_id and saved_id != entity_id:
         fields["new_entity_id"] = saved_id
-    registry.async_update_entity(entity_id, **fields)
+    try:
+        registry.async_update_entity(entity_id, **fields)
+    except ValueError as exc:
+        raise ActivityError(f"Could not restore {entity_id}: {exc}") from None
 
 
 def _board_store_key(key: object) -> str:

@@ -24,13 +24,7 @@ SHARED = [
 # Leftovers still in the runtime copy that the integration copy already dropped. Removing them from
 # the runtime copy is a Runtime change (needs a Runtime bump, see AGENTS.md), so they wait for the
 # next Runtime release; then delete them from ai_workspace/app and drop the entry here.
-RUNTIME_ONLY_LEFTOVERS = {
-    "plan_quota.py": [
-        # /api/oauth/usage parser, unused since 1.6.6b2 (removed from the integration in 1.6.6b3).
-        (re.compile(r"def normalize_oauth_usage\(.*?\n\n\n(?=def )", re.S), ""),
-        ("already percent (/api/oauth/usage).", "already percent (Codex)."),
-    ],
-}
+RUNTIME_ONLY_LEFTOVERS: dict[str, list] = {}
 
 
 def _runtime_text(name: str) -> str:

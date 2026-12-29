@@ -203,24 +203,6 @@ def test_bad_message_does_not_raise(tmp_path: Path) -> None:
     assert plan_events_from_sdk(book, "claude", Weird()) == []
 
 
-def test_oauth_usage_body() -> None:
-    from ai_workspace.app.plan_quota import normalize_oauth_usage
-
-    body = {
-        "five_hour": {"utilization": 37.0, "resets_at": "2026-11-17T15:00:00+00:00"},
-        "seven_day": {"utilization": 1.0, "resets_at": "2026-11-20T08:00:00Z"},
-        "seven_day_opus": None,
-    }
-    snap = normalize_oauth_usage(body)
-    assert snap["session_percent"] == 37
-    assert snap["week_percent"] == 1  # percent, not a fraction
-    from datetime import datetime, timezone
-
-    assert snap["session_reset_at"] == int(datetime(2026, 11, 17, 15, tzinfo=timezone.utc).timestamp())
-    assert snap["source"] == "usage_api"
-    assert normalize_oauth_usage({}) is None
-
-
 def test_zero_after_window_reset_overwrites() -> None:
     old = {"session_percent": 80, "session_reset_at": 1000}
     assert merge_snapshots(old, {"session_percent": 0, "session_reset_at": 2000})["session_percent"] == 0
@@ -266,3 +248,113 @@ def test_sdk_shaped_dataclass_without_sdk_installed() -> None:
     event = RateLimitEvent(RateLimitInfo(status="allowed", resets_at=1774918800, rate_limit_type="five_hour", raw=_CLI_ALLOWED), "u", "s")
     snap = parse_claude_sdk_message(event)
     assert (snap["session_percent"], snap["week_percent"]) == (23, 41)
+
+
+def test_week_only_plan_has_no_session_window() -> None:
+    """Plans without a 5-hour limit: the CLI lists only the week; no 5h 0 % next to it."""
+    info = {
+        "status": "allowed",
+        "rateLimitType": "seven_day",
+        "utilization": 0.67,
+        "resetsAt": 1775300000,
+        "unifiedWindows": {"seven_day": {"utilization": 0.67, "resetsAt": 1775300000}},
+    }
+    snap = normalize_rate_limit_info(info)
+    assert snap["session_absent"] is True
+    assert snap["session_percent"] is None and snap["session_reset_at"] is None
+    assert snap["week_percent"] == 67
+    # An old stored 0 % session reading goes away.
+    merged = merge_snapshots({"session_percent": 0, "week_percent": 60}, snap)
+    assert "session_percent" not in merged and merged["week_percent"] == 67
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"utilization": 0},  # 0 % and no reset time
+        {"utilization": 0.0, "resetsAt": None},
+        {"utilization": 0.1, "resetsAt": 1774918800, "status": "unlimited"},
+    ],
+)
+def test_session_window_that_is_no_limit(row) -> None:
+    info = {
+        "status": "allowed",
+        "rateLimitType": "seven_day",
+        "unifiedWindows": {"five_hour": row, "seven_day": {"utilization": 0.5, "resetsAt": 1775300000}},
+    }
+    snap = normalize_rate_limit_info(info)
+    assert snap["session_absent"] is True
+    assert snap["session_percent"] is None
+
+
+def test_empty_session_window_with_reset_stays() -> None:
+    """0 % with a valid reset time is a real (just empty) window."""
+    info = {
+        "status": "allowed",
+        "rateLimitType": "five_hour",
+        "unifiedWindows": {
+            "five_hour": {"utilization": 0, "resetsAt": 1774918800},
+            "seven_day": {"utilization": 0.5, "resetsAt": 1775300000},
+        },
+    }
+    snap = normalize_rate_limit_info(info)
+    assert snap["session_absent"] is False
+    assert snap["session_percent"] == 0 and snap["session_reset_at"] == 1774918800
+
+
+def test_events_without_window_list_leave_session_alone() -> None:
+    snap = normalize_rate_limit_info({"status": "rejected", "rateLimitType": "seven_day", "resetsAt": 1775000000})
+    assert "session_absent" not in snap
+    assert normalize_rate_limit_info({"status": "allowed"}).get("session_absent") is None
+    kept = merge_snapshots({"session_percent": 10, "session_reset_at": 4_000_000_000}, snap)
+    assert kept["session_percent"] == 10
+
+
+def test_model_week_windows_are_their_own() -> None:
+    info = {
+        "status": "allowed_warning",
+        "rateLimitType": "seven_day_opus",
+        "utilization": 0.9,
+        "resetsAt": 1775400000,
+        "unifiedWindows": {
+            "five_hour": {"utilization": 0.1, "resetsAt": 1774918800},
+            "seven_day": {"utilization": 0.3, "resetsAt": 1775300000},
+            "seven_day_sonnet": {"utilization": 0.2, "resetsAt": 1775300000},
+        },
+    }
+    snap = normalize_rate_limit_info(info)
+    # The Opus reading no longer lands in the session window.
+    assert snap["session_percent"] == 10 and snap["week_percent"] == 30
+    assert snap["opus_week_percent"] == 90 and snap["opus_week_reset_at"] == 1775400000
+    assert snap["sonnet_week_percent"] == 20
+    err = plan_rejection_error("claude", {**snap, "status": "rejected"})
+    assert err["window"] == "week" and err["reset_at"] == 1775400000
+    from ai_workspace.app.plan_quota import plan_usage_event, snapshot_from_event
+
+    back = snapshot_from_event(plan_usage_event("claude", snap))
+    assert back["opus_week_percent"] == 90 and back["session_absent"] is False
+
+
+def test_overage_reading_is_not_the_session() -> None:
+    snap = normalize_rate_limit_info({"status": "allowed", "rateLimitType": "overage", "utilization": 0.4})
+    assert snap["session_percent"] is None and "session_absent" not in snap
+
+
+def test_codex_window_without_limit() -> None:
+    from ai_workspace.app.plan_quota import normalize_codex_rate_limits
+
+    snap = normalize_codex_rate_limits(
+        {
+            "primary": {"usedPercent": 0, "windowDurationMins": 300},
+            "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1775300000},
+        }
+    )
+    assert snap["session_percent"] is None and snap["session_absent"] is True
+    assert snap["week_percent"] == 40
+    both = normalize_codex_rate_limits(
+        {
+            "primary": {"usedPercent": 0, "windowDurationMins": 300, "resetsAt": 1774918800},
+            "secondary": {"usedPercent": 40, "windowDurationMins": 10080, "resetsAt": 1775300000},
+        }
+    )
+    assert both["session_percent"] == 0 and both["session_absent"] is False

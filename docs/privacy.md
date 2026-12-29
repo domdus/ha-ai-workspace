@@ -25,7 +25,7 @@ Each agent has **Allow internet**, off by default.
 - **Off:** a cloud agent (OpenAI, Claude, Gemini, Ollama, …) only gets the MCP tools for your house. A Cursor or Claude SDK agent loses web search, page fetch, and the shell, so `curl` or a script cannot reach the web either. Cursor's model itself still runs on Cursor's servers.
 - **On:** a cloud agent gets two extra tools, `web_search` and `web_fetch`. Fetch only reaches public addresses: names that point into your local network (router, NAS, Home Assistant, Docker containers) are refused, and every redirect is checked again. A Cursor agent gets Cursor's own web search, page fetch, and shell back.
 
-Normal users and voice satellites never get these tools, whatever the switch says. Search uses DuckDuckGo; your query goes there.
+Normal users never get these tools, whatever the switch says; voice satellites only with **Assist without a user** set to **Administrator tools** (see below). Search uses DuckDuckGo; your query goes there.
 
 ## Who can use it
 
@@ -37,9 +37,14 @@ Only admins by default. The sidebar panel is always admin-only.
 
 ## Voice satellites
 
-Assist from a satellite has no signed-in person, so it uses the tools the admin configured. The built-in MCP Server needs a login, so set a long-lived access token in that connection’s **MCP token** when satellites should reach it. HA-MCP and Vibecode bring their own credentials.
+Assist from a satellite has no signed-in person, and neither has `conversation.process` in an automation. What such a request gets is the option **Assist without a user** (Configure → Chat):
 
-Anyone near a satellite can talk to it, so a Cursor agent answering a satellite gets MCP tools only, the same as for normal users. File tools are for signed-in admins; shell and web tools also need **Allow internet** on the agent.
+- **Restricted** (default for new installations since 1.6.7): no Home Assistant tools, no notes, no config catalog, no web search. The agent can only talk; asked to check or change the house, it says that an administrator can allow it.
+- **Administrator tools**: the tools the admin configured (MCP connections, notes, config catalog, web search with **Allow internet**), as before 1.6.7. Choose this only if everyone who can talk to a satellite may control the whole house. The built-in MCP Server needs a login, so set a long-lived access token in that connection’s **MCP token** when satellites should reach it. HA-MCP and Vibecode bring their own credentials.
+
+Installations from before 1.6.7 keep **Administrator tools**, so their satellites keep working, and show a notice under **Settings → Repairs**: **Submit** restricts it, **Ignore** keeps it. A signed-in person always gets their own rights: an administrator the admin tools, everyone else only what their own login allows.
+
+Anyone near a satellite can talk to it, so even with **Administrator tools** a request without a user never gets file or shell tools: a Cursor, Claude or Codex agent answering a satellite gets MCP tools only, the same as for normal users.
 
 ## Runtime
 

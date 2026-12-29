@@ -100,6 +100,8 @@ class Settings:
     enable_sidebar: bool = True
     enable_dictate: bool = True
     allow_users: bool = False
+    # const.CONF_ASSIST_WITHOUT_USER: "restricted" or "admin_tools".
+    assist_without_user: str = "restricted"
     house_map: bool = False
     notes: bool = False
     notes_text: str = ""

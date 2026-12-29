@@ -48,6 +48,7 @@
               "enable_overlay": "Visa flytande AI-knapp",
               "enable_dictate": "Visa dikteringsknapp",
               "allow_users": "Tillåt vanliga användare",
+              "assist_without_user": "Assist utan användare",
               "ui_theme": "Använd HA-komponenter",
               "cross_chat": "Mellan chattar",
               "keep_chats": "Chattar att behålla"
@@ -65,6 +66,7 @@
               "enable_overlay": "En rund AI-knapp i hörnet av varje Home Assistant-sida, så att du kan fråga utan att lämna sidan. På Inställningar-sidor sitter den högre så att den inte täcker andra knappar.",
               "enable_dictate": "Mikrofonknapp i meddelanderutan. Dölj den om du aldrig dikterar.",
               "allow_users": "Av: endast administratörer. På: användare utan administratörsrättigheter får den flytande chatten, med samma Home Assistant-åtkomst som sitt eget konto. Hela AI Workspace-sidan förblir endast för administratörer. Slå bara på detta om du litar på alla som har ett konto.",
+              "assist_without_user": "För Assist-förfrågningar utan inloggad person: röstsatelliter och conversation.process i automationer. Begränsad (standard): inga Home Assistant-verktyg, anteckningar, konfigurationskatalog eller webbsökning; agenten kan bara svara. Administratörsverktyg: MCP-anslutningarna, anteckningarna, konfigurationskatalogen och webbsökningen som ställts in här, som för en administratör (aldrig skal eller filer). Välj detta bara om alla som kan prata med en satellit får styra hela huset.",
               "ui_theme": "Av som standard. Ändrar bara meddelandefältet och agent- och modellväljaren till Home Assistants egen stil. Meddelanden har alltid standardutseendet.",
               "cross_chat": "Av som standard. När det är på kan en fråga använda ett kort utdrag ur en annan chatt vars titel delar ord med den, utan att du nämner den chatten. Hjälper när du redan pratat om samma rum eller automation. Den andra chatten ändras inte.",
               "keep_chats": "Nyaste icke-fästa chattar som behålls per person. Äldre tas bort så att listan inte växer i det oändliga. Fästa chattar behålls alltid. Standard 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Visa flytande AI-knapp",
               "enable_dictate": "Visa dikteringsknapp",
               "allow_users": "Tillåt vanliga användare",
+              "assist_without_user": "Assist utan användare",
               "ui_theme": "Använd HA-komponenter",
               "cross_chat": "Mellan chattar",
               "keep_chats": "Chattar att behålla"
@@ -212,6 +215,7 @@
               "enable_overlay": "En rund AI-knapp i hörnet av varje Home Assistant-sida, så att du kan fråga utan att lämna sidan. På Inställningar-sidor sitter den högre så att den inte täcker andra knappar.",
               "enable_dictate": "Mikrofonknapp i meddelanderutan. Dölj den om du aldrig dikterar.",
               "allow_users": "Av: endast administratörer. På: användare utan administratörsrättigheter får den flytande chatten, med samma Home Assistant-åtkomst som sitt eget konto. Hela AI Workspace-sidan förblir endast för administratörer. Slå bara på detta om du litar på alla som har ett konto.",
+              "assist_without_user": "För Assist-förfrågningar utan inloggad person: röstsatelliter och conversation.process i automationer. Begränsad (standard): inga Home Assistant-verktyg, anteckningar, konfigurationskatalog eller webbsökning; agenten kan bara svara. Administratörsverktyg: MCP-anslutningarna, anteckningarna, konfigurationskatalogen och webbsökningen som ställts in här, som för en administratör (aldrig skal eller filer). Välj detta bara om alla som kan prata med en satellit får styra hela huset.",
               "ui_theme": "Av som standard. Ändrar bara meddelandefältet och agent- och modellväljaren till Home Assistants egen stil. Meddelanden har alltid standardutseendet.",
               "cross_chat": "Av som standard. När det är på kan en fråga använda ett kort utdrag ur en annan chatt vars titel delar ord med den, utan att du nämner den chatten. Hjälper när du redan pratat om samma rum eller automation. Den andra chatten ändras inte.",
               "keep_chats": "Nyaste icke-fästa chattar som behålls per person. Äldre tas bort så att listan inte växer i det oändliga. Fästa chattar behålls alltid. Standard 30."
@@ -793,6 +797,12 @@
         "auto": "Automatiskt",
         "none": "Ingen"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Begränsad (inga verktyg)",
+        "admin_tools": "Administratörsverktyg"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "Runtime är inte inloggad via Claude Code ännu. Logga först in hos din Claude-agent (Redigera agent → Logga in med Claude-plan) och försök sedan igen."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist utan användare får fortfarande administratörsverktyg",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Begränsa Assist utan användare?",
+            "description": "Fram till AI Workspace 1.6.6 fick varje Assist-förfrågan utan inloggad person (röstsatelliter, conversation.process i automationer) administratörens verktyg: MCP-anslutningarna, anteckningarna, konfigurationskatalogen och webbsökningen. Din installation behåller detta så att dina röstsatelliter fortsätter att fungera.\n\nTryck på **Skicka** för att begränsa det: sådana förfrågningar får då inga Home Assistant-verktyg. Välj **Ignorera** för att behålla nuvarande beteende. Du kan ändra det när som helst: Inställningar → Enheter och tjänster → AI Workspace → Konfigurera → Chatt → Assist utan användare."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace är inte konfigurerat."
         }
       }
     }

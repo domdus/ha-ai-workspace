@@ -48,6 +48,7 @@
               "enable_overlay": "Show floating AI button",
               "enable_dictate": "Show dictate button",
               "allow_users": "Allow normal users",
+              "assist_without_user": "Assist without a user",
               "ui_theme": "Use HA Components",
               "cross_chat": "Cross chat",
               "keep_chats": "Chats to keep"
@@ -65,6 +66,7 @@
               "enable_overlay": "A round AI button in the corner of every Home Assistant page, so you can ask without leaving the page. On Settings pages it sits higher so it does not cover other buttons.",
               "enable_dictate": "Microphone button in the message box. Hide it if you never dictate.",
               "allow_users": "Off: administrators only. On: non-admin users get the floating chat, with the same Home Assistant access as their own login. The full AI Workspace page stays admin-only. Only turn this on if you trust everyone who has a login.",
+              "assist_without_user": "For Assist requests without a signed-in person: voice satellites, and conversation.process in automations. Restricted (default): no Home Assistant tools, notes, config catalog or web search; the agent can only talk. Administrator tools: the MCP connections, notes, config catalog and web search set up here, as for an administrator (never shell or files). Only choose this if everyone who can talk to a satellite may control the whole house.",
               "ui_theme": "Off by default. Only changes the message field and the agent and model pickers to Home Assistant's own style. Messages always use the standard look.",
               "cross_chat": "Off by default. When on, a question can use a short excerpt from another chat whose title shares words with it, without you mentioning that chat. Helps when you already talked about the same room or automation. The other chat is not changed.",
               "keep_chats": "Newest unpinned chats kept per person. Older ones are deleted so the list does not grow forever. Pinned chats are always kept. Default 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Show floating AI button",
               "enable_dictate": "Show dictate button",
               "allow_users": "Allow normal users",
+              "assist_without_user": "Assist without a user",
               "ui_theme": "Use HA Components",
               "cross_chat": "Cross chat",
               "keep_chats": "Chats to keep"
@@ -212,6 +215,7 @@
               "enable_overlay": "A round AI button in the corner of every Home Assistant page, so you can ask without leaving the page. On Settings pages it sits higher so it does not cover other buttons.",
               "enable_dictate": "Microphone button in the message box. Hide it if you never dictate.",
               "allow_users": "Off: administrators only. On: non-admin users get the floating chat, with the same Home Assistant access as their own login. The full AI Workspace page stays admin-only. Only turn this on if you trust everyone who has a login.",
+              "assist_without_user": "For Assist requests without a signed-in person: voice satellites, and conversation.process in automations. Restricted (default): no Home Assistant tools, notes, config catalog or web search; the agent can only talk. Administrator tools: the MCP connections, notes, config catalog and web search set up here, as for an administrator (never shell or files). Only choose this if everyone who can talk to a satellite may control the whole house.",
               "ui_theme": "Off by default. Only changes the message field and the agent and model pickers to Home Assistant's own style. Messages always use the standard look.",
               "cross_chat": "Off by default. When on, a question can use a short excerpt from another chat whose title shares words with it, without you mentioning that chat. Helps when you already talked about the same room or automation. The other chat is not changed.",
               "keep_chats": "Newest unpinned chats kept per person. Older ones are deleted so the list does not grow forever. Pinned chats are always kept. Default 30."
@@ -793,6 +797,12 @@
         "auto": "Automatic",
         "none": "None"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Restricted (no tools)",
+        "admin_tools": "Administrator tools"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "The Runtime is not signed in through Claude Code yet. Sign in on your Claude agent first (Edit agent → Sign in with Claude plan), then try again."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist without a user still gets administrator tools",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restrict Assist without a user?",
+            "description": "Up to AI Workspace 1.6.6, every Assist request without a signed-in person (voice satellites, conversation.process in automations) got the administrator's tools: the MCP connections, notes, config catalog and web search. Your installation keeps this, so your voice satellites keep working.\n\nPress **Submit** to restrict it: such requests then get no Home Assistant tools. To keep the current behavior, choose **Ignore**. You can change it any time: Settings → Devices & services → AI Workspace → Configure → Chat → Assist without a user."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace is not set up."
         }
       }
     }

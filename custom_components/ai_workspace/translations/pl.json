@@ -48,6 +48,7 @@
               "enable_overlay": "Pokaż pływający przycisk AI",
               "enable_dictate": "Pokaż przycisk dyktowania",
               "allow_users": "Zezwól zwykłym użytkownikom",
+              "assist_without_user": "Assist bez użytkownika",
               "ui_theme": "Użyj komponentów HA",
               "cross_chat": "Między czatami",
               "keep_chats": "Czaty do zachowania"
@@ -65,6 +66,7 @@
               "enable_overlay": "Okrągły przycisk AI w rogu każdej strony Home Assistant, żeby pytać bez opuszczania strony. Na stronach Ustawień jest wyżej, żeby nie zasłaniał innych przycisków.",
               "enable_dictate": "Przycisk mikrofonu w polu wiadomości. Ukryj go, jeśli nigdy nie dyktujesz.",
               "allow_users": "Wyłączone: tylko administratorzy. Włączone: użytkownicy bez uprawnień administratora dostają pływający czat z takim samym dostępem do Home Assistant jak ich własne konto. Pełna strona AI Workspace zostaje tylko dla administratorów. Włącz tylko, jeśli ufasz wszystkim, którzy mają konto.",
+              "assist_without_user": "Dla żądań Assist bez zalogowanej osoby: satelity głosowe i conversation.process w automatyzacjach. Ograniczone (domyślnie): brak narzędzi Home Assistant, notatek, katalogu konfiguracji i wyszukiwania w sieci; agent może tylko odpowiadać. Narzędzia administratora: skonfigurowane tutaj połączenia MCP, notatki, katalog konfiguracji i wyszukiwanie w sieci, jak dla administratora (nigdy powłoka ani pliki). Wybierz to tylko wtedy, gdy każdy, kto może mówić do satelity, może sterować całym domem.",
               "ui_theme": "Domyślnie wyłączone. Zmienia tylko pole wiadomości oraz wybór agenta i modelu na styl Home Assistant. Wiadomości zawsze mają standardowy wygląd.",
               "cross_chat": "Domyślnie wyłączone. Gdy włączone, pytanie może użyć krótkiego fragmentu innego czatu, którego tytuł ma wspólne słowa, nawet jeśli o nim nie wspomnisz. Pomaga, gdy już rozmawiałeś o tym samym pomieszczeniu lub automatyzacji. Tamten czat nie jest zmieniany.",
               "keep_chats": "Najnowsze nieprzypięte czaty zachowywane na osobę. Starsze są usuwane, żeby lista nie rosła bez końca. Przypięte czaty zostają zawsze. Domyślnie 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Pokaż pływający przycisk AI",
               "enable_dictate": "Pokaż przycisk dyktowania",
               "allow_users": "Zezwól zwykłym użytkownikom",
+              "assist_without_user": "Assist bez użytkownika",
               "ui_theme": "Użyj komponentów HA",
               "cross_chat": "Między czatami",
               "keep_chats": "Czaty do zachowania"
@@ -212,6 +215,7 @@
               "enable_overlay": "Okrągły przycisk AI w rogu każdej strony Home Assistant, żeby pytać bez opuszczania strony. Na stronach Ustawień jest wyżej, żeby nie zasłaniał innych przycisków.",
               "enable_dictate": "Przycisk mikrofonu w polu wiadomości. Ukryj go, jeśli nigdy nie dyktujesz.",
               "allow_users": "Wyłączone: tylko administratorzy. Włączone: użytkownicy bez uprawnień administratora dostają pływający czat z takim samym dostępem do Home Assistant jak ich własne konto. Pełna strona AI Workspace zostaje tylko dla administratorów. Włącz tylko, jeśli ufasz wszystkim, którzy mają konto.",
+              "assist_without_user": "Dla żądań Assist bez zalogowanej osoby: satelity głosowe i conversation.process w automatyzacjach. Ograniczone (domyślnie): brak narzędzi Home Assistant, notatek, katalogu konfiguracji i wyszukiwania w sieci; agent może tylko odpowiadać. Narzędzia administratora: skonfigurowane tutaj połączenia MCP, notatki, katalog konfiguracji i wyszukiwanie w sieci, jak dla administratora (nigdy powłoka ani pliki). Wybierz to tylko wtedy, gdy każdy, kto może mówić do satelity, może sterować całym domem.",
               "ui_theme": "Domyślnie wyłączone. Zmienia tylko pole wiadomości oraz wybór agenta i modelu na styl Home Assistant. Wiadomości zawsze mają standardowy wygląd.",
               "cross_chat": "Domyślnie wyłączone. Gdy włączone, pytanie może użyć krótkiego fragmentu innego czatu, którego tytuł ma wspólne słowa, nawet jeśli o nim nie wspomnisz. Pomaga, gdy już rozmawiałeś o tym samym pomieszczeniu lub automatyzacji. Tamten czat nie jest zmieniany.",
               "keep_chats": "Najnowsze nieprzypięte czaty zachowywane na osobę. Starsze są usuwane, żeby lista nie rosła bez końca. Przypięte czaty zostają zawsze. Domyślnie 30."
@@ -793,6 +797,12 @@
         "auto": "Automatycznie",
         "none": "Brak"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Ograniczone (bez narzędzi)",
+        "admin_tools": "Narzędzia administratora"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "Runtime nie jest jeszcze zalogowany przez Claude Code. Najpierw zaloguj się przy swoim agencie Claude (Edytuj agenta → Zaloguj się planem Claude), potem spróbuj ponownie."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist bez użytkownika nadal dostaje narzędzia administratora",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ograniczyć Assist bez użytkownika?",
+            "description": "Do AI Workspace 1.6.6 każde żądanie Assist bez zalogowanej osoby (satelity głosowe, conversation.process w automatyzacjach) dostawało narzędzia administratora: połączenia MCP, notatki, katalog konfiguracji i wyszukiwanie w sieci. Twoja instalacja zachowuje to, aby satelity głosowe nadal działały.\n\nNaciśnij **Zatwierdź**, aby to ograniczyć: takie żądania nie dostaną wtedy żadnych narzędzi Home Assistant. Aby zachować obecne zachowanie, wybierz **Ignoruj**. Możesz to zmienić w każdej chwili: Ustawienia → Urządzenia i usługi → AI Workspace → Konfiguruj → Czat → Assist bez użytkownika."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace nie jest skonfigurowany."
         }
       }
     }

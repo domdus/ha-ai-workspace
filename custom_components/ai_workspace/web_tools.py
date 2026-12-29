@@ -7,6 +7,7 @@ cannot reach the router, the NAS or Home Assistant itself through these tools.
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import re
@@ -158,8 +159,50 @@ def _result_url(href: str) -> str:
     return target[0] if target else href
 
 
+def page_text(body: bytes, kind: str) -> tuple[str, str]:
+    """(text, title) of a fetched page. Blocking: decodes and parses up to _MAX_BYTES of HTML.
+
+    Runs in the executor (WebClient._parse), never in Home Assistant's event loop.
+    """
+    charset = "utf-8"
+    match = re.search(r"charset=([\w-]+)", kind)
+    if match:
+        charset = match.group(1)
+    try:
+        raw = body.decode(charset, errors="replace")
+    except LookupError:
+        raw = body.decode("utf-8", errors="replace")
+    if "html" in kind or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
+        parser = _Text()
+        parser.feed(raw)
+        return parser.text(), " ".join(parser.title.split())
+    return raw.strip(), ""
+
+
+def search_rows(body: bytes) -> list[dict[str, str]]:
+    """Result rows of the search page. Blocking (HTML parsing): runs in the executor."""
+    parser = _Results()
+    parser.feed(body.decode("utf-8", errors="replace"))
+    return [
+        {key: " ".join(value.split()) for key, value in row.items()}
+        for row in parser.rows
+        if row.get("url", "").startswith("http")
+    ][:_SEARCH_RESULTS]
+
+
 class WebClient:
-    """In-process tool client with the same shape as McpHttpClient for the API loop."""
+    """In-process tool client with the same shape as McpHttpClient for the API loop.
+
+    hass: parsing a page (up to 2 MB of HTML) runs in Home Assistant's executor, not in the event loop.
+    """
+
+    def __init__(self, hass: Any = None) -> None:
+        self.hass = hass
+
+    async def _parse(self, func: Any, *args: Any) -> Any:
+        if self.hass is not None:
+            return await self.hass.async_add_executor_job(func, *args)
+        return await asyncio.get_running_loop().run_in_executor(None, func, *args)
 
     async def initialize(self) -> dict[str, Any]:
         return {}
@@ -247,21 +290,7 @@ class WebClient:
         kind = kind.lower()
         if kind and not kind.startswith(_TEXT_TYPES):
             raise McpError(f"That address is not a text page ({kind.split(';')[0]}).")
-        charset = "utf-8"
-        match = re.search(r"charset=([\w-]+)", kind)
-        if match:
-            charset = match.group(1)
-        try:
-            raw = body.decode(charset, errors="replace")
-        except LookupError:
-            raw = body.decode("utf-8", errors="replace")
-        title = ""
-        if "html" in kind or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
-            parser = _Text()
-            parser.feed(raw)
-            text, title = parser.text(), " ".join(parser.title.split())
-        else:
-            text = raw.strip()
+        text, title = await self._parse(page_text, body, kind)
         return {
             "url": final,
             "title": title,
@@ -275,13 +304,7 @@ class WebClient:
             raise McpError("Provide a query.")
         async with self._session() as http:
             _final, _kind, body = await self._get(http, _SEARCH_URL, data={"q": query})
-        parser = _Results()
-        parser.feed(body.decode("utf-8", errors="replace"))
-        rows = [
-            {key: " ".join(value.split()) for key, value in row.items()}
-            for row in parser.rows
-            if row.get("url", "").startswith("http")
-        ][:_SEARCH_RESULTS]
+        rows = await self._parse(search_rows, body)
         if not rows:
             _LOGGER.debug("web search returned no parsable results for %r", query)
             return {"results": [], "note": "The search returned nothing. Try other words, or web_fetch a known address."}

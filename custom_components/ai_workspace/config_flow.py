@@ -29,6 +29,9 @@ from .const import (
     DEFAULT_APPROVAL_TIMEOUT_MINUTES,
     approval_timeout_minutes,
     CONF_ALLOW_USERS,
+    ASSIST_WITHOUT_USER_MODES,
+    CONF_ASSIST_WITHOUT_USER,
+    assist_without_user_of,
     CONF_CROSS_CHAT,
     CONF_DEFAULT_AGENT,
     CONF_FALLBACK_AGENTS,
@@ -122,6 +125,7 @@ _SHARED_KEYS = (
     CONF_ENABLE_SIDEBAR,
     CONF_ENABLE_DICTATE,
     CONF_ALLOW_USERS,
+    CONF_ASSIST_WITHOUT_USER,
     CONF_HOUSE_MAP,
     CONF_NOTES,
     CONF_SHORTEN_MCP_RESULTS,
@@ -302,6 +306,15 @@ def _chat_schema(current: dict, agents: list | None = None) -> vol.Schema:
             vol.Optional(CONF_ENABLE_OVERLAY, default=current.get(CONF_ENABLE_OVERLAY, True)): cv.boolean,
             vol.Optional(CONF_ENABLE_DICTATE, default=current.get(CONF_ENABLE_DICTATE, True)): cv.boolean,
             vol.Optional(CONF_ALLOW_USERS, default=current.get(CONF_ALLOW_USERS, False)): cv.boolean,
+            # Assist turns without a signed-in person (voice satellites, automations): restricted unless
+            # the administrator allows their tools (const.CONF_ASSIST_WITHOUT_USER).
+            vol.Optional(
+                CONF_ASSIST_WITHOUT_USER, default=assist_without_user_of(current.get(CONF_ASSIST_WITHOUT_USER))
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(ASSIST_WITHOUT_USER_MODES), mode="dropdown", translation_key="assist_without_user"
+                )
+            ),
             vol.Optional(
                 CONF_UI_THEME,
                 default=ui_theme_of(current.get(CONF_UI_THEME)) == UI_THEME_HA_COMPONENTS,

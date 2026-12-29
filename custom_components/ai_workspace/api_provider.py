@@ -1121,7 +1121,7 @@ class ApiProvider:
         if admin and self.settings.allow_internet:
             from .web_tools import WebClient
 
-            web = WebClient()
+            web = WebClient(self.hass)
             bundle.add("web", web, await web.list_tools())
         bundle.finish()
         return bundle, skipped, first_error

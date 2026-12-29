@@ -48,6 +48,7 @@
               "enable_overlay": "Schwebende KI-Schaltfläche anzeigen",
               "enable_dictate": "Diktier-Schaltfläche anzeigen",
               "allow_users": "Normale Benutzer erlauben",
+              "assist_without_user": "Assist ohne Benutzer",
               "ui_theme": "HA-Komponenten verwenden",
               "cross_chat": "Chatübergreifend",
               "keep_chats": "Chats behalten"
@@ -65,6 +66,7 @@
               "enable_overlay": "Ein runder KI-Button in der Ecke jeder Home-Assistant-Seite, damit du fragen kannst, ohne die Seite zu verlassen. Auf Einstellungsseiten sitzt er höher, damit er keine anderen Buttons verdeckt.",
               "enable_dictate": "Mikrofon-Button im Nachrichtenfeld. Ausblenden, wenn du nie diktierst.",
               "allow_users": "Aus: nur Administratoren. An: normale Benutzer bekommen den schwebenden Chat, mit denselben Home-Assistant-Rechten wie ihr eigenes Konto. Die volle AI-Workspace-Seite bleibt nur für Administratoren. Nur einschalten, wenn du allen mit Login vertraust.",
+              "assist_without_user": "Für Assist-Anfragen ohne angemeldete Person: Sprachsatelliten und conversation.process in Automationen. Eingeschränkt (Standard): keine Home-Assistant-Werkzeuge, Notizen, Konfigurationskatalog oder Websuche; der Agent kann nur antworten. Administrator-Werkzeuge: die hier eingerichteten MCP-Verbindungen, Notizen, der Konfigurationskatalog und die Websuche, wie für einen Administrator (nie Shell oder Dateien). Wähle das nur, wenn jeder, der mit einem Satelliten sprechen kann, das ganze Haus steuern darf.",
               "ui_theme": "Standardmäßig aus. Ändert nur das Nachrichtenfeld und die Agent- und Modellauswahl in den Home-Assistant-Stil. Nachrichten nutzen immer das Standard-Aussehen.",
               "cross_chat": "Standardmäßig aus. Wenn an, kann eine Frage einen kurzen Auszug aus einem anderen Chat nutzen, dessen Titel gleiche Wörter enthält, ohne dass du ihn erwähnst. Hilft, wenn du denselben Raum oder dieselbe Automation schon besprochen hast. Der andere Chat bleibt unverändert.",
               "keep_chats": "Neueste nicht angeheftete Chats pro Person. Ältere werden gelöscht, damit die Liste nicht endlos wächst. Angeheftete Chats bleiben immer. Standard 30."
@@ -195,6 +197,7 @@
               "enable_overlay": "Schwebende KI-Schaltfläche anzeigen",
               "enable_dictate": "Diktier-Schaltfläche anzeigen",
               "allow_users": "Normale Benutzer erlauben",
+              "assist_without_user": "Assist ohne Benutzer",
               "ui_theme": "HA-Komponenten verwenden",
               "cross_chat": "Chatübergreifend",
               "keep_chats": "Chats behalten"
@@ -212,6 +215,7 @@
               "enable_overlay": "Ein runder KI-Button in der Ecke jeder Home-Assistant-Seite, damit du fragen kannst, ohne die Seite zu verlassen. Auf Einstellungsseiten sitzt er höher, damit er keine anderen Buttons verdeckt.",
               "enable_dictate": "Mikrofon-Button im Nachrichtenfeld. Ausblenden, wenn du nie diktierst.",
               "allow_users": "Aus: nur Administratoren. An: normale Benutzer bekommen den schwebenden Chat, mit denselben Home-Assistant-Rechten wie ihr eigenes Konto. Die volle AI-Workspace-Seite bleibt nur für Administratoren. Nur einschalten, wenn du allen mit Login vertraust.",
+              "assist_without_user": "Für Assist-Anfragen ohne angemeldete Person: Sprachsatelliten und conversation.process in Automationen. Eingeschränkt (Standard): keine Home-Assistant-Werkzeuge, Notizen, Konfigurationskatalog oder Websuche; der Agent kann nur antworten. Administrator-Werkzeuge: die hier eingerichteten MCP-Verbindungen, Notizen, der Konfigurationskatalog und die Websuche, wie für einen Administrator (nie Shell oder Dateien). Wähle das nur, wenn jeder, der mit einem Satelliten sprechen kann, das ganze Haus steuern darf.",
               "ui_theme": "Standardmäßig aus. Ändert nur das Nachrichtenfeld und die Agent- und Modellauswahl in den Home-Assistant-Stil. Nachrichten nutzen immer das Standard-Aussehen.",
               "cross_chat": "Standardmäßig aus. Wenn an, kann eine Frage einen kurzen Auszug aus einem anderen Chat nutzen, dessen Titel gleiche Wörter enthält, ohne dass du ihn erwähnst. Hilft, wenn du denselben Raum oder dieselbe Automation schon besprochen hast. Der andere Chat bleibt unverändert.",
               "keep_chats": "Neueste nicht angeheftete Chats pro Person. Ältere werden gelöscht, damit die Liste nicht endlos wächst. Angeheftete Chats bleiben immer. Standard 30."
@@ -793,6 +797,12 @@
         "auto": "Automatisch",
         "none": "Keine"
       }
+    },
+    "assist_without_user": {
+      "options": {
+        "restricted": "Eingeschränkt (keine Werkzeuge)",
+        "admin_tools": "Administrator-Werkzeuge"
+      }
     }
   },
   "services": {
@@ -1038,6 +1048,20 @@
         },
         "abort": {
           "not_signed_in": "Die Runtime ist noch nicht über Claude Code angemeldet. Melde dich zuerst an deinem Claude-Agenten an (Agent bearbeiten → Mit Claude-Abo anmelden) und versuche es dann erneut."
+        }
+      }
+    },
+    "assist_without_user": {
+      "title": "Assist ohne Benutzer bekommt noch Administrator-Werkzeuge",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Assist ohne Benutzer einschränken?",
+            "description": "Bis AI Workspace 1.6.6 bekam jede Assist-Anfrage ohne angemeldete Person (Sprachsatelliten, conversation.process in Automationen) die Werkzeuge des Administrators: die MCP-Verbindungen, Notizen, den Konfigurationskatalog und die Websuche. Deine Installation behält das, damit deine Sprachsatelliten weiter funktionieren.\n\nMit **Absenden** wird es eingeschränkt: solche Anfragen bekommen dann keine Home-Assistant-Werkzeuge mehr. Um das bisherige Verhalten zu behalten, wähle **Ignorieren**. Du kannst es jederzeit ändern: Einstellungen → Geräte & Dienste → AI Workspace → Konfigurieren → Chat → Assist ohne Benutzer."
+          }
+        },
+        "abort": {
+          "not_set_up": "AI Workspace ist nicht eingerichtet."
         }
       }
     }

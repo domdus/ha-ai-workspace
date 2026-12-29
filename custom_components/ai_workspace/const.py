@@ -316,6 +316,24 @@ CONF_ENABLE_OVERLAY = "enable_overlay"
 CONF_ENABLE_SIDEBAR = "enable_sidebar"
 CONF_ENABLE_DICTATE = "enable_dictate"
 CONF_ALLOW_USERS = "allow_users"
+# What an Assist turn without a signed-in person gets (voice satellites, conversation.process from an
+# automation). "restricted" (default for new installs since 1.6.7): no administrator tools, like a
+# non-admin user without a login. "admin_tools": the MCP connections, notes, config catalog and web
+# search the administrator set up (never shell or files) - how every Assist turn without a user ran
+# before 1.6.7; installs from before keep it until the administrator changes it (repair notice).
+CONF_ASSIST_WITHOUT_USER = "assist_without_user"
+ASSIST_RESTRICTED = "restricted"
+ASSIST_ADMIN_TOOLS = "admin_tools"
+ASSIST_WITHOUT_USER_MODES = (ASSIST_RESTRICTED, ASSIST_ADMIN_TOOLS)
+ASSIST_WITHOUT_USER_ISSUE = "assist_without_user"
+
+
+def assist_without_user_of(value: object) -> str:
+    """The saved mode, or the safe one for anything unknown."""
+    text = str(value or "").strip()
+    return text if text in ASSIST_WITHOUT_USER_MODES else ASSIST_RESTRICTED
+
+
 CONF_HOUSE_MAP = "house_map"
 CONF_NOTES = "notes"
 CONF_NOTES_TEXT = "notes_text"
@@ -1138,6 +1156,13 @@ STATUS_LINE_INSTRUCTIONS = (
 )
 # Sent with a voice turn: the status sentence would be read aloud before every answer.
 VOICE_TURN_NOTE = "This is a voice request. Skip the status sentence and answer directly."
+# Assist turn without a signed-in person while "Assist without a user" is restricted.
+ASSIST_NO_USER_NOTE = (
+    "This request came through Assist without a signed-in Home Assistant user (for example a voice "
+    "satellite or an automation), so you have no Home Assistant tools. If it asks you to check or change "
+    "the house, say in one short sentence that an administrator can allow this under AI Workspace options "
+    "→ Assist without a user."
+)
 LOW_TOKEN_PROMPT = (
     "You help with this Home Assistant. Answer in a few short sentences. "
     "You cannot check or change the house in this mode."

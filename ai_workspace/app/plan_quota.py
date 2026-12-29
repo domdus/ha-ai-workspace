@@ -26,6 +26,10 @@ _STATUS_REJECTED = "rejected"
 
 _SESSION_TYPES = frozenset({"five_hour", "5h", "session", "five-hour"})
 _WEEK_TYPES = frozenset({"seven_day", "7d", "week", "seven-day"})
+_OPUS_WEEK_TYPES = frozenset({"seven_day_opus"})
+_SONNET_WEEK_TYPES = frozenset({"seven_day_sonnet"})
+# A window row with this status is not a limit at all (a plan without a 5-hour window, for example).
+_NO_LIMIT_STATUSES = frozenset({"none", "unlimited", "not_applicable", "disabled", "no_limit"})
 
 
 def credential_id(secret: str) -> str:
@@ -119,7 +123,7 @@ def _epoch(value: object) -> int | None:
 
 
 def _percent(value: object, *, fraction: bool | None = None) -> int | None:
-    """0..100. ``fraction`` True: 0.0-1.0 (the CLI's headers); False: already percent (/api/oauth/usage)."""
+    """0..100. ``fraction`` True: 0.0-1.0 (the CLI's headers); False: already percent (Codex)."""
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -142,41 +146,92 @@ def _window_blob(info: dict[str, Any], key: str) -> dict[str, Any]:
     return row if isinstance(row, dict) else {}
 
 
+def _window_kind(rate_type: str) -> str | None:
+    """Which snapshot window the top-level utilization/resetsAt belong to (None: none of ours)."""
+    if rate_type in _WEEK_TYPES:
+        return "week"
+    if rate_type in _OPUS_WEEK_TYPES:
+        return "opus_week"
+    if rate_type in _SONNET_WEEK_TYPES:
+        return "sonnet_week"
+    if not rate_type or rate_type in _SESSION_TYPES:
+        return "session"
+    return None  # "overage" and anything new: not a session or week reading.
+
+
+def window_applies(percent: int | None, reset_at: int | None, status: str = "") -> bool:
+    """False for a window that is no limit: a "no limit" status, or nothing but 0 % and no reset time.
+
+    A window at 0 % with a reset time is a real, just empty window and stays.
+    """
+    if str(status or "").strip().lower() in _NO_LIMIT_STATUSES:
+        return False
+    return reset_at is not None or bool(percent)
+
+
 def normalize_rate_limit_info(info: dict[str, Any]) -> dict[str, Any]:
-    """One engine snapshot with session/week percent and reset timestamps (UTC epoch)."""
+    """One engine snapshot with session/week percent and reset timestamps (UTC epoch).
+
+    ``session_absent`` True: the CLI listed its windows (``unifiedWindows``) without a 5-hour one, or
+    with one that is no limit (see window_applies) - the plan has no session window to show.
+    """
     status = str(info.get("status") or "").strip().lower()
     rate_type = str(info.get("rateLimitType") or info.get("rate_limit_type") or "").strip().lower()
-    session_row = _window_blob(info, "five_hour")
-    week_row = _window_blob(info, "seven_day")
-    # The CLI sends utilization as a fraction (0.0-1.0) in unifiedWindows and at the top level.
-    session_pct = _percent(session_row.get("utilization"), fraction=True)
-    week_pct = _percent(week_row.get("utilization"), fraction=True)
-    session_reset = _epoch(session_row.get("resetsAt") or session_row.get("resets_at"))
-    week_reset = _epoch(week_row.get("resetsAt") or week_row.get("resets_at"))
+    unified = info.get("unifiedWindows") or info.get("unified_windows")
+    has_windows = isinstance(unified, dict) and bool(unified)
+    primary_kind = _window_kind(rate_type)
     primary_util = _percent(info.get("utilization"), fraction=True)
     primary_reset = _epoch(info.get("resetsAt") or info.get("resets_at"))
-    if rate_type in _WEEK_TYPES:
-        if week_reset is None and primary_reset is not None:
-            week_reset = primary_reset
-    elif session_reset is None and primary_reset is not None:
-        session_reset = primary_reset
-    if primary_util is not None:
-        if rate_type in _WEEK_TYPES:
-            if week_pct is None:
-                week_pct = primary_util
-        else:
-            if session_pct is None:
-                session_pct = primary_util
+    windows: dict[str, tuple[int | None, int | None]] = {}
+    session_absent: bool | None = None
+    for kind, key in (
+        ("session", "five_hour"),
+        ("week", "seven_day"),
+        ("opus_week", "seven_day_opus"),
+        ("sonnet_week", "seven_day_sonnet"),
+    ):
+        row = _window_blob(info, key)
+        # The CLI sends utilization as a fraction (0.0-1.0) in unifiedWindows and at the top level.
+        pct = _percent(row.get("utilization"), fraction=True)
+        reset = _epoch(row.get("resetsAt") or row.get("resets_at"))
+        row_status = str(row.get("status") or "")
+        if primary_kind == kind:
+            if reset is None:
+                reset = primary_reset
+            if pct is None:
+                pct = primary_util
+        reported = bool(row) or (
+            primary_kind == kind and (primary_util is not None or primary_reset is not None)
+        )
+        if kind == "session":
+            if reported and not window_applies(pct, reset, row_status):
+                session_absent = True
+                pct = reset = None
+            elif reported:
+                session_absent = False
+            elif has_windows:
+                session_absent = True
+        elif reported and not window_applies(pct, reset, row_status):
+            pct = reset = None
+        windows[kind] = (pct, reset)
     snapshot: dict[str, Any] = {
         "status": status,
-        "session_percent": session_pct,
-        "week_percent": week_pct,
-        "session_reset_at": session_reset,
-        "week_reset_at": week_reset,
+        "session_percent": windows["session"][0],
+        "week_percent": windows["week"][0],
+        "session_reset_at": windows["session"][1],
+        "week_reset_at": windows["week"][1],
         "rate_limit_type": rate_type,
         "source": "sdk",
         "updated_at": _utc_now(),
     }
+    for kind in ("opus_week", "sonnet_week"):
+        pct, reset = windows[kind]
+        if pct is not None:
+            snapshot[f"{kind}_percent"] = pct
+        if reset is not None:
+            snapshot[f"{kind}_reset_at"] = reset
+    if session_absent is not None:
+        snapshot["session_absent"] = session_absent
     if info.get("isUsingOverage") is not None:
         snapshot["overage"] = bool(info.get("isUsingOverage"))
     return snapshot
@@ -187,28 +242,6 @@ def parse_rate_limit_event(payload: dict[str, Any]) -> dict[str, Any] | None:
     if not info:
         return None
     return normalize_rate_limit_info(info)
-
-
-def normalize_oauth_usage(body: dict[str, Any]) -> dict[str, Any] | None:
-    """Snapshot from Anthropic's ``GET /api/oauth/usage`` (what Claude Code's ``/usage`` shows).
-
-    Percent values (0-100) and ISO reset times; reading it costs no tokens. ``status`` stays empty:
-    the endpoint has no allowed/warning/rejected verdict, the in-chat rate_limit_event does.
-    """
-    if not isinstance(body, dict):
-        return None
-    five = body.get("five_hour") if isinstance(body.get("five_hour"), dict) else {}
-    seven = body.get("seven_day") if isinstance(body.get("seven_day"), dict) else {}
-    if not five and not seven:
-        return None
-    return {
-        "session_percent": _percent(five.get("utilization"), fraction=False),
-        "week_percent": _percent(seven.get("utilization"), fraction=False),
-        "session_reset_at": _epoch(five.get("resets_at")),
-        "week_reset_at": _epoch(seven.get("resets_at")),
-        "source": "usage_api",
-        "updated_at": _utc_now(),
-    }
 
 
 def parse_claude_sdk_message(message: Any) -> dict[str, Any] | None:
@@ -257,6 +290,11 @@ def normalize_codex_rate_limits(limits: dict[str, Any]) -> dict[str, Any] | None
         window = limits.get(key)
         if not isinstance(window, dict) or window.get("usedPercent", window.get("used_percent")) is None:
             continue
+        if not window_applies(
+            _percent(window.get("usedPercent", window.get("used_percent")), fraction=False),
+            _epoch(window.get("resetsAt", window.get("resets_at"))),
+        ):
+            continue  # 0 % without a reset time: no limit on this plan.
         minutes = window.get("windowDurationMins", window.get("window_duration_mins"))
         kind = fallback if not isinstance(minutes, (int, float)) else ("session" if minutes <= 24 * 60 else "week")
         target = session if kind == "session" else week
@@ -281,6 +319,7 @@ def normalize_codex_rate_limits(limits: dict[str, Any]) -> dict[str, Any] | None
         "session_reset_at": _epoch(session.get("resetsAt", session.get("resets_at"))),
         "week_reset_at": _epoch(week.get("resetsAt", week.get("resets_at"))),
         "source": "codex",
+        "session_absent": not session,
         "updated_at": _utc_now(),
     }
 
@@ -293,18 +332,27 @@ def parse_codex_sdk_message(message: Any) -> dict[str, Any] | None:
     return _dig_plan_fields(data)
 
 
-_RESET_FOR = {"session_percent": "session_reset_at", "week_percent": "week_reset_at"}
+_RESET_FOR = {
+    "session_percent": "session_reset_at",
+    "week_percent": "week_reset_at",
+    "opus_week_percent": "opus_week_reset_at",
+    "sonnet_week_percent": "sonnet_week_reset_at",
+}
 
 
 def merge_snapshots(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
     """Newest known values win; a value the new snapshot does not carry (None) keeps the old one.
 
     A snapshot from another credential (``credential`` differs) replaces the old one completely:
-    two sign-ins never mix into one reading.
+    two sign-ins never mix into one reading. ``session_absent`` True drops the stored session window
+    (the plan has none), so an old 0 % does not linger.
     """
     base = dict(old or {})
     if new.get("credential") and base.get("credential") != new.get("credential"):
         base = {}
+    if new.get("session_absent") is True:
+        base.pop("session_percent", None)
+        base.pop("session_reset_at", None)
     for key, value in new.items():
         if key == "updated_at":
             base[key] = value
@@ -340,6 +388,11 @@ _USAGE_FIELDS = (
     "week_percent",
     "session_reset_at",
     "week_reset_at",
+    "opus_week_percent",
+    "opus_week_reset_at",
+    "sonnet_week_percent",
+    "sonnet_week_reset_at",
+    "session_absent",
     "rate_limit_type",
     "overage",
     "source",
@@ -365,7 +418,18 @@ def snapshot_from_event(event: dict[str, Any]) -> dict[str, Any]:
 def has_plan_data(snapshot: dict[str, Any] | None) -> bool:
     if not snapshot:
         return False
-    return any(snapshot.get(key) is not None for key in ("status", "session_percent", "week_percent", "session_reset_at", "week_reset_at"))
+    return any(
+        snapshot.get(key) is not None
+        for key in (
+            "status",
+            "session_percent",
+            "week_percent",
+            "session_reset_at",
+            "week_reset_at",
+            "opus_week_percent",
+            "sonnet_week_percent",
+        )
+    )
 
 
 def plan_notice_event(engine: str, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -384,7 +448,7 @@ def rejection_window(snapshot: dict[str, Any] | None) -> str:
     if not snapshot:
         return "session"
     rate_type = str(snapshot.get("rate_limit_type") or "").lower()
-    if rate_type in _WEEK_TYPES:
+    if rate_type in _WEEK_TYPES or rate_type in _OPUS_WEEK_TYPES or rate_type in _SONNET_WEEK_TYPES:
         return "week"
     status = str(snapshot.get("status") or "")
     if status == _STATUS_REJECTED and snapshot.get("week_percent") is not None and snapshot.get("session_percent") is None:
@@ -396,14 +460,22 @@ def rejection_reset_epoch(snapshot: dict[str, Any] | None, window: str) -> int |
     if not snapshot:
         return None
     if window == "week":
-        return snapshot.get("week_reset_at") or snapshot.get("session_reset_at")
+        rate_type = str(snapshot.get("rate_limit_type") or "").lower()
+        model_reset = (
+            snapshot.get("opus_week_reset_at")
+            if rate_type in _OPUS_WEEK_TYPES
+            else snapshot.get("sonnet_week_reset_at")
+            if rate_type in _SONNET_WEEK_TYPES
+            else None
+        )
+        return model_reset or snapshot.get("week_reset_at") or snapshot.get("session_reset_at")
     return snapshot.get("session_reset_at") or snapshot.get("week_reset_at")
 
 
 def _primary_reset(snapshot: dict[str, Any]) -> int | None:
     rate_type = str(snapshot.get("rate_limit_type") or "").lower()
-    if rate_type in _WEEK_TYPES:
-        return snapshot.get("week_reset_at") or snapshot.get("session_reset_at")
+    if rate_type in _WEEK_TYPES or rate_type in _OPUS_WEEK_TYPES or rate_type in _SONNET_WEEK_TYPES:
+        return rejection_reset_epoch(snapshot, "week")
     return snapshot.get("session_reset_at") or snapshot.get("week_reset_at")
 
 
