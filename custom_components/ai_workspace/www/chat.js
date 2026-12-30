@@ -134,7 +134,6 @@ const {
 const { reviewBlocks, blockMeta, reasonView } = await import(`./approval_review.js${CACHE}`);
 const { upgradeSelect, haSelectReady } = await import(`./ha_select.js${CACHE}`);
 const { effortView, effortFromPick } = await import(`./effort.js${CACHE}`);
-const { createKeyboardChrome } = await import(`./keyboard_chrome.js${CACHE}`);
 const {
   PENDING_POLL_MS,
   sameApproval,
@@ -1834,8 +1833,6 @@ export async function mountAiWorkspace(root, options = {}) {
   let keyboardInset = 0;
   let keyboardOpen = false;
   let keyboardWroteAt = 0;
-  const keyboardChrome = createKeyboardChrome();
-  let keyboardChromeShown = false;
 
   function resetOuterScroll() {
     const start =
@@ -1855,8 +1852,6 @@ export async function mountAiWorkspace(root, options = {}) {
     form.style.removeProperty("--ai-keyboard-inset");
     wrap.style.removeProperty("--ai-keyboard-inset");
     syncWelcomeInset();
-    // The inset comes back once the viewport is full height again (next visualViewport resize).
-    syncKeyboardInset();
   }
 
   // Only in the welcome state: the stage holds the whole log, and a long chat must not restyle per keyboard frame.
@@ -1882,21 +1877,9 @@ export async function mountAiWorkspace(root, options = {}) {
     keyboardRaf = requestAnimationFrame(applyKeyboardInset);
   }
 
-  // While the keyboard is up the panel drops the bottom safe-area inset (keyboard_chrome.js), in the
-  // same frame as the composer offset below, so the composer moves in one step.
-  function syncKeyboardChrome() {
-    const vv = window.visualViewport;
-    const shown = vv ? keyboardChrome.update({ height: vv.height, width: vv.width, focused: composerFocused() }) : false;
-    if (shown === keyboardChromeShown) return;
-    keyboardChromeShown = shown;
-    options.onKeyboard?.(shown);
-  }
-
   function applyKeyboardInset() {
     keyboardRaf = 0;
     if (keepComposerFocus()) return;
-    // Before measuring: dropping the inset moves the chat's bottom edge.
-    syncKeyboardChrome();
     const next = keyboardGap();
     const open = composerFocused() && next > 80;
     if (!open) {
@@ -11398,7 +11381,6 @@ export async function mountAiWorkspace(root, options = {}) {
     for (const undo of teardown.splice(0)) undo();
     if (followRaf) cancelAnimationFrame(followRaf);
     if (keyboardRaf) cancelAnimationFrame(keyboardRaf);
-    if (keyboardChromeShown) options.onKeyboard?.(false);
     releaseAudio(replyAudio);
     replyAudio = null;
     root.replaceChildren();

@@ -42,7 +42,9 @@ class HaAiWorkspacePanel extends HTMLElement {
     this._mods = Promise.all([
       import(`./chat.js${CACHE}`),
       import(`./i18n.js${CACHE}`),
+      import(`./panel_safe_area.js${CACHE}`),
     ]);
+    this._containerPadsTop = null;
     this._onMq = () => {
       this._syncChrome();
       this._ui?.setNarrow?.(this._overlayNav());
@@ -85,6 +87,7 @@ class HaAiWorkspacePanel extends HTMLElement {
       panel.style.display = "block";
       panel.style.height = "100%";
     }
+    this._syncSafeAreaTop();
     this._mq.addEventListener("change", this._onMq);
     window.addEventListener("location-changed", this._onNav);
     window.addEventListener("popstate", this._onNav);
@@ -123,6 +126,15 @@ class HaAiWorkspacePanel extends HTMLElement {
     chats.setAttribute("label", label);
   }
 
+  // Top only: when Home Assistant pads the container by the top inset (2026.8+), the toolbar must not
+  // add it again (panel_safe_area.js). The bottom stays as Home Assistant and the toolbar do it.
+  _syncSafeAreaTop() {
+    const padsTop = this._containerPadsTop;
+    if (!padsTop) return;
+    const container = this.closest("ha-panel-custom") || this.parentElement;
+    this.toggleAttribute("ha-pads-top", padsTop(container, (el) => getComputedStyle(el)));
+  }
+
   _overlayNav() {
     return Boolean(this._narrow) || this._mq.matches;
   }
@@ -151,7 +163,8 @@ class HaAiWorkspacePanel extends HTMLElement {
     let routeSessionId;
     let stringsFor;
     try {
-      [{ mountAiWorkspace, prefetchUiTheme, prefetchSession, routeSessionId }, { stringsFor }] = await this._mods;
+      [{ mountAiWorkspace, prefetchUiTheme, prefetchSession, routeSessionId }, { stringsFor }, { containerPadsTop: this._containerPadsTop }] =
+        await this._mods;
     } catch (err) {
       this._mounting = false;
       console.error("AI Workspace failed to load", err);
@@ -176,14 +189,13 @@ class HaAiWorkspacePanel extends HTMLElement {
           min-height: 0;
           ${VIEWPORT_CAP}
         }
-        /* Keyboard up (chat.js, keyboard_chrome.js): it covers the gesture bar, so no bottom inset.
-           Switched in the same frame as the composer offset, so the composer moves in one step. */
-        :host([keyboard]) {
-          --safe-area-inset-bottom: 0px;
-        }
         ha-top-app-bar-fixed {
           display: block;
           height: 100%;
+        }
+        /* Home Assistant already pads the panel by the top inset: no second band below the status bar. */
+        :host([ha-pads-top]) ha-top-app-bar-fixed {
+          --safe-area-inset-top: 0px;
         }
         .content {
           box-sizing: border-box;
@@ -235,6 +247,7 @@ class HaAiWorkspacePanel extends HTMLElement {
     const content = document.createElement("div");
     content.className = "content";
     bar.appendChild(content);
+    this._syncSafeAreaTop();
     this.shadowRoot.appendChild(bar);
     this._syncChrome();
     this._scrollShellIntoView();
@@ -249,7 +262,6 @@ class HaAiWorkspacePanel extends HTMLElement {
           this._ui = api;
         },
         onUnread: (unread) => this._setUnread(unread, ui),
-        onKeyboard: (shown) => this.toggleAttribute("keyboard", Boolean(shown)),
         navigate: (path, options = {}) => {
           const hass = this._hass;
           if (typeof hass?.navigate === "function") {

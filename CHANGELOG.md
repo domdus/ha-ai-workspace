@@ -2,6 +2,12 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b5
+
+- **Phone keyboard**: the prompt field follows the on-screen keyboard calmly again (Android Companion app), exactly like 1.6.6. The panel is registered as in 1.6.6 again (Home Assistant pads it by the safe area, top and bottom; no `handle_safe_area`), and the keyboard handling from 1.6.8b4 (`keyboard_chrome.js`) is removed. The composer, keyboard and viewport code is the same as in 1.6.6; a test compares it with a snapshot of 1.6.6.
+- **Top edge**: still no empty band below the status bar. Where Home Assistant already pads the panel at the top (2026.8+), only the panel's toolbar drops its own top inset, so it counts once. Older Home Assistant (no padding) keeps the toolbar's inset; desktop is not affected. The bottom is untouched.
+- Frontend and panel registration only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b4
 
 - **Phone keyboard**: the prompt field no longer jerks in several steps when the on-screen keyboard opens or closes (Android Companion app). Since 1.6.7b2 the panel handles the safe area itself, and the app changes the bottom inset (gesture bar) in a different frame than the keyboard resize. While the keyboard is up the panel now uses no bottom inset (the keyboard covers the gesture bar), switched in the same animation frame as the composer offset; it returns only once the screen is full height again. The top fix from 1.6.7b2 is unchanged; desktop is not affected.
