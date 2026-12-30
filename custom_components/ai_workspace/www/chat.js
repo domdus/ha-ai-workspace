@@ -5,6 +5,7 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
   `./speech.js${CACHE}`
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
+const { watchCodeBlocks } = await import(`./code_copy.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
 const { keyboardInset } = await import(`./keyboard_inset.js${CACHE}`);
 const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
@@ -367,10 +368,18 @@ function haCreate(...names) {
   return document.createElement(names[names.length - 1] || "div");
 }
 
+// Copy button per code block (code_copy.js): labels and clipboard come from the mounted chat
+// (its language and its copyText with the textarea fallback for the Android app).
+const codeCopy = {
+  labels: { copy: "Copy code", copied: "Copied" },
+  copy: async (text) => navigator.clipboard.writeText(text),
+};
+
 function setMarkdown(el, body) {
   const text = stripRemoteMedia(String(body || ""));
   el.content = text;
   watchRenderedMedia(el);
+  watchCodeBlocks(el, () => codeCopy.labels, (value) => codeCopy.copy(value));
   return text;
 }
 
@@ -1186,6 +1195,8 @@ export async function mountAiWorkspace(root, options = {}) {
     }
     return text;
   };
+  codeCopy.labels = { copy: t("copy_code"), copied: t("copied") };
+  codeCopy.copy = (text) => copyText(text);
   // Server errors arrive in English; show the known ones in the user's language.
   const KNOWN_ERRORS = {
     "The provider did not answer in time. Try again, or pick a faster model.": "provider_timeout",

@@ -1055,6 +1055,13 @@ h1 {
   vertical-align: top;
 }
 
+/* Copy button on code blocks (code_copy.js). It sits inside ha-markdown's shadow root, so its
+   styles are an adopted sheet there; only its background comes through from here. HA theme
+   variables, so it follows dark and light themes. */
+.bubble.assistant ha-markdown.text {
+  --aiw-code-copy-bg: var(--ha-card-background, var(--card-background-color, #fff));
+}
+
 .ui-theme-standard .bubble.assistant ha-markdown.text[hidden] {
   display: none;
 }

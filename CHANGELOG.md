@@ -2,6 +2,15 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b8
+
+- **Copy code blocks**: every code block (```` ``` ````) in a reply has a small copy button in its top right corner, like GitHub or ChatGPT. It is always visible (also on phones, no hover needed) and copies exactly the block's content: no language label, indentation and line breaks kept. A check mark and "Copied" confirm it briefly (all 15 languages). Clipboard API with the existing fallback for the Android app.
+- Works in stored chats when they load, while a reply streams, in the floating chat, in the swipe preview (one button per block, also when Home Assistant restores a reply from its render cache) and with light and dark themes (Home Assistant theme colors).
+- Inline code is not copyable by tap: it often sits in links and running text, where a tap must open the link and a long press must select text.
+- The copy button under each reply (whole reply), quotes and tables are unchanged.
+- Tests: `test_code_copy.mjs` (exact text, one button per block, cache restore, copied state, wiring, strings).
+- Frontend only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b7
 
 - **Plan limits colored by their own usage, always**: every window in the chat header and on the Usage page is at least as colored as its own percent says (yellow from 60 %, red from 85 %, so "W 98%" is red). Claude Code's status (`allowed_warning`, `rejected`) can only make the fullest window more urgent, never calmer; `allowed` changes nothing.
