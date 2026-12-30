@@ -1,20 +1,27 @@
 /**
- * Composer, keyboard and viewport code stay exactly as in v1.6.6 (1.6.8b5).
+ * Composer and phone keyboard (1.6.8b6): deliberate changes on top of v1.6.6, everything else as in v1.6.6.
  *
- * 1.6.7b2 registered the panel with handle_safe_area and 1.6.8b4 added keyboard_chrome.js on top;
- * on the Android Companion app the prompt field then moved in steps when the keyboard opened or
- * closed. 1.6.8b5 went back to v1.6.6 (Home Assistant pads the panel, top and bottom) and only drops
- * the toolbar's second top inset. This test compares the composer/keyboard/viewport code with a
- * snapshot taken from the v1.6.6 tag and checks that the top inset is applied only once.
+ * Kept byte-equal to v1.6.6 (snapshot from the v1.6.6 tag): the composer CSS (sticky at the bottom of
+ * the height: 100% chat column, lifted only by --ai-keyboard-inset), the panel's viewport cap, host /
+ * toolbar / content rules, the container size and the panel registration (Home Assistant pads the panel).
+ *
+ * Changed on purpose in 1.6.8b6 (asserted below, not by snapshot):
+ * - The lift above a keyboard that only shrinks the visual viewport is applied synchronously in the
+ *   visualViewport resize handler (keyboard_inset.js): no rAF, no minimum step, no 120 ms throttle, no
+ *   setTimeout after focus (280 ms) or blur (60 ms).
+ * - The safe area is applied once at the top and once at the bottom: when Home Assistant pads the
+ *   container, the toolbar's --safe-area-inset-top and --safe-area-inset-bottom are 0.
+ * - window "resize" measures the prompt field again only for a new width (the Companion app resizes
+ *   the WebView on every keyboard frame).
  *
  * Run:     node tests/test_composer_v166.mjs
  * Refresh: node tests/test_composer_v166.mjs --update   (reads the files from git tag v1.6.6;
- *          only for a deliberate change of the keyboard behavior)
+ *          only for a deliberate change of the kept regions)
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { containerPadsTop } from "../custom_components/ai_workspace/www/panel_safe_area.js";
+import { containerPads, containerPadsTop } from "../custom_components/ai_workspace/www/panel_safe_area.js";
 
 const ROOT = new URL("../", import.meta.url);
 const SNAPSHOT = new URL("./snapshots/composer_v1.6.6.json", import.meta.url);
@@ -57,20 +64,10 @@ function cssRules(text, { selectors = [], words = [] }) {
 }
 
 function extract(read) {
-  const chat = read(FILES.chat);
   const css = read(FILES.css);
   const panel = read(FILES.panel);
   const init = read(FILES.init);
   return {
-    // hideKeyboard, composerFocused, keyboard state, clear/sync/gap/applyKeyboardInset
-    "chat.js keyboard inset": span(chat, "  function keepComposerFocus() {", "  function clearMotion() {", "keyboard"),
-    "chat.js layout watch": span(chat, "  // The on-screen keyboard changes only the height", "  function settleLayout(", "watch"),
-    "chat.js focus and viewport listeners": span(
-      chat,
-      '  if (messageEl) {\n    messageEl.addEventListener("focus"',
-      "  function fromComposerField(",
-      "listeners",
-    ),
     "chat.css composer and keyboard rules": cssRules(css, { selectors: [".composer"], words: ["keyboard"] }),
     "panel.js viewport cap": span(panel, "const VIEWPORT_CAP", "\n\n", "cap"),
     "panel.js host, toolbar and content": cssRules(panel, { selectors: [":host", "ha-top-app-bar-fixed", ".content"] }),
@@ -88,7 +85,7 @@ if (process.argv.includes("--update")) {
   process.exit(0);
 }
 
-// 1. Composer / keyboard / viewport code byte-equal to v1.6.6.
+// 1. Composer CSS and panel layout byte-equal to v1.6.6.
 {
   const snap = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
   assert.equal(snap.tag, TAG);
@@ -99,7 +96,7 @@ if (process.argv.includes("--update")) {
   }
 }
 
-// 2. Nothing of 1.6.7b2 / 1.6.8b4 left: HA pads the panel, no keyboard switch of the bottom inset.
+// 2. Nothing of 1.6.7b2 / 1.6.8b4 left: HA pads the panel, the panel never switches the bottom inset itself.
 {
   const www = new URL("custom_components/ai_workspace/www/", ROOT);
   assert.ok(!existsSync(new URL("keyboard_chrome.js", www)), "keyboard_chrome.js is gone");
@@ -107,21 +104,53 @@ if (process.argv.includes("--update")) {
   assert.doesNotMatch(readNow(FILES.init), /handle_safe_area|safe_area_kwargs/);
   const chat = readNow(FILES.chat);
   assert.doesNotMatch(chat, /keyboard_chrome|onKeyboard|KeyboardChrome/);
+  assert.doesNotMatch(chat, /--safe-area-inset-bottom/, "the chat never touches the bottom inset");
   const panel = readNow(FILES.panel);
   assert.doesNotMatch(panel, /onKeyboard|:host\(\[keyboard\]\)/);
-  assert.doesNotMatch(panel, /--safe-area-inset-bottom\s*:/, "the panel never sets the bottom inset");
+  // No VirtualKeyboard API / interactive-widget: the Android WebView ignores overlaysContent and both
+  // would change Home Assistant's whole document.
+  assert.doesNotMatch(chat + panel, /virtualKeyboard|overlaysContent|interactive-widget/);
 }
 
-// 3. Top inset once: only the toolbar drops it, and only when the container pads the top.
+// 3. Safe area once: the toolbar drops top and bottom, each only when the container pads that side.
 {
   const panel = readNow(FILES.panel);
-  const overrides = [...panel.matchAll(/([^{}]*)\{([^{}]*--safe-area-inset-[a-z]+\s*:[^{}]*)\}/g)];
-  assert.equal(overrides.length, 1, "exactly one inset override in panel.js");
-  const [, selector, body] = overrides[0];
-  assert.equal(selectorOf(selector), ":host([ha-pads-top]) ha-top-app-bar-fixed");
-  assert.equal(body.trim(), "--safe-area-inset-top: 0px;");
-  assert.match(panel, /this\.toggleAttribute\("ha-pads-top", padsTop\(container,/);
+  const overrides = [...panel.matchAll(/([^{}]*)\{([^{}]*--safe-area-inset-[a-z]+\s*:[^{}]*)\}/g)].map(
+    ([, selector, body]) => [selectorOf(selector), body.trim()],
+  );
+  assert.deepEqual(overrides, [
+    [":host([ha-pads-top]) ha-top-app-bar-fixed", "--safe-area-inset-top: 0px;"],
+    [":host([ha-pads-bottom]) ha-top-app-bar-fixed", "--safe-area-inset-bottom: 0px;"],
+  ]);
+  assert.match(panel, /this\.toggleAttribute\("ha-pads-top", pads\(container, "top",/);
+  assert.match(panel, /this\.toggleAttribute\("ha-pads-bottom", pads\(container, "bottom",/);
   assert.match(panel, /import\(`\.\/panel_safe_area\.js\$\{CACHE\}`\)/);
+}
+
+// 4. The keyboard lift follows the visual viewport in the same event: no timers, no frame or step throttle.
+{
+  const chat = readNow(FILES.chat);
+  const block = span(chat, "  function hideKeyboard() {", "  function clearMotion() {", "keyboard");
+  assert.match(block, /function syncKeyboardInset\(\) \{/);
+  assert.match(block, /keyboardInset\(\{/, "uses keyboard_inset.js");
+  assert.doesNotMatch(block, /requestAnimationFrame\(|setTimeout|performance\.now|keyboardWroteAt|keyboardRaf/);
+  assert.doesNotMatch(block, /delta < 8|delta < 48|< 120/);
+  assert.match(chat, /await import\(`\.\/keyboard_inset\.js\$\{CACHE\}`\)/);
+
+  const listeners = span(chat, '  if (messageEl) {\n    // A keyboard that is already up', "  function fromComposerField(", "listeners");
+  assert.doesNotMatch(listeners, /setTimeout/, "no 280 ms after focus, no 60 ms after blur");
+  assert.match(listeners, /addEventListener\("blur", \(\) => \{\n\s+if \(keyboardOpen\) clearKeyboardLock\(\);\n\s+\}\);/);
+  assert.match(listeners, /listen\(window\.visualViewport, "resize", \(\) => \{\n\s+settleLayout\(\);\n\s+syncKeyboardInset\(\);/);
+
+  // Height-only resizes (keyboard frames in the Companion app) do not measure the prompt field.
+  const resize = span(chat, "  let composerWidth = window.innerWidth;", "  listen(document,", "resize");
+  assert.match(resize, /if \(window\.innerWidth === composerWidth\) return;[\s\S]*resizeComposer\(\)/);
+
+  // The composer has no transition on its position; the keyboard state turns the grid transition off.
+  const css = readNow(FILES.css);
+  for (const rule of cssRules(css, { selectors: [".composer", ".wrap.keyboard-open .composer", ".chat.welcome .stage"] })) {
+    assert.doesNotMatch(rule, /transition/, rule);
+  }
 }
 
 // containerPadsTop: HA 2026.8+ (inline var), computed padding, older HA / desktop without padding.
@@ -146,4 +175,28 @@ if (process.argv.includes("--update")) {
   }
 }
 
-console.log("composer v1.6.6 ok");
+// containerPads bottom: same rules as the top; the inset counts even while it is 0 (keyboard open).
+{
+  const el = (inline, computed) => ({ style: { paddingBottom: inline }, computed });
+  const style = (node) => ({ paddingBottom: node.computed });
+  assert.equal(containerPads(el("var(--safe-area-inset-bottom)", "0px"), "bottom", style), true, "keyboard open: inset 0");
+  assert.equal(containerPads(el("var(--safe-area-inset-bottom)", "48px"), "bottom", style), true);
+  assert.equal(containerPads(el("", "48px"), "bottom", style), true);
+  assert.equal(containerPads(el("", "0px"), "bottom", style), false, "older Home Assistant");
+  assert.equal(containerPads(el("var(--safe-area-inset-top)", "0px"), "bottom", style), false, "the top var does not count");
+  assert.equal(containerPads(el("var(--safe-area-inset-bottom)", "0px"), "left", style), false);
+  assert.equal(containerPads(null, "bottom", style), false);
+
+  // Composer distance from the screen bottom = container padding + toolbar padding = the inset once,
+  // also while the Companion app animates the inset from 48 to 0 with the keyboard.
+  for (const inset of [48, 24, 0]) {
+    for (const haPads of [true, false]) {
+      const container = haPads ? el("var(--safe-area-inset-bottom)", `${inset}px`) : el("", "0px");
+      const containerBottom = haPads ? inset : 0;
+      const toolbarBottom = containerPads(container, "bottom", style) ? 0 : inset;
+      assert.equal(containerBottom + toolbarBottom, inset, `bottom inset once (inset ${inset}, HA pads: ${haPads})`);
+    }
+  }
+}
+
+console.log("composer 1.6.8b6 ok");
