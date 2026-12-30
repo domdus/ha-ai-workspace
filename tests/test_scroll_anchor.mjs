@@ -294,7 +294,7 @@ assert.match(chatSrc, /await import\(`\.\/scroll_anchor\.js\$\{CACHE\}`\)/, "cha
 assert.match(chatSrc, /scrollBtnWatch\.observe\(chatEl\)/, "ResizeObserver watches the chat box");
 assert.match(
   chatSrc,
-  /listen\(window, "resize", \(\) => \{\s*\/\/[^\n]*\n\s*settleLayout\(\);\s*if \(messageEl\) resizeComposer\(\);/,
+  /listen\(window, "resize", \(\) => \{\s*\/\/[^\n]*\n\s*settleLayout\(\);[^}]*if \(messageEl\) resizeComposer\(\);/,
   "window resize settles the layout before resizeComposer",
 );
 assert.match(chatSrc, /if \(!layoutKeeper\?\.settling\(\)\) chatEl\.scrollTop = holdTop;/, "no stale px write-back");

@@ -44,7 +44,7 @@ class HaAiWorkspacePanel extends HTMLElement {
       import(`./i18n.js${CACHE}`),
       import(`./panel_safe_area.js${CACHE}`),
     ]);
-    this._containerPadsTop = null;
+    this._containerPads = null;
     this._onMq = () => {
       this._syncChrome();
       this._ui?.setNarrow?.(this._overlayNav());
@@ -87,7 +87,7 @@ class HaAiWorkspacePanel extends HTMLElement {
       panel.style.display = "block";
       panel.style.height = "100%";
     }
-    this._syncSafeAreaTop();
+    this._syncSafeArea();
     this._mq.addEventListener("change", this._onMq);
     window.addEventListener("location-changed", this._onNav);
     window.addEventListener("popstate", this._onNav);
@@ -126,13 +126,15 @@ class HaAiWorkspacePanel extends HTMLElement {
     chats.setAttribute("label", label);
   }
 
-  // Top only: when Home Assistant pads the container by the top inset (2026.8+), the toolbar must not
-  // add it again (panel_safe_area.js). The bottom stays as Home Assistant and the toolbar do it.
-  _syncSafeAreaTop() {
-    const padsTop = this._containerPadsTop;
-    if (!padsTop) return;
+  // When Home Assistant pads the container by the safe-area insets (2026.8+), the toolbar must not add
+  // them again (panel_safe_area.js): top and bottom are each applied once, by Home Assistant.
+  _syncSafeArea() {
+    const pads = this._containerPads;
+    if (!pads) return;
     const container = this.closest("ha-panel-custom") || this.parentElement;
-    this.toggleAttribute("ha-pads-top", padsTop(container, (el) => getComputedStyle(el)));
+    const style = (el) => getComputedStyle(el);
+    this.toggleAttribute("ha-pads-top", pads(container, "top", style));
+    this.toggleAttribute("ha-pads-bottom", pads(container, "bottom", style));
   }
 
   _overlayNav() {
@@ -163,7 +165,7 @@ class HaAiWorkspacePanel extends HTMLElement {
     let routeSessionId;
     let stringsFor;
     try {
-      [{ mountAiWorkspace, prefetchUiTheme, prefetchSession, routeSessionId }, { stringsFor }, { containerPadsTop: this._containerPadsTop }] =
+      [{ mountAiWorkspace, prefetchUiTheme, prefetchSession, routeSessionId }, { stringsFor }, { containerPads: this._containerPads }] =
         await this._mods;
     } catch (err) {
       this._mounting = false;
@@ -196,6 +198,11 @@ class HaAiWorkspacePanel extends HTMLElement {
         /* Home Assistant already pads the panel by the top inset: no second band below the status bar. */
         :host([ha-pads-top]) ha-top-app-bar-fixed {
           --safe-area-inset-top: 0px;
+        }
+        /* And by the bottom inset: the composer sits above the gesture bar once, and follows the
+           Companion app's keyboard (which animates that inset to 0) without dipping. */
+        :host([ha-pads-bottom]) ha-top-app-bar-fixed {
+          --safe-area-inset-bottom: 0px;
         }
         .content {
           box-sizing: border-box;
@@ -247,7 +254,7 @@ class HaAiWorkspacePanel extends HTMLElement {
     const content = document.createElement("div");
     content.className = "content";
     bar.appendChild(content);
-    this._syncSafeAreaTop();
+    this._syncSafeArea();
     this.shadowRoot.appendChild(bar);
     this._syncChrome();
     this._scrollShellIntoView();

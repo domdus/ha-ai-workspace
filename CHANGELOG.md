@@ -2,6 +2,14 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b6
+
+- **Phone keyboard**: the prompt field moves with the on-screen keyboard in one smooth motion when it opens and closes (Android Companion app on Home Assistant 2026.8+). The bottom safe-area inset (gesture bar) was applied twice: Home Assistant pads the panel by it and the panel's toolbar padded its content by it again. The Companion app animates that inset to 0 while the keyboard opens, out of step with the screen resize, so the doubled inset made the prompt field dip first and then catch up. Now, like the top since 1.6.8b5, the toolbar drops its own bottom inset where Home Assistant already pads the panel; the field sits above the gesture bar once, and with the keyboard open there is no bottom inset. Older Home Assistant (no padding) keeps the toolbar's inset.
+- Where only the visible area shrinks (keyboard over the page, e.g. Android System WebView 139+ without an app resize, Chrome, iOS), the prompt field is lifted in the same event as the viewport change: no animation-frame delay, no minimum step or 120 ms throttle, no 280 ms / 60 ms timers after focus and blur. Desktop is not affected.
+- A height-only resize (every keyboard frame in the Companion app) no longer measures the prompt field again; only a new width does.
+- Tests: `test_composer_v166.mjs` now guards the new behavior (layout and composer CSS still as in 1.6.6, safe area once at top and bottom, no timers or throttles in the keyboard path) and `test_keyboard_inset.mjs` checks the lift frame by frame.
+- Frontend only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b5
 
 - **Phone keyboard**: the prompt field follows the on-screen keyboard calmly again (Android Companion app), exactly like 1.6.6. The panel is registered as in 1.6.6 again (Home Assistant pads it by the safe area, top and bottom; no `handle_safe_area`), and the keyboard handling from 1.6.8b4 (`keyboard_chrome.js`) is removed. The composer, keyboard and viewport code is the same as in 1.6.6; a test compares it with a snapshot of 1.6.6.

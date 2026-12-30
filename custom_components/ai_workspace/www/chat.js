@@ -6,6 +6,7 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
 );
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
+const { keyboardInset } = await import(`./keyboard_inset.js${CACHE}`);
 const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
 const { startPcmCapture, encodeWav, worthSending } = await import(`./mic_capture.js${CACHE}`);
 // AudioWorklet module for HA-engine dictation: same origin, next to chat.js (works behind
@@ -1829,10 +1830,9 @@ export async function mountAiWorkspace(root, options = {}) {
     return messageEl.matches(":focus-within") || messageEl.matches(":focus") || root.activeElement === messageEl;
   }
 
-  let keyboardRaf = 0;
-  let keyboardInset = 0;
+  // Composer lift above a keyboard that only shrinks the visual viewport (keyboard_inset.js).
+  let keyboardLift = 0;
   let keyboardOpen = false;
-  let keyboardWroteAt = 0;
 
   function resetOuterScroll() {
     const start =
@@ -1845,57 +1845,44 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function clearKeyboardLock() {
     keyboardOpen = false;
-    keyboardInset = 0;
-    keyboardWroteAt = 0;
+    keyboardLift = 0;
     wrap.classList.remove("keyboard-open");
-    wrap.style.height = "";
     form.style.removeProperty("--ai-keyboard-inset");
-    wrap.style.removeProperty("--ai-keyboard-inset");
     syncWelcomeInset();
   }
 
   // Only in the welcome state: the stage holds the whole log, and a long chat must not restyle per keyboard frame.
   function syncWelcomeInset() {
     if (keyboardOpen && chatEl.classList.contains("welcome")) {
-      stageEl.style.setProperty("--ai-keyboard-inset", `${keyboardInset}px`);
+      stageEl.style.setProperty("--ai-keyboard-inset", `${keyboardLift}px`);
     } else {
       stageEl.style.removeProperty("--ai-keyboard-inset");
     }
   }
 
-  function keyboardGap() {
-    const vv = window.visualViewport;
-    // Overlay keyboards shrink visualViewport.height. Ignore offsetTop so IME
-    // pan does not chase the composer (that loop is the rubber-band).
-    // Measured from the chat's own bottom: the shell can reserve space below it (Android gesture bar).
-    return vv ? Math.max(0, Math.round(chatEl.getBoundingClientRect().bottom - vv.height)) : 0;
-  }
-
+  // Synchronous, every event: the composer moves in the same frame as the visual viewport. No rAF,
+  // no minimum step, no time throttle (those made it trail the keyboard). When the page itself is
+  // resized (Companion app), the sticky composer follows the layout and the lift stays 0.
   function syncKeyboardInset() {
     if (keepComposerFocus()) return;
-    if (keyboardRaf) return;
-    keyboardRaf = requestAnimationFrame(applyKeyboardInset);
-  }
-
-  function applyKeyboardInset() {
-    keyboardRaf = 0;
-    if (keepComposerFocus()) return;
-    const next = keyboardGap();
-    const open = composerFocused() && next > 80;
-    if (!open) {
+    const vv = window.visualViewport;
+    const next = keyboardInset({
+      chatBottom: vv ? chatEl.getBoundingClientRect().bottom : 0,
+      viewportHeight: vv ? vv.height : null,
+      focused: composerFocused(),
+      open: keyboardOpen,
+    });
+    if (!next.open) {
       if (keyboardOpen) clearKeyboardLock();
       return;
     }
     const opened = !keyboardOpen;
-    const delta = Math.abs(next - keyboardInset);
-    if (!opened && delta < 8) return;
-    const now = performance.now();
-    if (!opened && delta < 48 && now - keyboardWroteAt < 120) return;
     keyboardOpen = true;
-    keyboardInset = next;
-    keyboardWroteAt = now;
-    form.style.setProperty("--ai-keyboard-inset", `${next}px`);
-    syncWelcomeInset();
+    if (next.inset !== keyboardLift) {
+      keyboardLift = next.inset;
+      form.style.setProperty("--ai-keyboard-inset", `${next.inset}px`);
+      syncWelcomeInset();
+    }
     if (opened) {
       if (followRaf) {
         cancelAnimationFrame(followRaf);
@@ -8943,7 +8930,7 @@ export async function mountAiWorkspace(root, options = {}) {
       syncScrollBottomBtn();
     },
   });
-  // The on-screen keyboard changes only the height; its own logic (applyKeyboardInset) owns that.
+  // The on-screen keyboard changes only the height; its own logic (syncKeyboardInset) owns that.
   function layoutWatch() {
     return { watchHeight: !keyboardOpen && !composerFocused() };
   }
@@ -9046,16 +9033,17 @@ export async function mountAiWorkspace(root, options = {}) {
   }, { passive: true });
 
   if (messageEl) {
+    // A keyboard that is already up (focus from another field) sends no resize: check now.
+    // Opening and closing are then driven by visualViewport "resize" alone.
     messageEl.addEventListener("focus", () => {
       if (!nearBottom()) releaseFollow();
       if (keepComposerFocus()) return;
       syncKeyboardInset();
-      window.setTimeout(syncKeyboardInset, 280);
     });
+    // Focus left the field (blur fires on the host only when it leaves its whole shadow tree):
+    // drop the lift in this frame, together with the keyboard starting to close.
     messageEl.addEventListener("blur", () => {
-      window.setTimeout(() => {
-        if (!composerFocused()) clearKeyboardLock();
-      }, 60);
+      if (keyboardOpen) clearKeyboardLock();
     });
   }
   listen(window.visualViewport, "resize", () => {
@@ -11300,9 +11288,14 @@ export async function mountAiWorkspace(root, options = {}) {
   });
   startPagePresence();
   reportPagePresence();
+  // The Companion app resizes the WebView on every keyboard frame: only the height changes then,
+  // and the prompt field's line wrapping does not, so it is measured again only for a new width.
+  let composerWidth = window.innerWidth;
   listen(window, "resize", () => {
     // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
     settleLayout();
+    if (window.innerWidth === composerWidth) return;
+    composerWidth = window.innerWidth;
     if (messageEl) resizeComposer();
   });
   listen(document, "visibilitychange", onSpeakVisibility);
@@ -11380,7 +11373,6 @@ export async function mountAiWorkspace(root, options = {}) {
     routeGen += 1;
     for (const undo of teardown.splice(0)) undo();
     if (followRaf) cancelAnimationFrame(followRaf);
-    if (keyboardRaf) cancelAnimationFrame(keyboardRaf);
     releaseAudio(replyAudio);
     replyAudio = null;
     root.replaceChildren();
