@@ -14,7 +14,7 @@ const grab = (name) => {
   return src.slice(start, end + 4);
 };
 const planSnapForAgent = new Function(
-  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planHasPercent")}\n${grab("planSnapForAgent")}\nreturn planSnapForAgent;`,
+  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planWindowLevel")}\n${grab("planLevel")}\n${grab("planHasPercent")}\n${grab("planSnapForAgent")}\nreturn planSnapForAgent;`,
 )();
 
 const quota = {
@@ -97,7 +97,7 @@ const planChip = new Function(
   "t",
   "planResetSmartLabel",
   "planResetDayLabel",
-  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planLevel")}\n${grab("planChip")}\nreturn planChip;`,
+  `${grab("planWindow")}\n${grab("planWindows")}\n${grab("planWindowLevel")}\n${grab("planLevel")}\n${grab("planChip")}\nreturn planChip;`,
 )({ createElement: (tag) => new El(tag) }, t, () => "18:00", () => "Mon");
 const windows = (chip) => chip.children.filter((c) => c.className === "chat-plan-window");
 const future = Math.floor(Date.now() / 1000) + 3600;
@@ -134,5 +134,37 @@ assert.deepEqual(windows(chip).map((w) => w.dataset.level), ["high", "ok", "mid"
 // Codex-style snapshot without a session window.
 chip = planChip({ session_absent: true, week_percent: 40, week_reset_at: future });
 assert.equal(chip.textContent, "W 40%");
+
+// The reported case: W 98 % is red, by its own percent, whatever Claude Code's status says.
+for (const status of [undefined, "", "allowed", "allowed_warning", "rejected"]) {
+  chip = planChip({ status, session_absent: true, week_percent: 98, week_reset_at: future });
+  assert.equal(chip.textContent, "W 98%");
+  assert.equal(windows(chip)[0].dataset.level, "high", `W 98% with status ${status}`);
+}
+// Thresholds: 59 green, 60 yellow, 84 yellow, 85 red ("allowed" never softens anything).
+for (const [pct, level] of [[59, "ok"], [60, "mid"], [84, "mid"], [85, "high"]]) {
+  chip = planChip({ status: "allowed", session_absent: true, week_percent: pct, week_reset_at: future });
+  assert.equal(windows(chip)[0].dataset.level, level, `W ${pct}%`);
+}
+// Claude Code's warning only sharpens, and only the fullest window: 5h 40 % yellow, W 10 % stays green.
+chip = planChip({
+  status: "allowed_warning",
+  session_percent: 40, session_reset_at: future,
+  week_percent: 10, week_reset_at: future,
+});
+assert.deepEqual(windows(chip).map((w) => w.dataset.level), ["mid", "ok"]);
+chip = planChip({ status: "rejected", session_percent: 70, session_reset_at: future, week_percent: 20, week_reset_at: future });
+assert.deepEqual(windows(chip).map((w) => w.dataset.level), ["high", "ok"]);
+
+// Reset time passed: the last value is stale (grey, "reset since" in the title), not a current 0 %
+// and not a current color, until the next rate_limit_event.
+const past = Math.floor(Date.now() / 1000) - 60;
+chip = planChip({ status: "rejected", session_absent: true, week_percent: 98, week_reset_at: past });
+assert.equal(chip.textContent, "W 98%");
+assert.equal(windows(chip)[0].dataset.level, "stale");
+assert.equal(chip.title, "Week: 98% (reset)");
+// A stale window next to a current one: the current one keeps its own color.
+chip = planChip({ session_percent: 90, session_reset_at: past, week_percent: 67, week_reset_at: future });
+assert.deepEqual(windows(chip).map((w) => w.dataset.level), ["stale", "mid"]);
 
 console.log("test_plan_header: ok");

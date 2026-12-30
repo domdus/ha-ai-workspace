@@ -2233,7 +2233,7 @@ export async function mountAiWorkspace(root, options = {}) {
     return planWindows(snap).some((w) => w.value.percent != null);
   }
 
-  // One window of a snapshot: percent (0 once the window has rolled over), reset, rolled over, and
+  // One window of a snapshot: percent (the last reading; stale once the reset time passed), reset, and
   // whether it applies at all. A window the engine did not report, one the Runtime marked absent
   // (session_absent: the plan has no 5-hour limit), or one at 0 % without any reset time is no limit
   // and is not shown. 0 % with a reset time is a real, just empty window.
@@ -2246,8 +2246,9 @@ export async function mountAiWorkspace(root, options = {}) {
     const hasReset = reset != null && reset !== "" && Number(reset) > 0;
     const applies =
       Boolean(snap) && !(name === "session" && snap.session_absent === true) && (hasReset || Boolean(percent));
-    if (gone && percent != null) percent = 0;
-    return { percent, reset: reset == null || gone ? null : reset, gone, applies };
+    // Reset time passed: the value is from before the reset, so it is stale (shown grey with the last
+    // value and "reset since") until the next rate_limit_event brings a current reading.
+    return { percent, reset: reset == null || gone ? null : reset, gone, stale: gone, applies };
   }
 
   // The windows to show, in order: 5 hours, week, then the model weeks (Opus, Sonnet) when reported.
@@ -2261,7 +2262,24 @@ export async function mountAiWorkspace(root, options = {}) {
       { name: "sonnet_week", label: "usage_plan_sonnet_week", short: "chat_plan_sonnet_week_short", smart: false },
     ]
       .map((def) => ({ ...def, value: planWindow(snap, def.name) }))
-      .filter((w) => w.value.applies);
+      .filter((w) => w.value.applies)
+      .map((w, _i, all) => ({ ...w, level: planWindowLevel(w, all, snap) }));
+  }
+
+  // A window's color: always at least by its own percent (yellow from 60 %, red from 85 %). Claude
+  // Code's status ("allowed_warning" / "rejected") only sharpens it, and only for the fullest current
+  // window (the one the warning is about); it never softens a level. A stale window is "stale" (grey).
+  function planWindowLevel(w, all, snap) {
+    if (w.value.stale) return "stale";
+    const own = planLevel(w.value.percent);
+    const status = String(snap?.status || "").trim().toLowerCase();
+    const signal = status === "rejected" ? "high" : status === "allowed_warning" ? "mid" : "ok";
+    if (signal === "ok") return own;
+    const current = all.filter((x) => !x.value.stale && x.value.percent != null);
+    const top = Math.max(-1, ...current.map((x) => x.value.percent));
+    if (w.value.percent == null || w.value.percent !== top) return own;
+    const rank = { ok: 0, mid: 1, high: 2 };
+    return rank[signal] > rank[own] ? signal : own;
   }
 
   // Same thresholds for the Usage cards and the chat header: yellow from 60 %, red from 85 %.
@@ -2309,7 +2327,7 @@ export async function mountAiWorkspace(root, options = {}) {
       const part = document.createElement("span");
       part.className = "chat-plan-window";
       part.dataset.window = w.name;
-      part.dataset.level = planLevel(w.value.percent);
+      part.dataset.level = w.level;
       part.textContent = t(w.short, { percent: pct });
       const reset = w.value.gone
         ? t("usage_plan_rolled_over")
@@ -2412,10 +2430,10 @@ export async function mountAiWorkspace(root, options = {}) {
     setChatUsageLine(prefix, bits, costText, chatPlanSnap(), plan, breakdown);
   }
 
-  function planBar(label, value, resetLabel) {
+  function planBar(label, value, resetLabel, level = planLevel(value.percent)) {
     const row = document.createElement("div");
     row.className = "usage-plan-row";
-    row.dataset.level = planLevel(value.percent);
+    row.dataset.level = level;
     const head = document.createElement("div");
     head.className = "usage-plan-row-head";
     const name = document.createElement("span");
@@ -2461,7 +2479,7 @@ export async function mountAiWorkspace(root, options = {}) {
     card.appendChild(title);
     if (planHasPercent(snap)) {
       for (const w of planWindows(snap)) {
-        card.append(planBar(t(w.label), w.value, w.smart ? planResetSmartLabel : planResetDayLabel));
+        card.append(planBar(t(w.label), w.value, w.smart ? planResetSmartLabel : planResetDayLabel, w.level));
       }
     } else {
       const line = document.createElement("p");
@@ -2516,7 +2534,7 @@ export async function mountAiWorkspace(root, options = {}) {
     return planWindows(snap)
       .map((w) => {
         let text = w.value.percent == null ? t("usage_plan_unknown") : `${w.value.percent}%`;
-        if (w.value.gone) text = t("usage_plan_rolled_over");
+        if (w.value.gone) text += ` (${t("usage_plan_rolled_over")})`;
         else if (w.value.reset != null) {
           const label = w.smart ? planResetLabel : planResetDayLabel;
           text += ` (${t("usage_plan_reset")} ${label(w.value.reset)})`;

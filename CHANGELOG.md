@@ -2,6 +2,13 @@
 
 The integration and the Runtime app have separate versions from 1.6.4b18 on. This file lists integration releases; Runtime changes are in [ai_workspace/CHANGELOG.md](ai_workspace/CHANGELOG.md) (older releases of both are there too). See [AGENTS.md](AGENTS.md#releases-and-versions).
 
+## 1.6.8b7
+
+- **Plan limits colored by their own usage, always**: every window in the chat header and on the Usage page is at least as colored as its own percent says (yellow from 60 %, red from 85 %, so "W 98%" is red). Claude Code's status (`allowed_warning`, `rejected`) can only make the fullest window more urgent, never calmer; `allowed` changes nothing.
+- **Reset time passed = stale**: a window whose reset time is over is no longer shown as a current value (it used to turn into a green "0%"). It keeps its last value in grey with "reset since" in the tooltip until the next `rate_limit_event` brings a fresh reading.
+- Tests: `test_plan_header.mjs` checks W 98 % → red for every status, the 60/85 thresholds, the status only sharpening, and the expired reset.
+- Frontend only; the Runtime stays at 1.6.8b2 (no App update).
+
 ## 1.6.8b6
 
 - **Phone keyboard**: the prompt field moves with the on-screen keyboard in one smooth motion when it opens and closes (Android Companion app on Home Assistant 2026.8+). The bottom safe-area inset (gesture bar) was applied twice: Home Assistant pads the panel by it and the panel's toolbar padded its content by it again. The Companion app animates that inset to 0 while the keyboard opens, out of step with the screen resize, so the doubled inset made the prompt field dip first and then catch up. Now, like the top since 1.6.8b5, the toolbar drops its own bottom inset where Home Assistant already pads the panel; the field sits above the gesture bar once, and with the keyboard open there is no bottom inset. Older Home Assistant (no padding) keeps the toolbar's inset.
