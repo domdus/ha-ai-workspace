@@ -294,12 +294,12 @@ assert.match(chatSrc, /await import\(`\.\/scroll_anchor\.js\$\{CACHE\}`\)/, "cha
 assert.match(chatSrc, /scrollBtnWatch\.observe\(chatEl\)/, "ResizeObserver watches the chat box");
 assert.match(
   chatSrc,
-  /listen\(window, "resize", \(\) => \{\s*\/\/[^\n]*\n\s*settleLayout\(\);[^}]*if \(messageEl\) resizeComposer\(\);/,
+  /listen\(window, "resize", \(\) => \{\s*(\/\/[^\n]*\n\s*if \(keyboardResize\(\)\) return;\s*)?\/\/[^\n]*\n\s*settleLayout\(\);[^}]*if \(messageEl\) resizeComposer\(\);/,
   "window resize settles the layout before resizeComposer",
 );
 assert.match(chatSrc, /if \(!layoutKeeper\?\.settling\(\)\) chatEl\.scrollTop = holdTop;/, "no stale px write-back");
 assert.match(chatSrc, /listen\(window, "orientationchange", \(\) => settleLayout\(\{ force: true \}\)\)/);
-assert.match(chatSrc, /listen\(window\.visualViewport, "resize", \(\) => \{\s*settleLayout\(\);/);
+assert.match(chatSrc, /listen\(window\.visualViewport, "resize", \(\) => \{\s*if \(keyboardResize\(\)\) return;\s*settleLayout\(\);/);
 assert.match(chatSrc, /if \(dist > farFollowPx\(\)\) \{\s*writeScrollTop\(max\);/, "far follow snaps instead of crawling");
 assert.match(chatSrc, /function followBottom\(\) \{[\s\S]{0,300}layoutKeeper\?\.settling\(\)/, "no follow animation while settling");
 assert.match(chatSrc, /watchHeight: !keyboardOpen && !composerFocused\(\)/, "keyboard height left to its own logic");

@@ -7,7 +7,14 @@ const { takeSpeech, speechPlain, takePendingClip, speechTail, splitSpeechClip, M
 const { stripRemoteMedia, watchRenderedMedia } = await import(`./media_guard.js${CACHE}`);
 const { watchCodeBlocks } = await import(`./code_copy.js${CACHE}`);
 const { createDictation } = await import(`./dictation.js${CACHE}`);
-const { keyboardInset } = await import(`./keyboard_inset.js${CACHE}`);
+const {
+  keyboardInset,
+  sampleViewport,
+  visibleHeight,
+  createKeyboardTransition,
+  createKeyboardMemory,
+  KEYBOARD_OPEN_PX,
+} = await import(`./keyboard_transition.js${CACHE}`);
 const { errorNeedsFallback, fallbackReason, rememberFallback, takeHint } = await import(`./stt_fallback.js${CACHE}`);
 const { startPcmCapture, encodeWav, worthSending } = await import(`./mic_capture.js${CACHE}`);
 // AudioWorklet module for HA-engine dictation: same origin, next to chat.js (works behind
@@ -54,7 +61,7 @@ const {
   sessionMessagesUrl,
   syncContentVisibility,
 } = await import(`./chat_history.js${CACHE}`);
-const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
+const { createLayoutKeeper, instantScroll } = await import(`./scroll_anchor.js${CACHE}`);
 const {
   swipeDirOf,
   swipeStepOf,
@@ -1841,9 +1848,25 @@ export async function mountAiWorkspace(root, options = {}) {
     return messageEl.matches(":focus-within") || messageEl.matches(":focus") || root.activeElement === messageEl;
   }
 
-  // Composer lift above a keyboard that only shrinks the visual viewport (keyboard_inset.js).
+  // Phone keyboard (keyboard_transition.js): one transition per keyboard movement, the composer jumps.
+  // keyboardLift: composer lift above a keyboard that only shrinks the visual viewport.
   let keyboardLift = 0;
   let keyboardOpen = false;
+  // A keyboard transition runs: the .wrap's height is frozen, the chat does nothing per frame.
+  let kbMoving = false;
+  // The .wrap's height at rest and the window width it belongs to (ResizeObserver, no layout reads).
+  let kbRestH = 0;
+  let kbRestW = 0;
+  // The viewport at rest (after the last transition): a resize event already reports the new size.
+  let kbRestSample = sampleViewport(window);
+  // The keyboard-down state for this width: { w, h, vh, top, wrapH, lift }.
+  let kbClosed = null;
+  let kbMemory = null;
+  try {
+    kbMemory = createKeyboardMemory(window.localStorage);
+  } catch (_err) {
+    kbMemory = createKeyboardMemory(null);
+  }
 
   function resetOuterScroll() {
     const start =
@@ -1855,11 +1878,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function clearKeyboardLock() {
-    keyboardOpen = false;
-    keyboardLift = 0;
-    wrap.classList.remove("keyboard-open");
-    form.style.removeProperty("--ai-keyboard-inset");
-    syncWelcomeInset();
+    setKeyboardLift(0);
   }
 
   // Only in the welcome state: the stage holds the whole log, and a long chat must not restyle per keyboard frame.
@@ -1871,10 +1890,24 @@ export async function mountAiWorkspace(root, options = {}) {
     }
   }
 
-  // Synchronous, every event: the composer moves in the same frame as the visual viewport. No rAF,
-  // no minimum step, no time throttle (those made it trail the keyboard). When the page itself is
-  // resized (Companion app), the sticky composer follows the layout and the lift stays 0.
-  function syncKeyboardInset() {
+  function setKeyboardLift(px) {
+    const lift = Math.max(0, Math.round(px || 0));
+    const open = lift > 0;
+    if (lift === keyboardLift && open === keyboardOpen) return;
+    keyboardLift = lift;
+    keyboardOpen = open;
+    if (open) form.style.setProperty("--ai-keyboard-inset", `${lift}px`);
+    else form.style.removeProperty("--ai-keyboard-inset");
+    wrap.classList.toggle("keyboard-open", open);
+    if (open && followRaf) {
+      cancelAnimationFrame(followRaf);
+      followRaf = 0;
+    }
+    syncWelcomeInset();
+  }
+
+  // The lift for the keyboard as it is now: one measurement, only outside a transition.
+  function syncKeyboardLift() {
     if (keepComposerFocus()) return;
     const vv = window.visualViewport;
     const next = keyboardInset({
@@ -1883,25 +1916,124 @@ export async function mountAiWorkspace(root, options = {}) {
       focused: composerFocused(),
       open: keyboardOpen,
     });
-    if (!next.open) {
-      if (keyboardOpen) clearKeyboardLock();
-      return;
+    setKeyboardLift(next.open ? next.inset : 0);
+  }
+
+  // Phones and tablets only: desktop keeps the prompt focused and has no on-screen keyboard.
+  function keyboardTransitions() {
+    if (keepComposerFocus()) return false;
+    return (navigator.maxTouchPoints || 0) > 0 || window.matchMedia("(any-pointer: coarse)").matches;
+  }
+
+  function freezeWrap(height) {
+    if (!(height > 0)) return;
+    wrap.style.height = `${height}px`;
+  }
+
+  // The one layout step of a transition, with the scroll position kept relative to the chat's end: at the
+  // end it stays at the end; otherwise what is at the chat's bottom edge stays there (the keyboard takes
+  // or gives back room at the bottom). Content that arrived meanwhile does not move a reader.
+  function keyboardLayoutStep(change) {
+    const pinned = pinBottom && !holdFollow;
+    // At the end nothing needs to be read before (that would lay out a pending viewport size first).
+    const top = pinned ? 0 : chatEl.scrollTop;
+    const height = pinned ? 0 : chatEl.clientHeight;
+    change();
+    const target = pinned
+      ? Math.max(0, chatEl.scrollHeight - chatEl.clientHeight)
+      : Math.max(0, top + height - chatEl.clientHeight);
+    if (Math.abs(chatEl.scrollTop - target) >= 1) {
+      scrollLock += 1;
+      instantScroll(chatEl, target);
+      requestAnimationFrame(() => {
+        scrollLock = Math.max(0, scrollLock - 1);
+      });
     }
-    const opened = !keyboardOpen;
-    keyboardOpen = true;
-    if (next.inset !== keyboardLift) {
-      keyboardLift = next.inset;
-      form.style.setProperty("--ai-keyboard-inset", `${next.inset}px`);
-      syncWelcomeInset();
-    }
-    if (opened) {
+    lastScrollTop = chatEl.scrollTop;
+    acceptedTop = lastScrollTop;
+    // The new chat height is the keyboard's, not a layout change to settle.
+    layoutKeeper.checkLayout({ watchHeight: false });
+  }
+
+  const keyboardMove = createKeyboardTransition({
+    read: () => sampleViewport(window),
+    onStart(base) {
+      kbMoving = true;
+      wrap.classList.add("kb-moving");
       if (followRaf) {
         cancelAnimationFrame(followRaf);
         followRaf = 0;
       }
-      wrap.classList.add("keyboard-open");
+      layoutKeeper.cancel();
+      // The height before the keyboard moved: from the ResizeObserver (a resize event already has the new
+      // size pending, reading the layout now would lay it out).
+      const restH = kbRestW === base.w && kbRestH > 0 ? kbRestH : wrap.getBoundingClientRect().height;
+      // Started by a resize (back button closes the keyboard, focus stays): a layout of the new size may
+      // already have clamped the scroll position; a chat at its end goes back there before this frame is painted.
+      if (pinBottom && !holdFollow) keyboardLayoutStep(() => freezeWrap(restH));
+      else freezeWrap(restH);
+      if (!keyboardOpen && (!kbClosed || kbClosed.w !== base.w || visibleHeight(base) > visibleHeight(kbClosed))) {
+        kbClosed = { ...base, wrapH: restH, lift: 0 };
+      }
+    },
+    // First keyboard frame: jump to the remembered target at once (the keyboard slides in under it).
+    onMove(base, _now, opening) {
+      if (!opening && keyboardLift) setKeyboardLift(0);
+      if (opening && !composerFocused()) return;
+      const target = kbMemory.predict(base, opening);
+      if (!target) return;
+      keyboardLayoutStep(() => {
+        freezeWrap(target.wrapH);
+        setKeyboardLift(opening ? target.lift : 0);
+      });
+    },
+    // Keyboard settled: the natural layout, the lift and the scroll position in one step.
+    onEnd(_base, now, { moved }) {
+      keyboardLayoutStep(() => {
+        wrap.style.removeProperty("height");
+        syncKeyboardLift();
+      });
+      kbMoving = false;
+      wrap.classList.remove("kb-moving");
+      const wrapH = wrap.getBoundingClientRect().height;
+      kbRestH = wrapH;
+      kbRestW = now.w;
+      kbRestSample = now;
+      layoutKeeper.capture();
+      syncScrollBottomBtn();
+      if (!moved) return;
+      const state = { ...now, wrapH, lift: keyboardLift };
+      const closed = kbClosed && kbClosed.w === now.w ? kbClosed : null;
+      const open = keyboardLift > 0 || (closed && visibleHeight(closed) - visibleHeight(now) > KEYBOARD_OPEN_PX);
+      if (!open) {
+        kbClosed = state;
+        const entry = kbMemory.entry(now.w);
+        if (entry) kbMemory.remember(now.w, state, entry.open);
+      } else if (closed && composerFocused()) {
+        kbMemory.remember(now.w, closed, state);
+      }
+    },
+  });
+
+  // A resize (window or visual viewport) that only changed the height: a keyboard frame. Returns true when
+  // the keyboard transition owns it (no layout keeper, no follow, no ResizeObserver work this frame).
+  function keyboardResize() {
+    if (!keyboardTransitions()) return false;
+    if (kbRestW && window.innerWidth !== kbRestW) {
+      // Rotation or a new window width: not a keyboard. Drop the frozen height, the layout keeper takes over.
+      if (kbMoving) {
+        keyboardMove.cancel();
+        wrap.style.removeProperty("height");
+        wrap.classList.remove("kb-moving");
+        kbMoving = false;
+      }
+      kbRestSample = sampleViewport(window);
+      return false;
     }
+    keyboardMove.poke("resize", kbRestSample.w === window.innerWidth ? kbRestSample : null);
+    return true;
   }
+  teardown.push(() => keyboardMove.cancel());
 
   function clearMotion() {
     box.style.transition = "";
@@ -5477,7 +5609,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function easeToBottom(dt) {
-    if (holdFollow || !pinBottom || keyboardOpen) return false;
+    if (holdFollow || !pinBottom || keyboardOpen || kbMoving) return false;
     if (layoutKeeper?.settling()) return false;
     if (reduceMotion) {
       stickToBottom();
@@ -5507,7 +5639,7 @@ export async function mountAiWorkspace(root, options = {}) {
   }
 
   function followBottom() {
-    if (holdFollow || !pinBottom || followRaf || streamDrainRaf || keyboardOpen) return;
+    if (holdFollow || !pinBottom || followRaf || streamDrainRaf || keyboardOpen || kbMoving) return;
     // A rotation / resize is being settled: the layout keeper pins the bottom instantly.
     if (layoutKeeper?.settling()) return;
     followLast = 0;
@@ -8929,7 +9061,7 @@ export async function mountAiWorkspace(root, options = {}) {
       }
       // A draft already started on the phone should keep the keyboard.
       if (composerFocused()) {
-        syncKeyboardInset();
+        if (!kbMoving) syncKeyboardLift();
         return;
       }
       if (keepComposerFocus()) messageEl.focus({ preventScroll: true });
@@ -8959,11 +9091,13 @@ export async function mountAiWorkspace(root, options = {}) {
       syncScrollBottomBtn();
     },
   });
-  // The on-screen keyboard changes only the height; its own logic (syncKeyboardInset) owns that.
+  // The on-screen keyboard changes only the height; its own logic (keyboard_transition.js) owns that.
   function layoutWatch() {
     return { watchHeight: !keyboardOpen && !composerFocused() };
   }
   function settleLayout(opts = layoutWatch()) {
+    // A keyboard transition holds the layout; it corrects the position once when it ends.
+    if (kbMoving) return false;
     if (!layoutKeeper.checkLayout(opts)) return false;
     if (followRaf) {
       cancelAnimationFrame(followRaf);
@@ -9062,28 +9196,30 @@ export async function mountAiWorkspace(root, options = {}) {
   }, { passive: true });
 
   if (messageEl) {
-    // A keyboard that is already up (focus from another field) sends no resize: check now.
-    // Opening and closing are then driven by visualViewport "resize" alone.
+    // Focus and blur start a keyboard transition (keyboard_transition.js); the first resize would too,
+    // but then one frame of the new size is already on its way.
     messageEl.addEventListener("focus", () => {
       if (!nearBottom()) releaseFollow();
-      if (keepComposerFocus()) return;
-      syncKeyboardInset();
+      if (!keyboardTransitions()) return;
+      keyboardMove.start("focus");
     });
-    // Focus left the field (blur fires on the host only when it leaves its whole shadow tree):
-    // drop the lift in this frame, together with the keyboard starting to close.
+    // Focus left the field (blur fires on the host only when it leaves its whole shadow tree): the lift
+    // above a visual-viewport keyboard goes at once, the layout when the keyboard moves.
     messageEl.addEventListener("blur", () => {
       if (keyboardOpen) clearKeyboardLock();
+      if (keyboardTransitions()) keyboardMove.start("blur");
     });
   }
   listen(window.visualViewport, "resize", () => {
+    if (keyboardResize()) return;
     settleLayout();
-    syncKeyboardInset();
+    syncKeyboardLift();
   });
   // Fires before the new size is laid out on some phones: start holding the position now.
   listen(window, "orientationchange", () => settleLayout({ force: true }));
   listen(window.screen?.orientation, "change", () => settleLayout({ force: true }));
   listen(window.visualViewport, "scroll", () => {
-    if (composerFocused()) syncKeyboardInset();
+    if (composerFocused() && keyboardTransitions()) keyboardMove.poke("scroll");
   });
   function fromComposerField(event) {
     for (const node of event.composedPath?.() || [event.target]) {
@@ -9952,6 +10088,8 @@ export async function mountAiWorkspace(root, options = {}) {
     jumpToBottom();
   });
   const scrollBtnWatch = new ResizeObserver(() => {
+    // Keyboard transition: the layout is frozen; its end corrects the position once.
+    if (kbMoving) return;
     // The chat's own box changed (rotation, resize): restore the anchor, no follow animation.
     if (settleLayout()) {
       syncScrollBottomBtn();
@@ -9971,6 +10109,16 @@ export async function mountAiWorkspace(root, options = {}) {
   scrollBtnWatch.observe(logEl);
   scrollBtnWatch.observe(chatEl);
   teardown.push(() => scrollBtnWatch.disconnect());
+  // The .wrap's height at rest: where a keyboard transition freezes it (read without a layout).
+  const kbRestWatch = new ResizeObserver((entries) => {
+    if (kbMoving) return;
+    const entry = entries[entries.length - 1];
+    const box = entry?.borderBoxSize?.[0];
+    kbRestH = box ? box.blockSize : entry?.contentRect?.height || 0;
+    kbRestW = window.innerWidth;
+  });
+  kbRestWatch.observe(wrap);
+  teardown.push(() => kbRestWatch.disconnect());
 
   function startNewChat() {
     setSearchOpen(false);
@@ -11321,6 +11469,8 @@ export async function mountAiWorkspace(root, options = {}) {
   // and the prompt field's line wrapping does not, so it is measured again only for a new width.
   let composerWidth = window.innerWidth;
   listen(window, "resize", () => {
+    // A keyboard frame (height only, phone): the keyboard transition owns it.
+    if (keyboardResize()) return;
     // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
     settleLayout();
     if (window.innerWidth === composerWidth) return;
