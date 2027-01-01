@@ -1854,11 +1854,11 @@ export async function mountAiWorkspace(root, options = {}) {
   let keyboardOpen = false;
   // A keyboard transition runs: the .wrap's height is frozen, the chat does nothing per frame.
   let kbMoving = false;
-  // Distance of the chat from its end when the transition started (0 = at the end).
-  let kbEndDist = 0;
   // The .wrap's height at rest and the window width it belongs to (ResizeObserver, no layout reads).
   let kbRestH = 0;
   let kbRestW = 0;
+  // The viewport at rest (after the last transition): a resize event already reports the new size.
+  let kbRestSample = sampleViewport(window);
   // The keyboard-down state for this width: { w, h, vh, top, wrapH, lift }.
   let kbClosed = null;
   let kbMemory = null;
@@ -1927,12 +1927,21 @@ export async function mountAiWorkspace(root, options = {}) {
 
   function freezeWrap(height) {
     if (!(height > 0)) return;
-    wrap.style.height = `${Math.round(height)}px`;
+    wrap.style.height = `${height}px`;
   }
 
-  // Back to the chat's end (or the same distance from it) after the one layout step of a transition.
-  function keepEndDistance() {
-    const target = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight - kbEndDist);
+  // The one layout step of a transition, with the scroll position kept relative to the chat's end: at the
+  // end it stays at the end; otherwise what is at the chat's bottom edge stays there (the keyboard takes
+  // or gives back room at the bottom). Content that arrived meanwhile does not move a reader.
+  function keyboardLayoutStep(change) {
+    const pinned = pinBottom && !holdFollow;
+    // At the end nothing needs to be read before (that would lay out a pending viewport size first).
+    const top = pinned ? 0 : chatEl.scrollTop;
+    const height = pinned ? 0 : chatEl.clientHeight;
+    change();
+    const target = pinned
+      ? Math.max(0, chatEl.scrollHeight - chatEl.clientHeight)
+      : Math.max(0, top + height - chatEl.clientHeight);
     if (Math.abs(chatEl.scrollTop - target) >= 1) {
       scrollLock += 1;
       instantScroll(chatEl, target);
@@ -1959,8 +1968,10 @@ export async function mountAiWorkspace(root, options = {}) {
       // The height before the keyboard moved: from the ResizeObserver (a resize event already has the new
       // size pending, reading the layout now would lay it out).
       const restH = kbRestW === base.w && kbRestH > 0 ? kbRestH : wrap.getBoundingClientRect().height;
-      freezeWrap(restH);
-      kbEndDist = pinBottom && !holdFollow ? 0 : Math.max(0, distanceFromBottom());
+      // Started by a resize (back button closes the keyboard, focus stays): a layout of the new size may
+      // already have clamped the scroll position; a chat at its end goes back there before this frame is painted.
+      if (pinBottom && !holdFollow) keyboardLayoutStep(() => freezeWrap(restH));
+      else freezeWrap(restH);
       if (!keyboardOpen && (!kbClosed || kbClosed.w !== base.w || visibleHeight(base) > visibleHeight(kbClosed))) {
         kbClosed = { ...base, wrapH: restH, lift: 0 };
       }
@@ -1971,20 +1982,23 @@ export async function mountAiWorkspace(root, options = {}) {
       if (opening && !composerFocused()) return;
       const target = kbMemory.predict(base, opening);
       if (!target) return;
-      freezeWrap(target.wrapH);
-      setKeyboardLift(opening ? target.lift : 0);
-      keepEndDistance();
+      keyboardLayoutStep(() => {
+        freezeWrap(target.wrapH);
+        setKeyboardLift(opening ? target.lift : 0);
+      });
     },
     // Keyboard settled: the natural layout, the lift and the scroll position in one step.
     onEnd(_base, now, { moved }) {
-      wrap.style.removeProperty("height");
-      syncKeyboardLift();
-      keepEndDistance();
+      keyboardLayoutStep(() => {
+        wrap.style.removeProperty("height");
+        syncKeyboardLift();
+      });
       kbMoving = false;
       wrap.classList.remove("kb-moving");
       const wrapH = wrap.getBoundingClientRect().height;
       kbRestH = wrapH;
       kbRestW = now.w;
+      kbRestSample = now;
       layoutKeeper.capture();
       syncScrollBottomBtn();
       if (!moved) return;
@@ -2013,9 +2027,10 @@ export async function mountAiWorkspace(root, options = {}) {
         wrap.classList.remove("kb-moving");
         kbMoving = false;
       }
+      kbRestSample = sampleViewport(window);
       return false;
     }
-    keyboardMove.poke("resize");
+    keyboardMove.poke("resize", kbRestSample.w === window.innerWidth ? kbRestSample : null);
     return true;
   }
   teardown.push(() => keyboardMove.cancel());

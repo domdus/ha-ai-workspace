@@ -1,14 +1,14 @@
 /**
- * Composer and phone keyboard (1.6.8b6): deliberate changes on top of v1.6.6, everything else as in v1.6.6.
+ * Composer and phone keyboard (1.6.8b6, 1.6.8b9): deliberate changes on top of v1.6.6, everything else as in v1.6.6.
  *
  * Kept byte-equal to v1.6.6 (snapshot from the v1.6.6 tag): the composer CSS (sticky at the bottom of
  * the height: 100% chat column, lifted only by --ai-keyboard-inset), the panel's viewport cap, host /
  * toolbar / content rules, the container size and the panel registration (Home Assistant pads the panel).
  *
- * Changed on purpose in 1.6.8b6 (asserted below, not by snapshot):
- * - The lift above a keyboard that only shrinks the visual viewport is applied synchronously in the
- *   visualViewport resize handler (keyboard_inset.js): no rAF, no minimum step, no 120 ms throttle, no
- *   setTimeout after focus (280 ms) or blur (60 ms).
+ * Changed on purpose (asserted below and in test_keyboard_transition.mjs, not by snapshot):
+ * - 1.6.8b9: a keyboard movement is one transition (keyboard_transition.js, replaces keyboard_inset.js):
+ *   the chat's layout is held while the keyboard moves and the composer jumps once; no timers.
+ *   The panel's .content clips with overflow: clip; .wrap.kb-moving turns transitions and anchoring off.
  * - The safe area is applied once at the top and once at the bottom: when Home Assistant pads the
  *   container, the toolbar's --safe-area-inset-top and --safe-area-inset-bottom are 0.
  * - window "resize" measures the prompt field again only for a new width (the Companion app resizes
@@ -85,11 +85,29 @@ if (process.argv.includes("--update")) {
   process.exit(0);
 }
 
-// 1. Composer CSS and panel layout byte-equal to v1.6.6.
+/**
+ * Deliberate changes in 1.6.8b9 (keyboard_transition.js), undone before the byte comparison and asserted
+ * on their own in test_keyboard_transition.mjs: the panel's .content clips without being a scroll
+ * container (overflow: clip after the overflow: hidden fallback), and the .wrap.kb-moving rules.
+ */
+function withoutB9(regions) {
+  const out = structuredClone(regions);
+  const css = "chat.css composer and keyboard rules";
+  out[css] = out[css].filter((rule) => !rule.startsWith(".wrap.kb-moving"));
+  const panel = "panel.js host, toolbar and content";
+  out[panel] = out[panel].map((rule) =>
+    rule.replace(/\n\s+\/\* Clips without being a scroll container:[\s\S]*?\*\/\n\s+overflow: clip;/, ""),
+  );
+  return out;
+}
+
+// 1. Composer CSS and panel layout byte-equal to v1.6.6 (apart from the 1.6.8b9 changes above).
 {
   const snap = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
   assert.equal(snap.tag, TAG);
-  const now = extract(readNow);
+  const full = extract(readNow);
+  assert.ok(full["panel.js host, toolbar and content"].some((rule) => rule.includes("overflow: clip;")));
+  const now = withoutB9(full);
   assert.deepEqual(Object.keys(now), Object.keys(snap.regions));
   for (const [name, want] of Object.entries(snap.regions)) {
     assert.deepEqual(now[name], want, `${name} differs from ${TAG}`);
@@ -127,26 +145,28 @@ if (process.argv.includes("--update")) {
   assert.match(panel, /import\(`\.\/panel_safe_area\.js\$\{CACHE\}`\)/);
 }
 
-// 4. The keyboard lift follows the visual viewport in the same event: no timers, no frame or step throttle.
+// 4. 1.6.8b9: the keyboard is one transition (keyboard_transition.js, see test_keyboard_transition.mjs).
+//    The lift above a visual-viewport keyboard is measured once when the keyboard settled (or taken from
+//    the remembered keyboard on its first frame), never per keyboard frame; no timers.
 {
   const chat = readNow(FILES.chat);
   const block = span(chat, "  function hideKeyboard() {", "  function clearMotion() {", "keyboard");
-  assert.match(block, /function syncKeyboardInset\(\) \{/);
-  assert.match(block, /keyboardInset\(\{/, "uses keyboard_inset.js");
-  assert.doesNotMatch(block, /requestAnimationFrame\(|setTimeout|performance\.now|keyboardWroteAt|keyboardRaf/);
-  assert.doesNotMatch(block, /delta < 8|delta < 48|< 120/);
-  assert.match(chat, /await import\(`\.\/keyboard_inset\.js\$\{CACHE\}`\)/);
+  assert.match(block, /function syncKeyboardLift\(\) \{/);
+  assert.match(block, /keyboardInset\(\{/, "the lift rule of 1.6.6");
+  assert.match(block, /createKeyboardTransition\(\{/);
+  assert.doesNotMatch(block, /setTimeout|setInterval|keyboardWroteAt|keyboardRaf/);
+  assert.match(chat, /await import\(`\.\/keyboard_transition\.js\$\{CACHE\}`\)/);
 
-  const listeners = span(chat, '  if (messageEl) {\n    // A keyboard that is already up', "  function fromComposerField(", "listeners");
+  const listeners = span(chat, '  if (messageEl) {\n    // Focus and blur start a keyboard transition', "  function fromComposerField(", "listeners");
   assert.doesNotMatch(listeners, /setTimeout/, "no 280 ms after focus, no 60 ms after blur");
-  assert.match(listeners, /addEventListener\("blur", \(\) => \{\n\s+if \(keyboardOpen\) clearKeyboardLock\(\);\n\s+\}\);/);
-  assert.match(listeners, /listen\(window\.visualViewport, "resize", \(\) => \{\n\s+settleLayout\(\);\n\s+syncKeyboardInset\(\);/);
+  assert.match(listeners, /addEventListener\("blur", \(\) => \{\n\s+if \(keyboardOpen\) clearKeyboardLock\(\);/);
+  assert.match(listeners, /listen\(window\.visualViewport, "resize", \(\) => \{\n\s+if \(keyboardResize\(\)\) return;\n\s+settleLayout\(\);\n\s+syncKeyboardLift\(\);/);
 
   // Height-only resizes (keyboard frames in the Companion app) do not measure the prompt field.
   const resize = span(chat, "  let composerWidth = window.innerWidth;", "  listen(document,", "resize");
   assert.match(resize, /if \(window\.innerWidth === composerWidth\) return;[\s\S]*resizeComposer\(\)/);
 
-  // The composer has no transition on its position; the keyboard state turns the grid transition off.
+  // The composer has no transition on its position; the keyboard states turn the grid transition off.
   const css = readNow(FILES.css);
   for (const rule of cssRules(css, { selectors: [".composer", ".wrap.keyboard-open .composer", ".chat.welcome .stage"] })) {
     assert.doesNotMatch(rule, /transition/, rule);
@@ -199,4 +219,4 @@ if (process.argv.includes("--update")) {
   }
 }
 
-console.log("composer 1.6.8b6 ok");
+console.log("composer 1.6.8b9 ok");

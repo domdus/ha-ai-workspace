@@ -1,4 +1,29 @@
-# Keyboard resize benchmark – interim results (2027-01-01, WIP)
+# Keyboard benchmark – results
+
+## 1.6.8b9: keyboard transition (2027-01-01)
+
+`node tests/perf/keyboard_bench.mjs [--www DIR] [--max-moves 1]`, same setup as below (400 turns, CPU x4),
+but each cycle is now focus -> open (20 x 16 ms) -> settle -> blur or back button -> close -> settle.
+The tracked runs (fresh browser context, layout read every frame) count how often per keyboard
+transition the prompt field (its top edge), the last bubble and the chat's scrollTop change.
+
+| Code | Scenario | composer moves / transition | chat text moves / transition | when the composer moves |
+|---|---|---|---|---|
+| beta 1.6.8b8 | a) WebView resize | 20 | 20–36 | every keyboard frame |
+| beta 1.6.8b8 | b) visualViewport only | 15–20 (open) | 0 | every resize event |
+| 1.6.8b9 | a) WebView resize | 1 | 1 | first time: ~100 ms after the keyboard stopped; remembered: on the keyboard's first frame |
+| 1.6.8b9 | b) visualViewport only | 1 | 0 | same; closing by blur: at the blur |
+
+Frame timing (best of 2 runs): a) p95 33.3 -> 16.7 ms, style recalc 326 -> 288 ms, layout 46 -> 41 ms,
+script 280 -> 210 ms; b) unchanged within noise (p95 16.7 ms). The ~5 ms UpdateLayoutTree per WebView
+resize step described below is still there: it is the viewport change itself (3 elements, not the
+chat), and the chat's layout no longer changes during the transition.
+
+Back button (keyboard closes, focus stays) and reading older messages (not at the end) also give
+1 move per transition. CI runs `--turns 120 --runs 1 --max-moves 1` (job keyboard-bench).
+
+## 1.6.8b8 interim results (WIP, before the transition)
+
 
 Setup: headless Chromium (Playwright chromium-headless-shell 1260), 412x915, DPR 2.6, touch,
 CPU throttling x4, 400 turns (800 bubbles, tables, code blocks, 1-4 tool chips per reply, images),

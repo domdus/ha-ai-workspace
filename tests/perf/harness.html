@@ -164,6 +164,57 @@
     for (let i = 1; i < frames.length; i++) intervals.push(frames[i] - frames[i - 1]);
     return { intervals, longTasks, handlerMs: 0 };
   };
+  // Transition tracking (keyboard_bench.mjs --track): per frame the composer's and the last bubble's
+  // position on screen, the chat's scrollTop and the viewport. Reads layout, so only in tracked runs.
+  let track = [];
+  let tracking = false;
+  let trackGen = 0;
+  let phase = "";
+  window.__benchPhase = (name) => {
+    phase = name;
+  };
+  window.__benchTrackStart = () => {
+    track = [];
+    tracking = true;
+    const gen = (trackGen += 1);
+    const chat = deepAll(".chat")[0];
+    const composer = deepAll(".composer")[0];
+    const tick = (ts) => {
+      if (!tracking || gen !== trackGen) return;
+      const bubbles = deepAll(".bubble");
+      const last = bubbles[bubbles.length - 1];
+      const vv = window.visualViewport;
+      track.push({
+        t: ts,
+        phase,
+        composer: Math.round(composer.getBoundingClientRect().top * 10) / 10,
+        text: last ? Math.round(last.getBoundingClientRect().bottom * 10) / 10 : 0,
+        scroll: Math.round(chat.scrollTop * 10) / 10,
+        h: window.innerHeight,
+        vh: vv ? Math.round(vv.height) : window.innerHeight,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  window.__benchTrackStop = () => {
+    tracking = false;
+    return track;
+  };
+  // The reader scrolls up (wheel releases the chat's end), then stays there.
+  window.__benchReadUp = (px) => {
+    const chat = deepAll(".chat")[0];
+    chat.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+    chat.scrollTop = Math.max(0, chat.scrollTop - px);
+  };
+  window.__benchBlur = () => {
+    const field = deepAll("#ai-message, #message-input, textarea")[0];
+    field?.blur();
+    let node = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    node?.blur?.();
+  };
+
   window.__benchVisual = async (heights, step) => {
     const vv = window.__fakeVV;
     for (const h of heights) {
