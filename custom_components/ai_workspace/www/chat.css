@@ -83,6 +83,16 @@
   transition: none;
 }
 
+/* A phone keyboard is moving (keyboard_transition.js): the .wrap keeps a px height until it settled,
+   so nothing in the chat is laid out, re-anchored or animated per keyboard frame. */
+.wrap.kb-moving {
+  transition: none;
+}
+
+.wrap.kb-moving .chat {
+  overflow-anchor: none;
+}
+
 .wrap > aside {
   position: relative;
   z-index: 7;

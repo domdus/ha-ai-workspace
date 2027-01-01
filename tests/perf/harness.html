@@ -1,0 +1,188 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>AI Workspace keyboard bench</title>
+<style>
+  html { height: 100vh; }
+  body { margin: 0; height: 100%; font-family: sans-serif;
+    --primary-background-color: #fafafa; --primary-text-color: #212121; --secondary-text-color: #727272;
+    --primary-color: #03a9f4; --card-background-color: #fff; --divider-color: rgba(0,0,0,.12);
+    --app-header-background-color: #03a9f4; --app-header-text-color: #fff; }
+</style>
+<script>
+  // Scenario b: only the visual viewport shrinks. Replace visualViewport before chat.js reads it.
+  const params = new URLSearchParams(location.search);
+  const mode = params.get("mode") || "webview";
+  // Experiment switch: no viewport units in the page shell.
+  if (params.get("novh")) document.documentElement.style.height = "100%";
+  if (mode === "visual") {
+    const vv = new EventTarget();
+    vv.height = window.innerHeight;
+    vv.width = window.innerWidth;
+    vv.offsetTop = 0;
+    vv.offsetLeft = 0;
+    vv.pageTop = 0;
+    vv.pageLeft = 0;
+    vv.scale = 1;
+    Object.defineProperty(window, "visualViewport", { configurable: true, get: () => vv });
+    window.__fakeVV = vv;
+  }
+</script>
+</head>
+<body>
+<home-assistant></home-assistant>
+<ai-bench-panel></ai-bench-panel>
+<script type="module">
+  // Home Assistant stand-ins: the hass object and <ha-markdown> (shadow root with
+  // <ha-markdown-element> rendering the HTML into its light DOM, like HA 2026.x).
+  const ha = document.querySelector("home-assistant");
+  ha.hass = {
+    auth: { data: { access_token: "bench" }, expired: false },
+    user: { id: "bench-user", is_admin: true },
+    language: "de",
+    locale: { language: "de" },
+    config: { version: "2026.12.0" },
+    themes: { darkMode: false },
+    fetchWithAuth: (url, options = {}) => fetch(url, options),
+    callWS: async () => ({}),
+    connection: { subscribeMessage: async () => () => {}, subscribeEvents: async () => () => {} },
+    states: {},
+  };
+
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (s) =>
+    esc(s)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  function md(text) {
+    const lines = String(text || "").split("\n");
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.startsWith("```")) {
+        const code = [];
+        for (i++; i < lines.length && !lines[i].startsWith("```"); i++) code.push(lines[i]);
+        out.push(`<pre><code>${esc(code.join("\n"))}\n</code></pre>`);
+      } else if (line.startsWith("|")) {
+        const rows = [];
+        for (; i < lines.length && lines[i].startsWith("|"); i++) rows.push(lines[i]);
+        i--;
+        const cells = (r) => r.split("|").slice(1, -1).map((c) => c.trim());
+        const head = cells(rows[0]).map((c) => `<th>${inline(c)}</th>`).join("");
+        const body = rows.slice(2).map((r) => `<tr>${cells(r).map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("");
+        out.push(`<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
+      } else if (line.startsWith("- ")) {
+        const items = [];
+        for (; i < lines.length && lines[i].startsWith("- "); i++) items.push(`<li>${inline(lines[i].slice(2))}</li>`);
+        i--;
+        out.push(`<ul>${items.join("")}</ul>`);
+      } else if (line.startsWith("## ")) out.push(`<h2>${inline(line.slice(3))}</h2>`);
+      else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+    }
+    return out.join("");
+  }
+  const MD_CSS = `:host{display:block}
+    ha-markdown-element{display:block}
+    table{border-collapse:collapse;display:block;overflow:auto}
+    th,td{border:1px solid var(--divider-color);padding:4px 8px}
+    pre{overflow:auto;background:rgba(0,0,0,.05);padding:8px;border-radius:8px}
+    code{font-family:monospace;background:rgba(0,0,0,.05);padding:0 2px}
+    p,ul{margin:.5em 0} h2{font-size:1.2em}`;
+  class HaMarkdownElement extends HTMLElement {}
+  customElements.define("ha-markdown-element", HaMarkdownElement);
+  class HaMarkdown extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>${MD_CSS}</style><ha-markdown-element></ha-markdown-element>`;
+    }
+    set content(v) {
+      this._content = v;
+      queueMicrotask(() => {
+        this.shadowRoot.querySelector("ha-markdown-element").innerHTML = md(this._content);
+      });
+    }
+    get content() { return this._content || ""; }
+  }
+  customElements.define("ha-markdown", HaMarkdown);
+
+  // The panel shell: a toolbar and a content box of the rest of the page height (like panel.js).
+  class Panel extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>
+        :host{display:block;height:100%;min-height:0;max-height:var(--bench-cap,100dvh)}
+        .shell{display:flex;flex-direction:column;height:100%}
+        header{flex:0 0 56px;background:var(--app-header-background-color)}
+        .content{box-sizing:border-box;flex:1 1 auto;min-height:0;overflow:hidden}
+      </style><div class="shell"><header></header><div class="content"></div></div>`;
+    }
+  }
+  customElements.define("ai-bench-panel", Panel);
+  const panel = document.querySelector("ai-bench-panel");
+  if (params.get("novh")) panel.style.setProperty("--bench-cap", "none");
+  document.body.style.height = "100%";
+  const content = panel.shadowRoot.querySelector(".content");
+
+  function deepAll(selector, root = document) {
+    const found = [...root.querySelectorAll(selector)];
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(...deepAll(selector, el.shadowRoot));
+    return found;
+  }
+  window.__benchBubbles = () => deepAll(".bubble").length;
+  window.__benchFocus = () => {
+    const field = deepAll("#ai-message, #message-input, textarea")[0];
+    field?.focus({ preventScroll: true });
+    return Boolean(field);
+  };
+
+  let frames = [];
+  let longTasks = [];
+  let running = false;
+  let obs = null;
+  window.__benchStart = () => {
+    frames = [];
+    longTasks = [];
+    running = true;
+    obs = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) longTasks.push(e.duration);
+    });
+    try { obs.observe({ type: "longtask" }); } catch (_e) {}
+    const tick = (ts) => {
+      if (!running) return;
+      frames.push(ts);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  window.__benchStop = () => {
+    running = false;
+    obs?.disconnect();
+    const intervals = [];
+    for (let i = 1; i < frames.length; i++) intervals.push(frames[i] - frames[i - 1]);
+    return { intervals, longTasks, handlerMs: 0 };
+  };
+  window.__benchVisual = async (heights, step) => {
+    const vv = window.__fakeVV;
+    for (const h of heights) {
+      vv.height = h;
+      vv.dispatchEvent(new Event("resize"));
+      await new Promise((r) => setTimeout(r, step));
+    }
+  };
+
+  const CACHE = "?v=bench";
+  const { mountAiWorkspace } = await import(`/ai_workspace/static/chat.js${CACHE}`);
+  await mountAiWorkspace(content, {
+    restoreSessionId: "bench1",
+    narrow: true,
+    chrome: "panel",
+    getToken: () => "bench",
+    navigate: () => {},
+  });
+  window.__benchReady = true;
+</script>
+</body>
+</html>

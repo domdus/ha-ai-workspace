@@ -303,6 +303,8 @@ async function ensureHost() {
         height: 100%;
         min-height: 0;
         overflow: hidden;
+        /* Not a scroll container (keyboard_transition.js holds the chat's height while the keyboard moves). */
+        overflow: clip;
       }
       .bar ha-icon-button {
         --mdc-icon-button-size: 40px;

@@ -209,6 +209,9 @@ class HaAiWorkspacePanel extends HTMLElement {
           height: 100%;
           min-height: 0;
           overflow: hidden;
+          /* Clips without being a scroll container: while a keyboard transition holds the chat taller
+             than the shrinking WebView, the browser cannot scroll it to reveal the focused prompt. */
+          overflow: clip;
         }
         .content:not(.ready) > .wrap {
           visibility: hidden;

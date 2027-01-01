@@ -1,0 +1,93 @@
+diff --git a/custom_components/ai_workspace/www/chat.js b/custom_components/ai_workspace/www/chat.js
+index ad9b72e..0f46b7a 100644
+--- a/custom_components/ai_workspace/www/chat.js
++++ b/custom_components/ai_workspace/www/chat.js
+@@ -54,7 +54,7 @@ const {
+   sessionMessagesUrl,
+   syncContentVisibility,
+ } = await import(`./chat_history.js${CACHE}`);
+-const { createLayoutKeeper } = await import(`./scroll_anchor.js${CACHE}`);
++const { createLayoutKeeper, instantScroll } = await import(`./scroll_anchor.js${CACHE}`);
+ const {
+   swipeDirOf,
+   swipeStepOf,
+@@ -8963,6 +8963,41 @@ export async function mountAiWorkspace(root, options = {}) {
+   function layoutWatch() {
+     return { watchHeight: !keyboardOpen && !composerFocused() };
+   }
++  // Phone keyboard moving (focused prompt on a touch screen, only the height changes): the Companion
++  // app resizes the WebView on every animation frame. Then each frame does one thing at most: keep a
++  // chat that was at its end at its end, instantly. No layout keeper, no eased follow animation
++  // (its own rAF loop wrote scrollTop every frame and re-ran all scroll/resize handlers), no
++  // anchor snapshots. Measured in tests/perf/keyboard_bench.mjs.
++  let kbFrameRaf = 0;
++  let kbPinned = false;
++  function keyboardMoving() {
++    return !keepComposerFocus() && composerFocused();
++  }
++  function keyboardFrame() {
++    if (kbFrameRaf) return;
++    kbPinned ||= pinBottom && !holdFollow;
++    kbFrameRaf = requestAnimationFrame(() => {
++      kbFrameRaf = 0;
++      if (followRaf) {
++        cancelAnimationFrame(followRaf);
++        followRaf = 0;
++      }
++      if (kbPinned && pinBottom && !holdFollow) {
++        scrollLock += 1;
++        instantScroll(chatEl, chatEl.scrollHeight);
++        lastScrollTop = chatEl.scrollTop;
++        acceptedTop = lastScrollTop;
++        requestAnimationFrame(() => {
++          scrollLock = Math.max(0, scrollLock - 1);
++        });
++      }
++      kbPinned = false;
++    });
++  }
++  teardown.push(() => {
++    if (kbFrameRaf) cancelAnimationFrame(kbFrameRaf);
++  });
++
+   function settleLayout(opts = layoutWatch()) {
+     if (!layoutKeeper.checkLayout(opts)) return false;
+     if (followRaf) {
+@@ -9076,7 +9111,8 @@ export async function mountAiWorkspace(root, options = {}) {
+     });
+   }
+   listen(window.visualViewport, "resize", () => {
+-    settleLayout();
++    if (keyboardMoving()) keyboardFrame();
++    else settleLayout();
+     syncKeyboardInset();
+   });
+   // Fires before the new size is laid out on some phones: start holding the position now.
+@@ -9951,7 +9987,16 @@ export async function mountAiWorkspace(root, options = {}) {
+     event.preventDefault();
+     jumpToBottom();
+   });
++  let roWidth = 0;
+   const scrollBtnWatch = new ResizeObserver(() => {
++    // Keyboard frame (height only, prompt focused): keyboardFrame keeps the end, nothing else.
++    const w = chatEl.clientWidth;
++    const sameWidth = w === roWidth;
++    roWidth = w;
++    if (sameWidth && keyboardMoving()) {
++      keyboardFrame();
++      return;
++    }
+     // The chat's own box changed (rotation, resize): restore the anchor, no follow animation.
+     if (settleLayout()) {
+       syncScrollBottomBtn();
+@@ -11321,6 +11366,10 @@ export async function mountAiWorkspace(root, options = {}) {
+   // and the prompt field's line wrapping does not, so it is measured again only for a new width.
+   let composerWidth = window.innerWidth;
+   listen(window, "resize", () => {
++    if (window.innerWidth === composerWidth && keyboardMoving()) {
++      keyboardFrame();
++      return;
++    }
+     // First, so resizeComposer does not write the old px scrollTop back into a reflowed log.
+     settleLayout();
+     if (window.innerWidth === composerWidth) return;
