@@ -147,11 +147,12 @@ function withoutB9(regions) {
 
 // 4. 1.6.8b9: the keyboard is one transition (keyboard_transition.js, see test_keyboard_transition.mjs).
 //    The lift above a visual-viewport keyboard is measured once when the keyboard settled (or taken from
-//    the remembered keyboard on its first frame), never per keyboard frame; no timers.
+//    the remembered keyboard on its first frame); no timers. 1.6.8b10: an opening keyboard with nothing
+//    remembered lifts the composer per resize event (riding), and blur keeps the lift until the end.
 {
   const chat = readNow(FILES.chat);
   const block = span(chat, "  function hideKeyboard() {", "  function clearMotion() {", "keyboard");
-  assert.match(block, /function syncKeyboardLift\(\) \{/);
+  assert.match(block, /function syncKeyboardLift\(riding = false\) \{/);
   assert.match(block, /keyboardInset\(\{/, "the lift rule of 1.6.6");
   assert.match(block, /createKeyboardTransition\(\{/);
   assert.doesNotMatch(block, /setTimeout|setInterval|keyboardWroteAt|keyboardRaf/);
@@ -159,7 +160,7 @@ function withoutB9(regions) {
 
   const listeners = span(chat, '  if (messageEl) {\n    // Focus and blur start a keyboard transition', "  function fromComposerField(", "listeners");
   assert.doesNotMatch(listeners, /setTimeout/, "no 280 ms after focus, no 60 ms after blur");
-  assert.match(listeners, /addEventListener\("blur", \(\) => \{\n\s+if \(keyboardOpen\) clearKeyboardLock\(\);/);
+  assert.match(listeners, /addEventListener\("blur", \(\) => \{\n\s+if \(keyboardTransitions\(\)\) keyboardMove\.start\("blur"\);\n\s+else if \(keyboardOpen\) clearKeyboardLock\(\);/);
   assert.match(listeners, /listen\(window\.visualViewport, "resize", \(\) => \{\n\s+if \(keyboardResize\(\)\) return;\n\s+settleLayout\(\);\n\s+syncKeyboardLift\(\);/);
 
   // Height-only resizes (keyboard frames in the Companion app) do not measure the prompt field.

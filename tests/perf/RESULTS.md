@@ -1,5 +1,32 @@
 # Keyboard benchmark – results
 
+## 1.6.8b10: composer always visible (2027-01-02)
+
+Feedback from the Android Companion app 2026.12.3 on 1.6.8b9: chat jumping while the keyboard opens, prompt
+field gone and a black block while it closes. The bench now models what the device does and b9 did not see:
+
+- after each resize (WebView or visual viewport) the focused field is scrolled into view when it is not fully
+  visible (Android ImeAdapter, CenterIfNeeded; `harness.html` imeScroll, `?ime=0` off),
+- the page behind the panel is black (the app window), the shell around `.content` is a scroll container and
+  `.content` clips like panel.js,
+- per frame: is the composer fully inside the visible area (and opacity 1, visible), did anything around the
+  chat scroll, which color is painted in the bottom row,
+- a fifth cycle "stutter": the keyboard animation stalls 120 ms halfway.
+
+`node tests/perf/keyboard_bench.mjs --max-moves 1` (400 turns, CPU x4):
+
+| Code | Scenario | composer moves | chat text / scrollTop | composer hidden (frames) | black bottom row (frames) | stutter |
+|---|---|---|---|---|---|---|
+| 1.6.8b9 | a) WebView resize | 1 | 1 / 1 | 15–25 per transition (first open, every close) | 14–18 (remembered open) | 3 / 3 / 3, hidden, black |
+| 1.6.8b9 | b) visualViewport | 1 | 0 / 0 | 19–30 (first open, every close) | 0 | 3 composer moves |
+| 1.6.8b10 | a) WebView resize | 1 (first open: rides, 20) | 1 / 1 | 0 | 0 | 1 / 1 / 1 |
+| 1.6.8b10 | b) visualViewport | 1 (first open: rides, 20) | 0 / 0 | 0 | 0 | 1 |
+
+Android focus scrolls triggered (field not visible after a resize): b9 49–51 per run, b10 0. Frame timing
+unchanged (p95 16.7 ms both scenarios; a) style 302 ms / layout 32 ms, b) 91 / 4 ms).
+The composer goes down ~180 ms after a closing keyboard stopped (end detection: 3 frames + 160 ms, 500 ms
+while a known final height is not reached yet).
+
 ## 1.6.8b9: keyboard transition (2027-01-01)
 
 `node tests/perf/keyboard_bench.mjs [--www DIR] [--max-moves 1]`, same setup as below (400 turns, CPU x4),

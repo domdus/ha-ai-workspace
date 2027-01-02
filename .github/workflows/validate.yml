@@ -100,8 +100,9 @@ jobs:
 
   keyboard-bench:
     # Real chat.js/chat.css in headless Chromium, 120-turn chat, Companion-app keyboard (WebView resized
-    # per frame) and visual-viewport keyboard: the prompt field and the chat text move at most once per
-    # keyboard transition (tests/perf/keyboard_bench.mjs, 1.6.8b9).
+    # per frame) and visual-viewport keyboard, with Android's focus scroll modelled: per keyboard transition
+    # the prompt field and the chat text/scrollTop change at most once, the prompt field is always fully
+    # visible, nothing around the chat scrolls, no black page below the panel (keyboard_bench.mjs, 1.6.8b10).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

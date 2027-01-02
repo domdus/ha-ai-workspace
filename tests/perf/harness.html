@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>AI Workspace keyboard bench</title>
 <style>
-  html { height: 100vh; }
+  /* The app window behind the page: black, so a gap below the panel shows up in the bench. */
+  html { height: 100vh; background: #000; }
   body { margin: 0; height: 100%; font-family: sans-serif;
     --primary-background-color: #fafafa; --primary-text-color: #212121; --secondary-text-color: #727272;
     --primary-color: #03a9f4; --card-background-color: #fff; --divider-color: rgba(0,0,0,.12);
@@ -114,9 +115,9 @@
       super();
       this.attachShadow({ mode: "open" }).innerHTML = `<style>
         :host{display:block;height:100%;min-height:0;max-height:var(--bench-cap,100dvh)}
-        .shell{display:flex;flex-direction:column;height:100%}
+        .shell{display:flex;flex-direction:column;height:100%;overflow:auto}
         header{flex:0 0 56px;background:var(--app-header-background-color)}
-        .content{box-sizing:border-box;flex:1 1 auto;min-height:0;overflow:hidden}
+        .content{box-sizing:border-box;flex:1 1 auto;min-height:0;overflow:hidden;overflow:clip}
       </style><div class="shell"><header></header><div class="content"></div></div>`;
     }
   }
@@ -137,6 +138,53 @@
     field?.focus({ preventScroll: true });
     return Boolean(field);
   };
+
+  // Android (ImeAdapter) scrolls the focused editable into view after every resize of the WebView / the
+  // visual viewport while the keyboard shows, in every scrollable ancestor, when it is not fully visible
+  // (ScrollAlignment CenterIfNeeded). Modelled here; ?ime=0 turns it off.
+  const visibleBottom = () => {
+    const vv = window.visualViewport;
+    return Math.min(window.innerHeight, vv ? vv.offsetTop + vv.height : window.innerHeight);
+  };
+  function focusedField() {
+    let node = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    return node && (node.localName === "textarea" || node.localName === "input") ? node : null;
+  }
+  window.__imeScrolls = 0;
+  function imeScroll() {
+    if (params.get("ime") === "0") return;
+    setTimeout(() => {
+      const field = focusedField();
+      if (!field) return;
+      const r = field.getBoundingClientRect();
+      if (r.top >= -0.5 && r.bottom <= visibleBottom() + 0.5) return;
+      window.__imeScrolls += 1;
+      field.scrollIntoView({ block: "center", inline: "nearest" });
+    }, 0);
+  }
+  window.addEventListener("resize", imeScroll);
+  // (visual mode: the fake visualViewport below fires it, see __benchVisual)
+  window.__imeScroll = imeScroll;
+  // The background actually painted at a point: the first non-transparent background up the tree.
+  function paintedColor(x, y) {
+    let el = document.elementFromPoint(x, y);
+    while (el?.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    let node = el;
+    while (node) {
+      if (node.nodeType === 1) {
+        const bg = getComputedStyle(node).backgroundColor;
+        if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return bg;
+      }
+      node = node.parentNode || node.host || null;
+      if (node && node.nodeType === 11) node = node.host;
+    }
+    return "none";
+  }
 
   let frames = [];
   let longTasks = [];
@@ -179,12 +227,22 @@
     const gen = (trackGen += 1);
     const chat = deepAll(".chat")[0];
     const composer = deepAll(".composer")[0];
+    const shell = panel.shadowRoot.querySelector(".shell");
     const tick = (ts) => {
       if (!tracking || gen !== trackGen) return;
       const bubbles = deepAll(".bubble");
       const last = bubbles[bubbles.length - 1];
       const vv = window.visualViewport;
+      const box = composer.getBoundingClientRect();
+      const cs = getComputedStyle(composer);
+      const bottom = visibleBottom();
       track.push({
+        // The whole composer inside the visible area, painted (no opacity / visibility trick).
+        visible: box.top >= -0.5 && box.bottom <= bottom + 0.5 && box.height > 0 && cs.visibility !== "hidden" && Number(cs.opacity) === 1,
+        // Scroll offsets of everything around the chat (the HA shell, the page): must never move.
+        outer: Math.round(content.scrollTop + shell.scrollTop + (document.scrollingElement?.scrollTop || 0)),
+        // What is painted in the bottom row of the visible area (below the composer while it is held).
+        floor: paintedColor(window.innerWidth / 2, bottom - 2),
         t: ts,
         phase,
         composer: Math.round(composer.getBoundingClientRect().top * 10) / 10,
@@ -218,8 +276,13 @@
   window.__benchVisual = async (heights, step) => {
     const vv = window.__fakeVV;
     for (const h of heights) {
+      if (typeof h === "object") {
+        await new Promise((r) => setTimeout(r, h.pause));
+        continue;
+      }
       vv.height = h;
       vv.dispatchEvent(new Event("resize"));
+      imeScroll();
       await new Promise((r) => setTimeout(r, step));
     }
   };

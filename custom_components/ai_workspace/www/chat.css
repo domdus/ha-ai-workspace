@@ -83,8 +83,9 @@
   transition: none;
 }
 
-/* A phone keyboard is moving (keyboard_transition.js): the .wrap keeps a px height until it settled,
-   so nothing in the chat is laid out, re-anchored or animated per keyboard frame. */
+/* A phone keyboard is moving (keyboard_transition.js): the .wrap is held at a px height (closing, or the
+   remembered opening target) or follows the page (first opening), the composer stays visible; nothing in
+   the chat is re-anchored or animated per keyboard frame. */
 .wrap.kb-moving {
   transition: none;
 }

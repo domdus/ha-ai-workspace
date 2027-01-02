@@ -13,7 +13,15 @@
 // --track (default; --no-track to skip): extra runs that read per frame where the composer and the last
 // bubble are on screen and the chat's scrollTop, and count their moves per keyboard transition
 // (first without a remembered keyboard, then remembered, then closed by the back button).
-// --max-moves 1: exit 1 when the composer or the chat text moves more than once in a transition.
+// --max-moves 1: exit 1 when in a keyboard transition the composer changes its position more than once, the
+// chat text or the chat's scrollTop changes more than once, the composer is ever not fully visible (outside
+// the visible area, opacity, visibility), anything around the chat scrolls (HA shell, page), or the bottom
+// row of the visible area shows the app window (black) instead of the panel. One exception: the very first
+// opening at a width (nothing remembered yet) may move the composer with the keyboard (it rides on top of
+// it, visible); every later transition jumps once.
+// The harness models Android's "scroll the focused field into view" after each resize (harness.html, imeScroll)
+// and the page behind the panel is black. Cycles: first, remembered, back button, reading older messages,
+// stutter (the keyboard animation stalls 120 ms halfway).
 // Measured: frame intervals (rAF), long tasks, and from a DevTools trace the main-thread time in
 // style recalc (UpdateLayoutTree), Layout, Paint and script per scenario.
 // Exit code 1 when --budget-p95 is given and a scenario's p95 frame interval exceeds it.
@@ -128,6 +136,11 @@ function serve(req, res) {
 const server = http.createServer(serve);
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
+// --serve: only the mock server (for probes by hand), until killed.
+if (args.serve) {
+  console.log(`serving ${base}/ai-workspace/${SESSION}?mode=webview`);
+  await new Promise(() => {});
+}
 
 // ---------- browser ----------
 const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
@@ -144,12 +157,23 @@ const SETTLE_MS = 450;
 const heightsOpen = Array.from({ length: STEPS }, (_, i) => Math.round(H - ((H - H_KB) * (i + 1)) / STEPS));
 const heightsClose = Array.from({ length: STEPS }, (_, i) => Math.round(H_KB + ((H - H_KB) * (i + 1)) / STEPS));
 
+/** The keyboard stalls halfway (a slow phone): must not end the transition early. */
+const STALL_MS = 120;
+const stutter = (heights) => [...heights.slice(0, 8), { pause: STALL_MS }, ...heights.slice(8)];
+
 async function steps(page, cdp, kind, heights) {
   if (kind === "webview") {
-    const t0 = Date.now();
-    for (const [i, h] of heights.entries()) {
+    let t0 = Date.now();
+    let i = 0;
+    for (const h of heights) {
+      if (typeof h === "object") {
+        await new Promise((r) => setTimeout(r, h.pause));
+        t0 += h.pause;
+        continue;
+      }
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: W, height: h, deviceScaleFactor: 2.6, mobile: true });
-      const wait = t0 + (i + 1) * STEP_MS - Date.now();
+      i += 1;
+      const wait = t0 + i * STEP_MS - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     }
   } else {
@@ -158,18 +182,19 @@ async function steps(page, cdp, kind, heights) {
 }
 
 /** Open the keyboard (focus, then the animation), let it settle, close it (blur or back button), settle. */
-async function keyboardCycle(page, cdp, kind, closeBy = "blur") {
+async function keyboardCycle(page, cdp, kind, closeBy = "blur", shape = "smooth") {
+  const shaped = (h) => (shape === "stutter" ? stutter(h) : h);
   await page.evaluate(() => window.__benchPhase("open"));
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.evaluate(() => window.__benchFocus());
   await page.waitForTimeout(40);
-  await steps(page, cdp, kind, heightsOpen);
+  await steps(page, cdp, kind, shaped(heightsOpen));
   await page.waitForTimeout(SETTLE_MS);
   await page.evaluate(() => window.__benchPhase("close"));
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   if (closeBy === "blur") await page.evaluate(() => window.__benchBlur());
   await page.waitForTimeout(40);
-  await steps(page, cdp, kind, heightsClose);
+  await steps(page, cdp, kind, shaped(heightsClose));
   await page.waitForTimeout(SETTLE_MS);
   await page.evaluate(() => window.__benchPhase("rest"));
 }
@@ -179,11 +204,15 @@ function transitionMoves(track) {
   const out = {};
   for (const name of ["open", "close"]) {
     const frames = track.filter((f) => f.phase === name);
-    const moves = { frames: frames.length, composer: 0, text: 0, scroll: 0 };
+    const moves = { frames: frames.length, composer: 0, text: 0, scroll: 0, outer: 0, hidden: 0, black: 0 };
     for (let i = 1; i < frames.length; i++) {
-      for (const key of ["composer", "text", "scroll"]) {
+      for (const key of ["composer", "text", "scroll", "outer"]) {
         if (Math.abs(frames[i][key] - frames[i - 1][key]) > 0.5) moves[key] += 1;
       }
+    }
+    for (const f of frames) {
+      if (!f.visible) moves.hidden += 1;
+      if (f.floor === "rgb(0, 0, 0)") moves.black += 1;
     }
     if (frames.length) {
       moves.composerFrom = frames[0].composer;
@@ -202,9 +231,9 @@ function transitionMoves(track) {
   return out;
 }
 
-async function trackedCycle(page, cdp, kind, closeBy) {
+async function trackedCycle(page, cdp, kind, closeBy, shape = "smooth") {
   await page.evaluate(() => window.__benchTrackStart());
-  await keyboardCycle(page, cdp, kind, closeBy);
+  await keyboardCycle(page, cdp, kind, closeBy, shape);
   const track = await page.evaluate(() => window.__benchTrackStop());
   if (args.dump && args.dump === `${kind}:${closeBy}`) {
     for (const f of track) if (f.phase !== "rest") console.log(JSON.stringify(f));
@@ -307,6 +336,8 @@ async function runScenario(kind) {
     await fresh.page.evaluate(() => window.__benchReadUp(1500));
     await fresh.page.waitForTimeout(300);
     tracked.push({ name: "reading", moves: await trackedCycle(fresh.page, fresh.cdp, kind, "blur") });
+    tracked.push({ name: "stutter", moves: await trackedCycle(fresh.page, fresh.cdp, kind, "blur", "stutter") });
+    tracked.imeScrolls = await fresh.page.evaluate(() => window.__imeScrolls);
     errors.push(...fresh.errors);
     await fresh.context.close();
   }
@@ -332,21 +363,40 @@ for (const s of out.scenarios) {
   if (BUDGET && b.p95 > BUDGET) fail = true;
 }
 if (TRACK) {
-  console.log("\nTransitions (moves per keyboard transition; composer = its top edge on screen, text = last bubble, scroll = chat scrollTop)");
-  console.log("scenario  cycle        phase  frames composer text scroll  composer px            moved at (keyboard anim)");
+  console.log("\nTransitions (changes per keyboard transition; composer = its top edge on screen, text = last bubble,");
+  console.log("scroll = chat scrollTop, outer = HA shell / page scroll, hidden = frames the composer was not fully visible,");
+  console.log("black = frames the bottom row showed the app window instead of the panel)");
+  console.log("scenario  cycle        phase  frames composer text scroll outer hidden black  composer px            moved at (keyboard anim)");
   for (const s of out.scenarios) {
     for (const { name, moves } of s.tracked) {
       for (const phase of ["open", "close"]) {
         const m = moves[phase];
+        // The first opening at a width has no remembered target: the composer rides on the keyboard.
+        const follows = name === "first" && phase === "open";
+        const bad = [];
+        if (MAX_MOVES) {
+          if (!follows && m.composer > MAX_MOVES) bad.push("composer");
+          if (m.text > MAX_MOVES) bad.push("text");
+          if (m.scroll > MAX_MOVES) bad.push("scroll");
+          if (m.outer > 0) bad.push("outer");
+          if (m.hidden > 0) bad.push("hidden");
+          if (m.black > 0) bad.push("black");
+        }
+        if (bad.length) fail = true;
         console.log(
-          `${s.kind.padEnd(9)} ${name.padEnd(12)} ${phase.padEnd(6)} ${String(m.frames).padStart(6)} ${String(m.composer).padStart(8)} ${String(m.text).padStart(4)} ${String(m.scroll).padStart(6)}  ${`${m.composerFrom} -> ${m.composerTo}`.padEnd(22)} ${m.composerAt ?? "-"} ms (${m.keyboardMs ?? "-"} ms)`,
+          `${s.kind.padEnd(9)} ${name.padEnd(12)} ${phase.padEnd(6)} ${String(m.frames).padStart(6)} ${`${m.composer}${follows ? "*" : ""}`.padStart(8)} ${String(m.text).padStart(4)} ${String(m.scroll).padStart(6)} ${String(m.outer).padStart(5)} ${String(m.hidden).padStart(6)} ${String(m.black).padStart(5)}  ${`${m.composerFrom} -> ${m.composerTo}`.padEnd(22)} ${m.composerAt ?? "-"} ms (${m.keyboardMs ?? "-"} ms)${bad.length ? `  FAIL: ${bad.join(", ")}` : ""}`,
         );
-        // --max-moves 1: the composer moves at most once per transition and the chat text at most once.
-        if (MAX_MOVES && (m.composer > MAX_MOVES || m.text > MAX_MOVES)) fail = true;
       }
     }
+    console.log(`${s.kind.padEnd(9)} Android focus scrolls (field not fully visible after a resize): ${s.tracked.imeScrolls ?? 0}`);
   }
-  if (MAX_MOVES) console.log(fail ? `FAIL: more than ${MAX_MOVES} move(s) per transition` : `OK: at most ${MAX_MOVES} move(s) per transition`);
+  console.log("* first opening at this width: nothing remembered, the composer rides on the keyboard (not limited)");
+  if (MAX_MOVES)
+    console.log(
+      fail
+        ? `FAIL: a transition moved something more than ${MAX_MOVES}x, hid the composer, scrolled the shell or showed the window`
+        : `OK: at most ${MAX_MOVES} move(s) per transition, composer always visible, shell still, no window below the panel`,
+    );
 }
 if (args.json) fs.writeFileSync(args.json, JSON.stringify(out, null, 2));
 if (BUDGET) console.log(fail ? `FAIL: p95 frame interval above ${BUDGET} ms` : `OK: p95 frame interval within ${BUDGET} ms`);

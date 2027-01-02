@@ -1,44 +1,57 @@
 /**
- * Phone keyboard: the composer jumps, it does not follow.
+ * Phone keyboard: the composer stays visible and jumps once, the chat holds still.
  *
- * Replaces keyboard_inset.js (1.6.8b4-b8), which moved the composer on every keyboard frame. The
- * Android Companion app 2026.12 resizes the WebView on every frame of the keyboard animation, so a
- * composer that follows the layout (or the visual viewport) trails the keyboard and the chat behind it
- * re-lays out and re-anchors its scroll position on every frame ("rubber banding", shaking text).
+ * A keyboard movement is one *transition* (1.6.8b9; reworked in 1.6.8b10 after tests in the Android
+ * Companion app 2026.12.3, which resizes the WebView on every keyboard frame, and 2026.12.6, where only
+ * the visual viewport shrinks).
  *
- * Now a keyboard movement is one *transition* with exactly two layout states: before and after.
+ * Rule of 1.6.8b10: the focused prompt field never leaves the visible area. When it does, Android scrolls
+ * the focused field into view itself, on every keyboard frame and in every scrollable ancestor (the chat,
+ * the Home Assistant shell): that was the chat jumping up and down while the keyboard opened. So
  *
- * - Start: focus / blur of the prompt, or the first window / visualViewport resize.
- * - While it runs the chat's layout height is frozen (the .wrap gets a px height), so nothing inside
- *   the chat is laid out again, no scroll anchor moves and no ResizeObserver fires per frame. One
- *   requestAnimationFrame loop samples window.innerWidth/innerHeight and visualViewport.height/offsetTop
- *   (no layout reads) until the size was unchanged for STABLE_FRAMES frames and STABLE_MS.
- * - The composer changes its position once per transition: on the first frame the keyboard moves when
- *   the target is known from an earlier transition with the same width (memory below), otherwise at the
- *   end. The chat's scroll position (distance from the end) is corrected in the same single step.
+ * - Opening, target known (remembered from an earlier transition at this width): on the keyboard's first
+ *   frame the composer jumps to its target once (above the keyboard, so inside the still larger visible
+ *   area); the chat's height changes once in the same step and its scroll position is corrected once.
+ * - Opening, nothing remembered (first time on a device / width): the composer rides on top of the
+ *   keyboard (layout keyboard: plain layout, no JS per frame; visual keyboard: the lift per resize event),
+ *   the chat text holds its place (scrollTop unchanged) and is corrected once at the end.
+ * - Closing: everything stays where it is (the composer above the keyboard that slides away, the area below
+ *   it in the panel's background) until the keyboard settled; then one jump to the end position.
+ *
+ * The end: the viewport size (innerWidth/innerHeight, visualViewport.height/offsetTop; no layout reads)
+ * unchanged for STABLE_FRAMES frames and STABLE_MS, or IDLE_MS without any movement, at most MAX_MS.
+ * When the final visible height is known (closing: the height before the keyboard; opening: the remembered
+ * keyboard) and not reached yet, a pause counts as the end only after STALL_MS (a stalled animation).
  *
  * Two kinds of keyboards:
- * - "layout": the page itself gets smaller (Companion app, resizes-content). The target is the .wrap's
- *   natural height after the keyboard settled.
- * - "visual": only the visual viewport shrinks (WebView 139+ without host resize, Chrome default,
- *   iOS). The layout stays; the composer is lifted by the covered part (keyboardInset, as since 1.6.6).
+ * - "layout": the page itself gets smaller (Companion app 2026.12.3, resizes-content).
+ * - "visual": only the visual viewport shrinks (Companion app 2026.12.6, Chrome default, iOS). The layout
+ *   stays; the composer is lifted by the covered part (keyboardInset, as since 1.6.6).
  *
  * Pure helpers, testable in node (no DOM, no globals):
  *   keyboardInset({ chatBottom, viewportHeight, focused, open }) -> { inset, open }
  *   sampleViewport(win) -> { w, h, vh, top }
  *   createKeyboardTransition({ read, raf, now, onStart, onMove, onEnd, ... }) -> { start, poke, cancel, active }
- *   createKeyboardMemory(storage?) -> { remember, predict }
+ *   createKeyboardMemory(storage?) -> { remember, predict, entry }
+ *   keyboardKind(base, sample) -> "layout" | "visual"
  */
 
 /** A smaller gap is no keyboard (rounding, a browser toolbar). */
 export const KEYBOARD_OPEN_PX = 80;
-/** The size must stay the same this long (ms) and for this many frames before a transition ends. */
-export const STABLE_MS = 100;
-export const STABLE_FRAMES = 2;
+/** The size must stay the same this long (ms) and for this many frames before a transition ends
+ * (a stalled keyboard animation on a slow phone must not count as the end). */
+export const STABLE_MS = 160;
+export const STABLE_FRAMES = 3;
 /** Focus / blur without any size change (keyboard already up, hardware keyboard): end after this. */
 export const IDLE_MS = 450;
+/** A keyboard that has not reached its known final height yet: this long without movement (ms). */
+export const STALL_MS = 500;
+/** Within this (px) of the known final visible height the keyboard counts as arrived. */
+export const ARRIVED_PX = 2;
 /** Never hold the layout longer than this. */
-export const MAX_MS = 1500;
+export const MAX_MS = 2000;
+/** A remembered keyboard applies while the visible height differs from its state by at most this (px). */
+export const PREDICT_TOLERANCE_PX = 48;
 
 export function keyboardInset({ chatBottom, viewportHeight, focused, open }) {
   if (!focused || viewportHeight == null || !Number.isFinite(viewportHeight)) return { inset: 0, open: false };
@@ -69,6 +82,12 @@ export function visibleHeight(s) {
   return Math.min(s.h, s.vh);
 }
 
+/** Which keyboard moved: the page itself ("layout", innerHeight changes) or only the visual viewport. */
+export function keyboardKind(base, sample) {
+  if (base && sample && base.h !== sample.h) return "layout";
+  return "visual";
+}
+
 /**
  * One keyboard movement at a time.
  *
@@ -78,6 +97,9 @@ export function visibleHeight(s) {
  *   cancel()       the width changed (rotation): stop without onEnd's placement
  *
  * Callbacks: onStart(base, reason); onMove(base, sample, opening) once, on the first size change;
+ * expect(base, sample, opening) once with onMove: the final visible height if known, else null;
+ * onChange(base, sample) on every size change (after onMove; only while following a keyboard without a
+ * remembered target, chat.js ignores it otherwise);
  * onEnd(base, sample, { moved, reason }) when the size settled (or MAX_MS / IDLE_MS passed).
  */
 export function createKeyboardTransition({
@@ -87,8 +109,11 @@ export function createKeyboardTransition({
   now = () => globalThis.performance.now(),
   onStart = () => {},
   onMove = () => {},
+  onChange = () => {},
   onEnd = () => {},
+  expect = () => null,
   stableMs = STABLE_MS,
+  stallMs = STALL_MS,
   stableFrames = STABLE_FRAMES,
   idleMs = IDLE_MS,
   maxMs = MAX_MS,
@@ -102,6 +127,7 @@ export function createKeyboardTransition({
   let stable = 0;
   let frame = 0;
   let reason = "";
+  let goal = null;
 
   function look() {
     const s = read();
@@ -111,8 +137,12 @@ export function createKeyboardTransition({
     stable = 0;
     if (!moved && !sameSample(s, base)) {
       moved = true;
-      onMove(base, s, visibleHeight(s) < visibleHeight(base));
+      const opening = visibleHeight(s) < visibleHeight(base);
+      const want = Number(expect(base, s, opening));
+      goal = Number.isFinite(want) && want > 0 ? want : null;
+      onMove(base, s, opening);
     }
+    if (moved) onChange(base, s);
     return true;
   }
 
@@ -121,7 +151,9 @@ export function createKeyboardTransition({
     if (!active) return;
     if (!look()) stable += 1;
     const t = now();
-    const settled = moved && stable >= stableFrames && t - changeAt >= stableMs;
+    // Not at its known final height yet: a pause is a stalled animation unless it lasts STALL_MS.
+    const away = goal != null && last && Math.abs(visibleHeight(last) - goal) > ARRIVED_PX;
+    const settled = moved && stable >= stableFrames && t - changeAt >= (away ? stallMs : stableMs);
     const idle = !moved && t - startAt >= idleMs;
     if (settled || idle || t - startAt >= maxMs) {
       finish();
@@ -144,6 +176,7 @@ export function createKeyboardTransition({
     base = sample;
     last = sample;
     moved = false;
+    goal = null;
     reason = why;
     startAt = now();
     changeAt = startAt;
@@ -180,11 +213,13 @@ export function createKeyboardTransition({
 }
 
 /**
- * Where the keyboard put the layout last time, per window width: so the next transition can jump to
- * its target on the first frame instead of waiting until the keyboard stopped.
+ * Where the keyboard put the layout last time, per window width: so the next opening can jump to its
+ * target on the first frame instead of riding on the keyboard.
  *
- *   remember(closed, open)  closed/open: { h, vh, wrapH, lift } measured after a settled transition
- *   predict(base, opening)  -> the other state's { wrapH, lift } when base matches a remembered state
+ *   remember(width, closed, open)  closed/open: { h, vh, wrapH, lift } measured after a settled transition
+ *   predict(base, opening, wrapH?) -> the other state's { wrapH, lift } when base is near a remembered
+ *     state (PREDICT_TOLERANCE_PX). With the .wrap's height now (wrapH) the target keeps the remembered
+ *     difference, so a slightly different start (toolbar, inset) still lands above the keyboard.
  */
 const MEMORY_KEY = "ai_workspace_keyboard";
 
@@ -195,7 +230,7 @@ export function createKeyboardMemory(storage = null) {
   } catch (_err) {
     data = {};
   }
-  const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 1;
+  const near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= PREDICT_TOLERANCE_PX;
   const clean = (s) => ({
     h: Math.round(s.h),
     vh: Math.round(s.vh),
@@ -214,13 +249,15 @@ export function createKeyboardMemory(storage = null) {
     }
   }
 
-  function predict(base, opening) {
+  function predict(base, opening, wrapH = 0) {
     const entry = base ? data[String(base.w)] : null;
     if (!entry) return null;
     const from = opening ? entry.closed : entry.open;
     const to = opening ? entry.open : entry.closed;
-    if (!near(base.h, from.h) || !near(base.vh, from.vh)) return null;
-    return { wrapH: to.wrapH, lift: to.lift };
+    if (!near(base.h, from.h) || !near(visibleHeight(base), visibleHeight(from))) return null;
+    const target = wrapH > 0 ? Math.round(wrapH + (to.wrapH - from.wrapH)) : to.wrapH;
+    if (!(target > 0)) return null;
+    return { wrapH: target, lift: to.lift };
   }
 
   return { remember, predict, entry: (w) => data[String(w)] || null };
